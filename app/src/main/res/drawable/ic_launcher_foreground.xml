@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Modal Field: a decaying vibration over a deck that sags in its first mode, with the three
+  device kinds riding on it (Yost blue, ring mint, phone violet). Everything sits inside the
+  66 dp safe circle of the adaptive icon (21..87).
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- soft halo, the ring, a trace through it and a record dot -->
-    <path android:strokeColor="#333DDBB4" android:strokeWidth="11" android:fillColor="#00000000"
-        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
-    <path android:strokeColor="#FF3DDBB4" android:strokeWidth="5.5" android:fillColor="#00000000"
-        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
-    <path android:strokeColor="#FFE9EDF3" android:strokeWidth="3.2" android:strokeLineCap="round"
+    <!-- free decay -->
+    <path android:strokeColor="#FFE9EDF3" android:strokeWidth="3" android:strokeLineCap="round"
         android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M28,54 L39,54 L44,45 L50,64 L56,46 L61,58 L65,54 L80,54" />
-    <path android:fillColor="#FFFF4D5E"
-        android:pathData="M74,33 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+        android:pathData="M30,45 C33,29 37,29 40,45 C43,57 47,57 50,45 C53,36.3 57,36.3 60,45 C63,51 67,51 70,45 C73,41 76,41 78,45" />
+    <!-- supports -->
+    <path android:fillColor="#FF6B7586" android:pathData="M31,65.5 L27.5,72 L34.5,72 Z" />
+    <path android:fillColor="#FF6B7586" android:pathData="M77,65.5 L73.5,72 L80.5,72 Z" />
+    <!-- the deck in its first mode (soft glow, then the line) -->
+    <path android:strokeColor="#3349576C" android:strokeWidth="7" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M28,64 Q54,75 80,64" />
+    <path android:strokeColor="#FFA4AEBC" android:strokeWidth="2.6" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M28,64 Q54,75 80,64" />
+    <!-- the three device kinds on the deck: halo, then the dot -->
+    <path android:fillColor="#405AA9FF" android:pathData="M41,68.1 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
+    <path android:fillColor="#FF5AA9FF" android:pathData="M41,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#403DDBB4" android:pathData="M54,69.5 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
+    <path android:fillColor="#FF3DDBB4" android:pathData="M54,69.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#40B79CFF" android:pathData="M67,68.1 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
+    <path android:fillColor="#FFB79CFF" android:pathData="M67,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
 </vector>

@@ -1,24 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark "night lab" look; the colours match Pal in Ui.kt -->
+    <!-- Dark "field night" look; the colours match Pal in Ui.kt -->
     <style name="FieldTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:colorPrimary">#FF0E1116</item>
-        <item name="android:colorPrimaryDark">#FF0E1116</item>
+        <item name="android:colorPrimary">#FF0B0E13</item>
+        <item name="android:colorPrimaryDark">#FF0B0E13</item>
         <item name="android:colorAccent">#FF3DDBB4</item>
-        <item name="android:colorControlNormal">#FF687283</item>
-        <item name="android:colorBackground">#FF0E1116</item>
+        <item name="android:colorControlNormal">#FF6B7586</item>
+        <item name="android:colorControlActivated">#FF3DDBB4</item>
+        <item name="android:colorBackground">#FF0B0E13</item>
         <item name="android:windowBackground">@drawable/window_background</item>
-        <item name="android:statusBarColor">#FF0E1116</item>
-        <item name="android:navigationBarColor">#FF0E1116</item>
+        <item name="android:statusBarColor">#FF0B0E13</item>
+        <item name="android:navigationBarColor">#FF0B0E13</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:textColorPrimary">#FFE9EDF3</item>
-        <item name="android:textColorSecondary">#FF9AA4B2</item>
-        <item name="android:textColorHint">#FF687283</item>
+        <item name="android:textColorSecondary">#FFA4AEBC</item>
+        <item name="android:textColorHint">#FF6B7586</item>
+        <item name="android:textCursorDrawable">@null</item>
         <item name="android:alertDialogTheme">@style/FieldDialog</item>
     </style>
 
     <style name="FieldDialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FF3DDBB4</item>
-        <item name="android:colorBackground">#FF171B22</item>
+        <item name="android:colorControlActivated">#FF3DDBB4</item>
+        <item name="android:colorBackground">#FF161B25</item>
         <item name="android:textColorPrimary">#FFE9EDF3</item>
+        <item name="android:textColorSecondary">#FFA4AEBC</item>
+        <item name="android:textColorAlertDialogListItem">#FFE9EDF3</item>
+        <item name="android:textColorHint">#FF6B7586</item>
     </style>
 </resources>
