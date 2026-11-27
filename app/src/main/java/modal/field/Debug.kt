@@ -57,34 +57,37 @@ object Debug {
         for (kv in values.split(';')) {
             val eq = kv.indexOf('='); if (eq <= 0) continue
             val k = kv.substring(0, eq).trim(); val v = kv.substring(eq + 1).trim()
-            when (k) {
-                "app.duration" -> app.durationS = v.toDouble()
+            try { when (k) {
+                "app.duration" -> app.durationS = (v.toDoubleOrNull() ?: bad(k, v))
                 "app.yost" -> app.yostOn = v == "1"
                 "app.ring" -> app.ringOn = v == "1"
                 "app.phone" -> app.phoneOn = v == "1"
                 "app.test" -> app.testName = v
-                "app.run" -> app.runNumber = v.toInt()
-                "yost.hz" -> yost.hz = v.toDouble()
-                "yost.links" -> yost.maxLinks = v.toInt()
+                "app.run" -> app.runNumber = (v.toIntOrNull() ?: bad(k, v))
+                "yost.hz" -> yost.hz = (v.toDoubleOrNull() ?: bad(k, v))
+                "yost.links" -> yost.maxLinks = (v.toIntOrNull() ?: bad(k, v))
                 "yost.live" -> yost.liveDuringRecording = v == "1"
-                "yost.livehz" -> yost.livePollHz = v.toDouble()
+                "yost.lowpower" -> yost.idleLowPower = v == "1"
+                "yost.livehz" -> yost.livePollHz = (v.toDoubleOrNull() ?: bad(k, v))
                 "yost.extra" -> yost.extra = v
-                "phone.rate" -> phone.rateHz = v.toDouble()
+                "phone.rate" -> phone.rateHz = (v.toDoubleOrNull() ?: bad(k, v))
                 "phone.accel" -> phone.accel = v == "1"
                 "phone.gyro" -> phone.gyro = v == "1"
                 "phone.orientation" -> phone.orientation = v == "1"
                 "phone.mag" -> phone.magnetometer = v == "1"
-                "ring.rate" -> ring.rateHz = v.toDouble()
+                "ring.rate" -> ring.rateHz = (v.toDoubleOrNull() ?: bad(k, v))
                 "ring.optical" -> ring.saveOptical = v == "1"
                 "ring.packets" -> ring.savePackets = v == "1"
                 "ring.pausehr" -> ring.pauseHr = v == "1"
                 else -> { Hub.warning("debug set: unknown key $k"); continue }
-            }
+            } } catch (e: IllegalArgumentException) { Hub.warning(e.message ?: "debug set: bad value for $k"); continue }
             Log.i(TAG, "[DEBUG] set $k=$v")
         }
         AppSettings.save(ctx, app); YostSettings.save(ctx, yost); PhoneSettings.save(ctx, phone); RingSettings.save(ctx, ring)
         Hub.changed()
     }
+
+    private fun bad(k: String, v: String): Nothing = throw IllegalArgumentException("debug set: bad value '$v' for $k")
 
     private fun status() {
         Log.i(TAG, "[STATUS] phase=${Hub.phase} scanning=${Hub.scanning} notReady=${Hub.notReadyReason()}")

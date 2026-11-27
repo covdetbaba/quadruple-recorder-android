@@ -29,6 +29,8 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         val TX: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")   //sensor -> phone
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val TAG = "TSS3"
+        /** Interval asked of a held idle link (see Transport.idle); the Yost engine sets it from the settings. */
+        @Volatile var idlePriority = BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER
     }
 
     override val rx = RxBuffer()
@@ -157,6 +159,17 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
             }
         }
         throw LinkLostException(last?.message ?: "$name: could not reconnect")
+    }
+
+    override fun idle() {
+        val g = gatt ?: return
+        if (!connected) return
+        try {
+            val ok = g.requestConnectionPriority(idlePriority)
+            Log.i(TAG, "$name connection priority ${if (idlePriority == BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER) "low power" else "balanced"} (idle): ${if (ok) "asked" else "refused"}")
+        } catch (e: Exception) {
+            Log.i(TAG, "$name connection priority change failed: ${e.message}")
+        }
     }
 
     /** High priority only while a download runs; a weak link that misses the change drops and is reconnected. */

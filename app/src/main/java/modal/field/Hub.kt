@@ -141,10 +141,19 @@ object Hub : EngineEvents {
         val sc = scanner ?: Scanner(ctx.applicationContext).also { scanner = it }
         if (!sc.bluetoothOn) return "Bluetooth is off. Switch it on, then Scan."
         engines.forEach { it.scanStarted() }
+        if (scanning) {
+            //already scanning: extend it instead of restarting (Android silently refuses a 5th start within 30 s)
+            main.removeCallbacksAndMessages("scan")
+            main.postAtTime({ stopScan() }, "scan", SystemClock.uptimeMillis() + seconds * 1000L)
+            return null
+        }
         try {
-            sc.start { address, name, rssi ->
+            sc.start(onFound = { address, name, rssi ->
                 for (e in engines) if (enabled(e.kind) && e.offer(address, name, rssi)) { changed(); break }
-            }
+            }, onFailed = { code ->
+                warning("Bluetooth scan failed (Android error $code). Wait half a minute, then Scan again.")
+                main.post { stopScan() }
+            })
         } catch (e: Exception) { return "Scan failed: ${e.message}" }
         scanning = true
         changed()
@@ -165,16 +174,24 @@ object Hub : EngineEvents {
         init(ctx)
         if (phase != Phase.IDLE) return
         stopScan()
-        FieldService.start(ctx)
         for (e in engines) if (enabled(e.kind)) try { e.connect() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+        if (anyConnected) FieldService.start(ctx)        //only when something is held
         changed()
     }
 
     fun disconnect(ctx: Context) {
         if (phase != Phase.IDLE || !ready) return
         for (e in engines) try { e.disconnect() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
-        main.postDelayed({ if (phase == Phase.IDLE && !anyConnected) FieldService.stop(ctx.applicationContext) }, 3000)
+        stopServiceWhenFree(ctx.applicationContext, 60)
         changed()
+    }
+
+    /** Stop the foreground service once nothing is held any more (checked every second, letting go can take a while). */
+    private fun stopServiceWhenFree(a: Context, triesLeft: Int) {
+        main.postDelayed({
+            if (phase != Phase.IDLE) return@postDelayed
+            if (!anyConnected) FieldService.stop(a) else if (triesLeft > 0) stopServiceWhenFree(a, triesLeft - 1)
+        }, 1000)
     }
 
     fun setPreview(on: Boolean) { if (ready) engines.forEach { try { it.setPreview(on) } catch (_: Exception) {} } }
@@ -250,19 +267,33 @@ object Hub : EngineEvents {
     /** Marks the moment every device records, auto-stops, keeps the notification current. */
     private fun watch(ctx: Context, sc: SessionContext) {
         var lastNote = 0L
+        var fgChecked = false
         while (session === sc && (phase == Phase.STARTING || phase == Phase.RECORDING)) {
             Thread.sleep(200)
             if (session !== sc) break
             val now = SystemClock.elapsedRealtimeNanos()
-            if (allRecordingNanos == 0L && parts.all { it.allRecording }) {
-                allRecordingNanos = now
-                phase = Phase.RECORDING
+            var marked = false
+            synchronized(this) {
+                //only from STARTING: a Stop pressed meanwhile (SAVING) must never be turned back into RECORDING
+                if (session === sc && phase == Phase.STARTING && allRecordingNanos == 0L && parts.all { it.allRecording }) {
+                    allRecordingNanos = now
+                    phase = Phase.RECORDING
+                    marked = true
+                }
+            }
+            if (marked) {
                 info(String.format(Locale.US, "Every device is recording (t = %.2f s).", (now - sc.t0Nanos) / 1e9))
                 changed()
             }
+            if (!fgChecked && now - sc.t0Nanos > 1_500_000_000L) {
+                fgChecked = true
+                FieldService.foregroundProblem?.let {
+                    alert("Android did not let the app run in the background ($it). Keep the screen on until Stop, or the phone's sensors may stop.")
+                }
+            }
             if (durationS > 0 && allRecordingNanos > 0 && (now - allRecordingNanos) / 1e9 >= durationS) {
                 info("Duration reached: ${AppSettings.fmt(durationS)} s.")
-                stop(ctx)
+                stop(ctx, byDuration = true)
                 break
             }
             if (System.currentTimeMillis() - lastNote > 2000) {
@@ -275,7 +306,9 @@ object Hub : EngineEvents {
     }
 
     /** Stop every device, download, write and copy the session. Returns at once; saving runs on its own thread. */
-    fun stop(ctx: Context) {
+    @Volatile private var stoppedByDuration = false
+
+    fun stop(ctx: Context, byDuration: Boolean = false) {
         val a = ctx.applicationContext
         val sc: SessionContext
         val list: List<DeviceEngine>
@@ -284,9 +317,11 @@ object Hub : EngineEvents {
             sc = session ?: return
             list = parts
             phase = Phase.SAVING
+            stoppedByDuration = byDuration
         }
         val stopNanos = SystemClock.elapsedRealtimeNanos()
-        info(String.format(Locale.US, "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
+        info(String.format(Locale.US, if (byDuration) "Stopped by the duration at t = %.2f s." else "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
+        FieldService.update(a, "Saving ${sc.name}: stopping the devices")
         changed()
         thread(name = "stop") {
             for (e in list) try { e.requestStop() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
@@ -325,7 +360,8 @@ object Hub : EngineEvents {
             parts = emptyList()
             progress = emptyMap()
             phase = Phase.IDLE
-            if (anyConnected) FieldService.setAwake(false) else FieldService.stop(a)
+            if (anyConnected) { FieldService.setAwake(false); FieldService.update(a, "Devices connected. Saved ${sc.name}.") }
+            else FieldService.stop(a)
             listener?.saved(sc.name, done, files, ok)
             changed()
         }
@@ -343,7 +379,9 @@ object Hub : EngineEvents {
         appendLine("time zero: every t_s column in every file counts from the moment Record was pressed (t = 0),")
         appendLine("           on the phone's elapsed-time clock; all devices share it.")
         if (allRecordingNanos > 0) appendLine(String.format(Locale.US, "every device recording from t = %.3f s", (allRecordingNanos - sc.t0Nanos) / 1e9))
-        appendLine(String.format(Locale.US, "Stop pressed at t = %.3f s", (stopNanos - sc.t0Nanos) / 1e9))
+        appendLine(String.format(Locale.US, (if (stoppedByDuration) "stopped by the duration" else "Stop pressed") + " at t = %.3f s", (stopNanos - sc.t0Nanos) / 1e9))
+        appendLine("duration setting: " + if (durationS > 0) "${AppSettings.fmt(durationS)} s after every device recorded" else "until Stop")
+        appendLine("(the 'every device recording' moment is checked every 0.2 s)")
         appendLine("app: Modal Field ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}); phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         appendLine()
         appendLine("RESULT")

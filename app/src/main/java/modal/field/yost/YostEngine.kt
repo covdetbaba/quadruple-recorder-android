@@ -249,6 +249,8 @@ class YostEngine internal constructor(
 
     private fun connectJob() {
         val st = store.load()
+        BleLink.idlePriority = if (st.idleLowPower) android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER
+                               else android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_BALANCED
         lastSettings = st
         val cap = maxLinks(st)
         val list = all()
@@ -351,6 +353,7 @@ class YostEngine internal constructor(
                 arm(u, st)
                 u.error = null
                 u.state = "ready"
+                try { u.link?.idle() } catch (_: Exception) {}
             }
         } catch (t: Throwable) {
             u.error = "not set up (${t.message ?: t.javaClass.simpleName})"
@@ -693,6 +696,7 @@ class YostEngine internal constructor(
                 beginOne(u, st)
                 u.state = "recording"; changed()
                 measureStart(u)
+                try { u.link?.idle() } catch (_: Exception) {}
             }
         } catch (t: Throwable) {
             leaveOut(u, t.message ?: t.javaClass.simpleName)

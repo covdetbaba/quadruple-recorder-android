@@ -675,7 +675,7 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
                        (u.sourceFolder?.let { " in /DATA/$it" } ?: "") + ".")
             return false
         } finally {
-            try { u.link?.takeIf { it.connected }?.fast(false) } catch (_: Exception) {}
+            try { u.link?.takeIf { it.connected }?.idle() } catch (_: Exception) {}
             if (release) {
                 try { if (u.link != null) u.restoredText = restore(u, header = true, settings = restoreSettings) } catch (_: Exception) {}
                 disconnect(u)

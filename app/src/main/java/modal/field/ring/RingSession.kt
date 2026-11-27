@@ -357,6 +357,11 @@ class RingSession(
             if (keep != null && t != null && t.connected) {
                 try { keep(t) } catch (_: Exception) {}
             } else try { t?.close() } catch (_: Exception) {}
+            //Stopped before the held link was taken: give it back too, never leave it open and unowned
+            (factory as? HandoverFactory)?.takeBack()?.let { h ->
+                if (keep != null && h.connected && t == null) try { keep(h) } catch (_: Exception) {}
+                else try { h.close() } catch (_: Exception) {}
+            }
             flushPending()
             setState("stopped")
         }
@@ -365,7 +370,7 @@ class RingSession(
     /** Connect (or reconnect); null when stopped first. */
     private fun connect(first: Boolean): RingTransport? {
         var attempt = 0
-        val since = System.currentTimeMillis()
+        var since = System.currentTimeMillis()
         var lastAlert = 0L
         //Checked while a connect attempt waits, so the alert comes on time even during a long wait
         val cancel = {
@@ -391,9 +396,13 @@ class RingSession(
                 } else if ((factory as? HandoverFactory)?.hasHeld == true) {
                     //the keeper's open link: taken at once, never queued behind another device's connect
                     factory.connect(ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
-                } else synchronized(connectLock) {     //Android fails parallel direct connects (status 133)
+                } else run {
+                    val waitFrom = System.currentTimeMillis()
+                    synchronized(connectLock) {     //Android fails parallel direct connects (status 133)
+                    since += System.currentTimeMillis() - waitFrom   //waiting for another device is not the ring's silence
                     if (stopRequested) return null
                     factory.connect(ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
+                    }
                 }
                 if (stopRequested) { t.close(); return null }
                 link++

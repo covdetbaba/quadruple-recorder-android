@@ -7,6 +7,12 @@ interface Transport {
     val connected: Boolean
     /** Send bytes. Throws LinkLostException if the link is down. */
     fun write(data: ByteArray)
+    /**
+     * A held link with nothing to do (set up, or recording onboard): ask for the quietest connection
+     * interval, so the ring's 100 Hz stream keeps its radio time. Measured on the Galaxy A26: 13 Yost
+     * links held at the balanced interval starved the ring. Nothing happens in tests.
+     */
+    fun idle() {}
     /** Re-establish a dropped link (blocking). Throws LinkLostException if it fails within timeoutMs. */
     fun reconnect(timeoutMs: Long)
     /**

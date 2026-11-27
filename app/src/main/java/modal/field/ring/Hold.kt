@@ -45,6 +45,9 @@ class HandoverFactory(private val base: TransportFactory, held: Relay?) : Transp
     /** A live link is waiting to be handed over: no new connection, so no need to queue for the connect lock. */
     val hasHeld: Boolean get() = held?.connected == true
 
+    /** The held link if the recording never took it (stopped first), so it can go back to the keeper. */
+    fun takeBack(): Relay? { val h = held; held = null; return h }
+
     override fun connect(ref: RingRef, timeoutMs: Long, waitForAdvert: Boolean,
                          onPacket: (ByteArray, Long) -> Unit, onDown: () -> Unit,
                          cancel: () -> Boolean): RingTransport {
@@ -280,8 +283,13 @@ class RingKeeper(
                     l = try {
                         //direct first (instant when Android already holds the ring), then wait for an advertisement
                         if (attempt % 2 == 0) Relay.open(factory, ref, timing.reconnectTimeoutMs, true, ::onPacket, ::onDown, cancel)
-                        else synchronized(connectLock) {        //Android fails parallel direct connects
-                            if (quit) null else Relay.open(factory, ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
+                        else {
+                            val waitFrom = System.currentTimeMillis()
+                            synchronized(connectLock) {        //Android fails parallel direct connects
+                                //waiting for another device's connect is not time the ring was unreachable
+                                if (lostSince != 0L) lostSince += System.currentTimeMillis() - waitFrom
+                                if (quit) null else Relay.open(factory, ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
+                            }
                         }
                     } catch (e: LinkLostException) {
                         val until = System.currentTimeMillis() + minOf(timing.retryPauseMs * attempt, 10_000L)

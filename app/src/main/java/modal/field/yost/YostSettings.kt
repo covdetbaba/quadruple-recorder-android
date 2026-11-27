@@ -119,6 +119,8 @@ class YostSettings {
     var liveChannel = 39
     /** Live chart reads per second (one Bluetooth round trip each). */
     var livePollHz = 10.0
+    /** Held idle links at Android's low-power interval (true) or the balanced one (false). */
+    var idleLowPower = true
 
     fun slotsFor(name: String): List<Slot> = perSensor[name] ?: general
 
@@ -199,6 +201,7 @@ class YostSettings {
             s.liveDuringRecording = p.getBoolean("live_rec", s.liveDuringRecording)
             s.liveChannel = p.getInt("live_channel", s.liveChannel)
             s.livePollHz = p.getString("live_hz", null)?.toDoubleOrNull() ?: s.livePollHz
+            s.idleLowPower = p.getBoolean("idle_low", s.idleLowPower)
             return s
         }
 
@@ -217,6 +220,7 @@ class YostSettings {
                 .putBoolean("live_rec", s.liveDuringRecording)
                 .putInt("live_channel", s.liveChannel)
                 .putString("live_hz", s.livePollHz.toString())
+                .putBoolean("idle_low", s.idleLowPower)
                 .apply()
         }
     }

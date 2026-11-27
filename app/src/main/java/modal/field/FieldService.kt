@@ -102,7 +102,7 @@ class FieldService : Service() {
             if (awake) {
                 if (wake == null) wake = getSystemService(PowerManager::class.java)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ModalField:recording")
-                    .apply { setReferenceCounted(false); acquire(12 * 60 * 60 * 1000L) }
+                    .apply { setReferenceCounted(false); acquire() }   //no time limit: released at the end of saving
             } else {
                 wake?.release()
                 wake = null

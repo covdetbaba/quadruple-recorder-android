@@ -168,7 +168,8 @@ class MainActivity : Activity(), HubListener {
             Hub.info("Tap a chip to leave a device out; hold a Yost chip to chart that sensor; tap a chart to remove its mean.")
             askPermissions(firstStart = true)
         }
-        if (BuildConfig.DEBUG) Debug.handle(this, intent)
+        //not when the activity is rebuilt after process death: the old launch intent would run its command again
+        if (BuildConfig.DEBUG && savedInstanceState == null) Debug.handle(this, intent)
     }
 
     override fun onNewIntent(intent: Intent) {

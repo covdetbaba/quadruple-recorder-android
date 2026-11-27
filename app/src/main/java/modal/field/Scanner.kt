@@ -18,7 +18,7 @@ class Scanner(ctx: Context) {
 
     val bluetoothOn: Boolean get() = try { adapter?.isEnabled == true } catch (_: Exception) { false }
 
-    fun start(onFound: (address: String, name: String, rssi: Int) -> Unit) {
+    fun start(onFound: (address: String, name: String, rssi: Int) -> Unit, onFailed: (Int) -> Unit = {}) {
         stop()
         val scanner = adapter?.bluetoothLeScanner ?: throw IllegalStateException("Bluetooth is off")
         val callback = object : ScanCallback() {
@@ -26,6 +26,7 @@ class Scanner(ctx: Context) {
                 val n = r.scanRecord?.deviceName ?: r.device.name ?: return
                 onFound(r.device.address, n, r.rssi)
             }
+            override fun onScanFailed(errorCode: Int) { onFailed(errorCode) }
         }
         scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
         cb = callback
