@@ -45,7 +45,7 @@ object Hub : EngineEvents {
 
     @Volatile var phase = Phase.IDLE; private set
     @Volatile var listener: HubListener? = null
-    private var app: Context? = null
+    @Volatile private var app: Context? = null
 
     lateinit var yost: YostEngine; private set
     lateinit var ring: RingEngine; private set
@@ -72,19 +72,28 @@ object Hub : EngineEvents {
     @Volatile var lastFolder = ""; private set
     @Volatile var lastReports: List<EngineReport> = emptyList(); private set
     @Volatile var lastFiles: List<Uri> = emptyList(); private set
+    /** The last session reached Documents (false: it is still in the app's storage). */
+    @Volatile var lastSaveOk = true; private set
+    /** Fixed at Record, so a change made in Settings during a recording applies to the next one. */
+    @Volatile private var sessionFolder = "Modal_Field"
+    @Volatile private var sessionTest = ""
+    @Volatile private var sessionRun = 0
 
     private val logLines = ArrayList<String>()
     private var tone: ToneGenerator? = null
 
     //------------------------------------------------------------------ setup
-    @Synchronized fun init(ctx: Context) {
-        if (app != null) return
-        val a = ctx.applicationContext
-        app = a
-        yost = YostEngine(a, this)
-        ring = RingEngine(a, this)
-        phone = PhoneEngine(a, this)
-        recoverLeftovers(a)
+    fun init(ctx: Context) {
+        if (app != null) return                 //fast path: never waits behind a starting recording
+        synchronized(this) {
+            if (app != null) return
+            val a = ctx.applicationContext
+            yost = YostEngine(a, this)
+            ring = RingEngine(a, this)
+            phone = PhoneEngine(a, this)
+            app = a                              //only once the engines exist
+            recoverLeftovers(a)
+        }
     }
 
     fun settings(): AppSettings = AppSettings.load(app!!)
@@ -196,6 +205,9 @@ object Hub : EngineEvents {
             dir.mkdirs()
             synchronized(logLines) { logLines.clear() }
             durationS = durationOverrideS ?: s.durationS
+            sessionFolder = AppSettings.cleanFolder(s.folder)
+            sessionTest = AppSettings.cleanName(s.testName)
+            sessionRun = s.runNumber
             val t0 = SystemClock.elapsedRealtimeNanos()
             val sc = SessionContext(name, dir, t0, System.currentTimeMillis(), this)
             session = sc
@@ -214,13 +226,16 @@ object Hub : EngineEvents {
                 if (problem != null) {
                     warning("${e.kind.label} could not start: $problem. Nothing was recorded.")
                     for (o in started) try { o.requestStop() } catch (_: Exception) {}
+                    //SAVING until the started devices are stopped again: Connect, Disconnect and Record wait for it
+                    phase = Phase.SAVING
+                    session = null
                     thread(name = "abort") {
                         for (o in started) try { o.finish(sc) {} } catch (_: Exception) {}
                         dir.deleteRecursively()
+                        phase = Phase.IDLE
+                        if (anyConnected) FieldService.setAwake(false) else FieldService.stop(a)
+                        changed()
                     }
-                    phase = Phase.IDLE
-                    session = null
-                    FieldService.setAwake(false)
                     changed()
                     return "${e.kind.label}: $problem"
                 }
@@ -293,14 +308,19 @@ object Hub : EngineEvents {
             try { File(sc.dir, "session.txt").writeText(sessionText(sc, done, stopNanos)) }
             catch (x: Exception) { warning("Could not write session.txt: ${x.message}") }
             synchronized(logLines) { try { File(sc.dir, "log.txt").writeText(logLines.joinToString("\n") + "\n") } catch (_: Exception) {} }
-            val s = settings()
-            val folder = AppSettings.cleanFolder(s.folder)
+            val folder = sessionFolder
             val (files, ok) = export(a, sc.dir, "$folder/${sc.name}")
-            if (s.autoRun && AppSettings.cleanName(s.testName).isNotEmpty()) { s.runNumber++; AppSettings.save(a, s) }
+            //count the run up only if the test name and run are still the ones this recording used
+            val now = settings()
+            if (now.autoRun && sessionTest.isNotEmpty() && AppSettings.cleanName(now.testName) == sessionTest && now.runNumber == sessionRun) {
+                now.runNumber = sessionRun + 1
+                AppSettings.save(a, now)
+            }
             lastSession = sc.name
             lastFolder = folder
             lastReports = done
             lastFiles = files
+            lastSaveOk = ok
             session = null
             parts = emptyList()
             progress = emptyMap()
@@ -357,7 +377,7 @@ object Hub : EngineEvents {
                 try {
                     val uris = Storage.exportDir(ctx, d, "$folder/$name")
                     d.deleteRecursively()
-                    lastSession = name; lastFolder = folder; lastFiles = uris
+                    lastSession = name; lastFolder = folder; lastFiles = uris; lastSaveOk = true
                     warning("Recovered an unfinished recording: Documents/$folder/$name. Yost recordings of it are still on the sensors (/DATA).")
                 } catch (e: Exception) {
                     warning("Could not recover ${d.name}: ${e.message}")

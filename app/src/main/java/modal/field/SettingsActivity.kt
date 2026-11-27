@@ -516,7 +516,8 @@ class SettingsActivity : Activity() {
             else -> null
         }
         val now = s.known[key]?.takeIf { it.isNotBlank() && it != "<KEY_ERROR>" }
-        fun labelOf(v: String?) = v?.let { x -> choices?.firstOrNull { it.first == x }?.second ?: x }
+        //sensors that disagree are stored as "a / b": name each part
+        fun labelOf(v: String?) = v?.split(" / ")?.joinToString(" / ") { x -> choices?.firstOrNull { it.first == x }?.second ?: x }
         val row = kit.row().apply { setPadding(0, kit.px(14), 0, 0); gravity = Gravity.CENTER_VERTICAL }
         val col = kit.column()
         col.addView(kit.text(14.5f, Pal.TEXT).apply { text = label })

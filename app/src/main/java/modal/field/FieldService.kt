@@ -23,6 +23,8 @@ class FieldService : Service() {
         @Volatile private var instance: FieldService? = null
         @Volatile private var awake = false
         @Volatile private var lastText = "Connecting"
+        /** Why the service could not run in the foreground (recordings may stop in the background), or null. */
+        @Volatile var foregroundProblem: String? = null; private set
 
         fun start(ctx: Context) {
             if (instance != null) return
@@ -75,10 +77,21 @@ class FieldService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW))
         val n = build(this, lastText)
+        //connectedDevice needs the Nearby devices permission; without it (phone sensors only) the
+        //service runs as a sensor service, so a phone-only recording also survives the screen going off
+        val bt = checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                 android.os.Build.VERSION.SDK_INT < 31
+        val type = when {
+            android.os.Build.VERSION.SDK_INT >= 34 && bt -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            android.os.Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
         try {
-            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        } catch (_: Exception) {
-            try { startForeground(ID, n) } catch (_: Exception) {}
+            startForeground(ID, n, type)
+            foregroundProblem = null
+        } catch (e: Exception) {
+            try { startForeground(ID, n); foregroundProblem = null }
+            catch (e2: Exception) { foregroundProblem = e2.message ?: e2.javaClass.simpleName }
         }
         instance = this
         applyAwake()

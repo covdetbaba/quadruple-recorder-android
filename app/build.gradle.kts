@@ -51,6 +51,9 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        //interface members with a body become real Java default methods: an implementing class compiled
+        //before a new default member was added can never fail with AbstractMethodError
+        freeCompilerArgs += "-Xjvm-default=all"
     }
     buildFeatures {
         buildConfig = true

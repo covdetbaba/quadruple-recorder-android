@@ -42,6 +42,9 @@ class Relay private constructor() : RingTransport {
 class HandoverFactory(private val base: TransportFactory, held: Relay?) : TransportFactory {
     @Volatile private var held: Relay? = held
 
+    /** A live link is waiting to be handed over: no new connection, so no need to queue for the connect lock. */
+    val hasHeld: Boolean get() = held?.connected == true
+
     override fun connect(ref: RingRef, timeoutMs: Long, waitForAdvert: Boolean,
                          onPacket: (ByteArray, Long) -> Unit, onDown: () -> Unit,
                          cancel: () -> Boolean): RingTransport {

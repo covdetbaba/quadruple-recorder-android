@@ -76,7 +76,7 @@ class MainActivity : Activity(), HubListener {
     private val savingLines = LinkedHashMap<Kind, TextView>()
     /** The result card of this session was closed by the user. */
     private var dismissedSession = ""
-    private var lastSaveOk = true
+    private val lastSaveOk get() = Hub.lastSaveOk
 
     //================================================================= layout
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -554,7 +554,6 @@ class MainActivity : Activity(), HubListener {
 
     override fun saved(session: String, reports: List<EngineReport>, files: List<Uri>, ok: Boolean) {
         ui.post {
-            lastSaveOk = ok
             dismissedSession = ""
             noticeKey = ""
             if (resumed) {
@@ -634,10 +633,14 @@ class MainActivity : Activity(), HubListener {
             Hub.Phase.STARTING, Hub.Phase.RECORDING -> {
                 //a double tap on Record must not stop the recording it just started
                 if (SystemClock.uptimeMillis() - recordPressedAt < 1500) { say("Recording. Tap again to stop.", Pal.TEXT2); return }
-                Hub.stop(this)
+                //off the main thread: Stop waits for a start that is still talking to the devices
+                val app = applicationContext
+                kotlin.concurrent.thread(name = "stop") { Hub.stop(app) }
             }
             Hub.Phase.SAVING -> say("Still saving the last recording.", Pal.BLUE)
             Hub.Phase.IDLE -> {
+                //a second tap while the first one's start is still on its way
+                if (SystemClock.uptimeMillis() - recordPressedAt < 1500) return
                 val why = Hub.notReadyReason()
                 if (why != null) { say(why); return }
                 recordPressedAt = SystemClock.uptimeMillis()
@@ -672,7 +675,8 @@ class MainActivity : Activity(), HubListener {
     private fun editTest() {
         val s = Hub.settings()
         val name = kit.input(s.testName, Kit.Input.TEXT, "e.g. bridge1_walk")
-        val run = kit.input(s.runNumber.toString(), Kit.Input.INT)
+        val run0 = s.runNumber.toString()
+        val run = kit.input(run0, Kit.Input.INT)
         val auto = kit.switch(s.autoRun, Pal.MINT)
         val preview = kit.text(12f, Pal.MUTED, Faces.MONO).apply { setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f) }
         fun update() {
@@ -706,9 +710,12 @@ class MainActivity : Activity(), HubListener {
                 val fresh = Hub.settings()
                 fresh.testName = name.text.toString().trim()
                 fresh.autoRun = auto.isChecked
-                val n = run.text.toString().toIntOrNull()
-                if (n == null || n < 1 || n > 9999) say("Run must be 1 to 9999: kept run ${fresh.runNumber}.")
-                else fresh.runNumber = n
+                //the run field counts only if it was changed (the Hub may have counted the run up meanwhile)
+                if (run.text.toString().trim() != run0) {
+                    val n = run.text.toString().toIntOrNull()
+                    if (n == null || n < 1 || n > 9999) say("Run must be 1 to 9999: kept run ${fresh.runNumber}.")
+                    else fresh.runNumber = n
+                }
                 AppSettings.save(this, fresh)
                 refresh()
             }

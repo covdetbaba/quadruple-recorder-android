@@ -603,6 +603,8 @@ class RingEngine internal constructor(
         override fun snapshot(max: Int, out: Array<FloatArray>): Int =
             if (out.size < 3 || max <= 0) 0 else s.live.snapshot(max, out[0], out[1], out[2])
         override val rateHz: Double get() = s.rateHz
+        /** The accelerometer's measured rate (the arrival rate swings with Bluetooth bursts). */
+        override val sampleHz: Double get() = if (s.samples > 200 && s.odrHz > 0) s.odrHz else s.rateHz
         override val ageMs: Long
             get() {
                 val t = s.lastSampleNanos

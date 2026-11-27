@@ -16,7 +16,7 @@ class Trace(
     override val title: String,
     override val unit: String,
     override val channels: List<String>,
-    private val capacity: Int = 1000,
+    private val capacity: Int = 6000,          //60 s at 100 points/s: the widest chart setting
     private val targetHz: Double = 100.0,
     /** The clock of the timestamps given to tick() (elapsedRealtimeNanos on the phone). */
     private val nowNs: () -> Long,

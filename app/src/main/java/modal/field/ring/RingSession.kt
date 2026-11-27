@@ -36,7 +36,7 @@ class Timing(
 
 /** The newest samples (x, y, z in g) for the screen's live chart. */
 class LiveTrace(private val capacity: Int = CAPACITY) {
-    companion object { const val CAPACITY = 600 }
+    companion object { const val CAPACITY = 6000 }   //60 s at 100 Hz: the widest chart setting
     private val x = FloatArray(capacity)
     private val y = FloatArray(capacity)
     private val z = FloatArray(capacity)
@@ -388,6 +388,9 @@ class RingSession(
             try {
                 val t = if (waitAdvert) {
                     factory.connect(ref, timing.reconnectTimeoutMs, true, ::onPacket, ::onDown, cancel)
+                } else if ((factory as? HandoverFactory)?.hasHeld == true) {
+                    //the keeper's open link: taken at once, never queued behind another device's connect
+                    factory.connect(ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
                 } else synchronized(connectLock) {     //Android fails parallel direct connects (status 133)
                     if (stopRequested) return null
                     factory.connect(ref, timing.connectTimeoutMs, false, ::onPacket, ::onDown, cancel)
