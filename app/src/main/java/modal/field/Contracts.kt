@@ -120,6 +120,13 @@ interface DeviceEngine {
     fun start(s: SessionContext): String?
     /** Every chosen device of this kind is recording now. */
     val allRecording: Boolean
+    /**
+     * This engine's Bluetooth start-up is over: from now on it uses only light traffic (at most one
+     * link with a few requests a second). Measured on the Galaxy A26: a streaming ring loses samples
+     * while other links are busy or many links are held, so the Hub starts the ring stream only once
+     * every other taking-part engine is quiet, and stops the ring before the others reconnect at Stop.
+     */
+    val radioQuiet: Boolean get() = true
     /** Seconds of data so far: the smallest over this kind's recording devices (for auto-stop). */
     val dataSeconds: Double
     /** Ask every device to stop; returns at once. */
