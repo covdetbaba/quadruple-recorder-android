@@ -236,9 +236,16 @@ object Hub : EngineEvents {
             FieldService.setAwake(true)
             info("Session $name: " + list.joinToString(" + ") { it.kind.label } +
                  (if (durationS > 0) ", stops by itself ${AppSettings.fmt(durationS)} s after every device records." else ", until Stop."))
-            //Yost first: its sensors need a few round trips each, on their own threads
+            //Yost first: its sensors need a few round trips each, on their own threads. The ring's stream
+            //waits until every other engine's Bluetooth start-up is over (radioQuiet): measured on the
+            //Galaxy A26, a streaming ring loses samples while other links are busy.
             val started = ArrayList<DeviceEngine>()
+            val ringWaits = list.any { it.kind == Kind.RING } && list.any { it.kind != Kind.RING && !it.radioQuiet }
+            pendingRing = if (ringWaits) list.first { it.kind == Kind.RING } else null
+            pendingSince = t0
+            if (ringWaits) info("Ring: its stream starts once the Yost sensors are started.")
             for (e in list.sortedBy { it.kind.ordinal }) {
+                if (e === pendingRing) continue
                 val problem = try { e.start(sc) } catch (x: Exception) { x.message ?: x.javaClass.simpleName }
                 if (problem != null) {
                     warning("${e.kind.label} could not start: $problem. Nothing was recorded.")
@@ -246,6 +253,7 @@ object Hub : EngineEvents {
                     //SAVING until the started devices are stopped again: Connect, Disconnect and Record wait for it
                     phase = Phase.SAVING
                     session = null
+                    pendingRing = null
                     thread(name = "abort") {
                         for (o in started) try { o.finish(sc) {} } catch (_: Exception) {}
                         dir.deleteRecursively()
@@ -264,6 +272,26 @@ object Hub : EngineEvents {
         }
     }
 
+    /** Start the waiting ring stream once every other engine is quiet (or after 3 min, with a warning). */
+    private fun startPendingRing(sc: SessionContext, now: Long) {
+        val r = pendingRing ?: return
+        val others = parts.filter { it !== r }
+        val quiet = others.all { it.radioQuiet }
+        val tooLong = now - pendingSince > 180_000_000_000L
+        if (!quiet && !tooLong) return
+        synchronized(this) {
+            if (pendingRing !== r || session !== sc || phase != Phase.STARTING) return
+            pendingRing = null
+        }
+        if (!quiet) warning("Ring: the other devices were still starting after 3 min; its stream starts now anyway.")
+        val problem = try { r.start(sc) } catch (x: Exception) { x.message ?: x.javaClass.simpleName }
+        if (problem != null) {
+            synchronized(this) { parts = parts.filter { it !== r } }
+            alert("Ring could not start: $problem. The other devices go on recording.")
+        } else info(String.format(Locale.US, "Ring: stream started at t = %.2f s.", (SystemClock.elapsedRealtimeNanos() - sc.t0Nanos) / 1e9))
+        changed()
+    }
+
     /** Marks the moment every device records, auto-stops, keeps the notification current. */
     private fun watch(ctx: Context, sc: SessionContext) {
         var lastNote = 0L
@@ -272,6 +300,7 @@ object Hub : EngineEvents {
             Thread.sleep(200)
             if (session !== sc) break
             val now = SystemClock.elapsedRealtimeNanos()
+            startPendingRing(sc, now)
             var marked = false
             synchronized(this) {
                 //only from STARTING: a Stop pressed meanwhile (SAVING) must never be turned back into RECORDING
@@ -307,6 +336,9 @@ object Hub : EngineEvents {
 
     /** Stop every device, download, write and copy the session. Returns at once; saving runs on its own thread. */
     @Volatile private var stoppedByDuration = false
+    /** The ring, while its stream waits for the other engines' Bluetooth start-up (null otherwise). */
+    @Volatile private var pendingRing: DeviceEngine? = null
+    @Volatile private var pendingSince = 0L
 
     fun stop(ctx: Context, byDuration: Boolean = false) {
         val a = ctx.applicationContext
@@ -315,19 +347,25 @@ object Hub : EngineEvents {
         synchronized(this) {
             if (phase != Phase.STARTING && phase != Phase.RECORDING) return
             sc = session ?: return
-            list = parts
             phase = Phase.SAVING
             stoppedByDuration = byDuration
+            pendingRing?.let { r -> pendingRing = null; parts = parts.filter { it !== r }; info("Ring: not started (Stop came first).") }
+            list = parts
         }
         val stopNanos = SystemClock.elapsedRealtimeNanos()
         info(String.format(Locale.US, if (byDuration) "Stopped by the duration at t = %.2f s." else "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
         FieldService.update(a, "Saving ${sc.name}: stopping the devices")
         changed()
         thread(name = "stop") {
-            for (e in list) try { e.requestStop() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+            //Stream-type devices (ring, phone) stop first; engines that reconnect at Stop (Yost) go after the
+            //ring has stopped streaming, so their Bluetooth work never costs the ring samples.
+            val first = list.filter { it.kind == Kind.RING || it.kind == Kind.PHONE }
+            val later = list - first.toSet()
+            for (e in first) try { e.requestStop() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
             val reports = arrayOfNulls<EngineReport>(list.size)
-            val workers = list.mapIndexed { i, e ->
-                thread(name = "finish-${e.kind.folder}") {
+            fun finishOn(e: DeviceEngine): Thread {
+                val i = list.indexOf(e)
+                return thread(name = "finish-${e.kind.folder}") {
                     reports[i] = try {
                         e.finish(sc) { p -> setProgress(e.kind, p) }
                     } catch (x: Exception) {
@@ -337,6 +375,11 @@ object Hub : EngineEvents {
                     setProgress(e.kind, "done")
                 }
             }
+            val firstWorkers = first.map { finishOn(it) }
+            //the ring's stream is off once its finish has joined the sessions (seconds); wait for that, at most 20 s
+            first.filter { it.kind == Kind.RING }.forEach { r -> firstWorkers[first.indexOf(r)].join(20_000) }
+            for (e in later) try { e.requestStop() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+            val workers = firstWorkers + later.map { finishOn(it) }
             workers.forEach { it.join() }
             val done = reports.filterNotNull()
             for (r in done) info("${r.kind.label}: ${r.summary}")

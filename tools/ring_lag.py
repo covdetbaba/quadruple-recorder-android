@@ -19,10 +19,10 @@ edges = [(seq[a], rx[a], lag[a:a + win].min()) for a in range(0, len(lag) - win 
 drops = 0.0
 prev = None
 for s, t, m in edges:
-    if prev is not None and m < prev - 0.3:
+    if prev is not None and m < prev - 0.6:     # a lost lap is 82 samples = 0.82 s; smaller dips are burst timing
         drops += prev - m
         print(f"  lag fell {prev - m:.2f} s near rx {t:.1f} s (seq {s}): about {round((prev - m) * rate)} samples lost")
-    prev = m if prev is None else min(prev, m) if m < prev - 0.3 else m
+    prev = m
 pauses = np.diff(rx)
 print(f"{len(rows)} samples, seq {seq[0]}..{seq[-1]}, arrival {rx[0]:.2f}..{rx[-1]:.2f} s, "
       f"arrival pauses > 0.5 s: {int(np.sum(pauses > 0.5))}, longest {pauses.max():.2f} s, "
