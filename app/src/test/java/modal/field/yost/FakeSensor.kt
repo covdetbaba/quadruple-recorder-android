@@ -34,20 +34,48 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
     var diesAfterUs = 0L
     /** The log_slots value the last recording used. */
     var lastLoggedSlots = ""
+    /** The start command is refused (status 1) and nothing records. */
+    @Volatile var refuseStart = false
+    /** The start command is carried out but its reply is lost (once). */
+    @Volatile var loseStartReply = false
+    /** The sensor's clock runs fast by this many parts per million. */
+    @Volatile var driftPpm = 0.0
+    /** A clock write lands this many microseconds off (the time the write took to arrive). */
+    @Volatile var setErrorUs = 0L
     private val rng = Random(seed)
     var requests = 0
         private set
     @Volatile var stoppedAtNs = 0L
     @Volatile var firstReadAtNs = 0L
     private var held: ByteArray? = null
+    /** Start commands received, and recordings actually started. */
+    @Volatile var startCommands = 0
+    @Volatile var recordingsStarted = 0
+    @Volatile var tares = 0
+    /** Live reads (39/38/7), and those that came while it was recording. */
+    @Volatile var polls = 0
+    @Volatile var pollsWhileRecording = 0
+    /** A request written while the previous reply was still unread: two threads interleaving on the link. */
+    @Volatile var pendingAtWrite = 0
+    /** Every setting write it accepted, in order ("key=value"). */
+    val writes = java.util.Collections.synchronizedList(ArrayList<String>())
 
     val settings = linkedMapOf(
         "header" to "46", "serial_number" to "0x123456",
         "log_slots" to "94,0", "log_hz" to "50.000000", "log_data_mode" to "1", "log_header_enabled" to "1",
         "log_file_mode" to "0", "log_folder_mode" to "0", "log_start_event" to "0", "log_stop_event" to "0",
-        "log_immediate_output" to "0")
-    private var clockSetUs = 0L
-    private var worldAtSet = World.nowUs() - 5_000_000_000L    //an unset clock is far from the others
+        "log_immediate_output" to "0",
+        "version_firmware" to "1.2.3", "valid_accels" to "7,9", "valid_gyros" to "5", "valid_mags" to "0", "valid_baros" to "0",
+        "streamable_commands" to "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,17,32,33,34,35,37,38,39,40,41,42,43,44,45,51,52,53,54,55,56,65,66,67,94,200,201,202,203,238,250",
+        "range_accel7" to "16", "valid_ranges_accel7" to "2,4,8,16", "range_accel9" to "200", "valid_ranges_accel9" to "100,200,400",
+        "range_gyro5" to "2000", "valid_ranges_gyro5" to "125,250,500,1000,2000", "filter_mode" to "1", "mag_enabled" to "1",
+        "euler_order" to "YXZ", "led_mode" to "0")
+    /** Its own settings, which come back when it is switched off and on (nothing was committed). */
+    private val ownSettings = LinkedHashMap(settings)
+    @Volatile var clockSetUs = 0L
+        private set
+    @Volatile var worldAtSet = World.nowUs() - 5_000_000_000L    //an unset clock is far from the others
+        private set
     private val phaseUs = rng.nextInt(10_000).toLong()
     private var recStart = -1L
     private var recording = false
@@ -61,7 +89,12 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
 
     init { files["/DATA/2026-11-19_00-16-19/data0.bin"] = ByteArray(480) }
 
-    fun clockUs() = clockSetUs + (World.nowUs() - worldAtSet)
+    fun clockUs(): Long = clockSetUs + ((World.nowUs() - worldAtSet) * (1 + driftPpm * 1e-6)).toLong()
+
+    /** The world time (us) at which this sensor's clock read ts: the true time of a sample stamped ts. */
+    fun worldUsAt(ts: Long): Double = worldAtSet + (ts - clockSetUs) / (1 + driftPpm * 1e-6)
+
+    private fun setClock(v: Long) { clockSetUs = v + setErrorUs; worldAtSet = World.nowUs() }
 
     override fun reconnect(timeoutMs: Long) {
         if (!reachable) { Thread.sleep(minOf(timeoutMs, 50)); throw LinkLostException("$name unreachable") }
@@ -70,9 +103,25 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
 
     private fun drop() { connected = false; rx.poke() }
 
+    /** The link drops now (tests). */
+    fun dropLink() = drop()
+
+    /** Switched off and on: the link drops, a recording ends (its file is kept), its own settings and header come back, the clock restarts. */
+    fun powerCycle() {
+        synchronized(this) {
+            if (recording) stopRec()
+            settings.clear(); settings.putAll(ownSettings)
+            clockSetUs = 0L; worldAtSet = World.nowUs()
+            inbuf.reset()
+        }
+        drop()
+    }
+
     override fun write(data: ByteArray) {
         if (!connected) throw LinkLostException("$name is not connected")
         synchronized(this) {
+            //A blind stop-streaming (0xF7) is how a resync starts after a drop: unread bytes are expected then
+            if (rx.length > 0 && data.isNotEmpty() && (data[0].toInt() and 0xFF) != 0xF7) pendingAtWrite++
             inbuf.write(data)
             process()
         }
@@ -92,7 +141,7 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         }
     }
 
-    private val inLen = mapOf(83 to 1, 177 to 2, 179 to 8)
+    private val inLen = mapOf(83 to 1, 95 to 8, 177 to 2, 179 to 8)
     private val stringParam = setOf(172, 173)
 
     private fun binary(b: ByteArray): Int {
@@ -108,7 +157,20 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         val bb = { n: Int -> ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN) }
         when (cmd) {
             86 -> {}
-            60 -> { if (!recording) startRec() else status = 1 }
+            60 -> {
+                startCommands++
+                if (refuseStart || recording) status = 1
+                else {
+                    startRec(); recordingsStarted++
+                    if (loseStartReply) { loseStartReply = false; return 3 + plen }
+                }
+            }
+            95 -> setClock(ByteBuffer.wrap(params).order(ByteOrder.LITTLE_ENDIAN).long)
+            96 -> tares++
+            39, 38, 7 -> {
+                polls++; if (recording) pollsWhileRecording++
+                out = bb(12).putFloat(0.01f * cmd).putFloat(-0.02f).putFloat(if (cmd == 39) 1.0f else 0.5f).array()
+            }
             61 -> {
                 if (recording) {
                     stopRec(); stoppedAtNs = System.nanoTime(); onStop()
@@ -168,16 +230,17 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         if (nl < 0) return 0
         val text = String(b, 1, nl - 1)
         if (b[0] == '?'.code.toByte()) {
-            val ans = text.split(';').joinToString(";") { k -> settings[k]?.let { "$k=$it" } ?: "<KEY_ERROR>" }
+            val ans = text.split(';').joinToString(";") { k -> settings[k]?.takeIf { k !in WRITE_ONLY }?.let { "$k=$it" } ?: "<KEY_ERROR>" }
             rx.append("$ans\r\n".toByteArray())
         } else {
             var ok = 0
             var err = 0
             for (kv in text.split(';')) {
                 val (k, v) = kv.split('=', limit = 2)
-                if (k == "timestamp") { clockSetUs = v.toLong(); worldAtSet = World.nowUs(); ok++; continue }
+                if (k == "timestamp") { setClock(v.toLong()); ok++; continue }
                 if (rejectLogSettings && k.startsWith("log_")) { err = 1; continue }
-                if (k in settings) { settings[k] = v; ok++ } else err = 2
+                if (k in READ_ONLY) { err = 3; continue }
+                if (k in settings || k in WRITE_ONLY) { settings[k] = v; ok++; writes.add("$k=$v") } else err = 2
             }
             rx.append("$err,$ok\r\n".toByteArray())
         }
@@ -191,6 +254,15 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
     }
 
     private fun startRec() { recording = true; recStart = clockUs() }
+
+    val isRecording: Boolean get() = synchronized(this) { recording }
+
+    companion object {
+        /** Settings that answer reads but refuse writes, and the reverse (pm_mode is write-only on the real sensor). */
+        val READ_ONLY = setOf("version_firmware", "valid_accels", "valid_gyros", "valid_mags", "valid_baros", "streamable_commands",
+                              "valid_ranges_accel7", "valid_ranges_accel9", "valid_ranges_gyro5", "serial_number")
+        val WRITE_ONLY = setOf("pm_mode")
+    }
 
     private fun stopRec() {
         recording = false
@@ -225,6 +297,7 @@ class FakeFactory(val sensors: Map<String, FakeSensor>) : LinkFactory {
         maxOpening.accumulateAndGet(opening.incrementAndGet()) { a, b -> maxOf(a, b) }
         try { Thread.sleep(15) } finally { opening.decrementAndGet() }
         if (!s.reachable) throw LinkLostException("$name unreachable")
+        s.rx.clear()                 //a new Bluetooth link starts with an empty buffer
         s.connected = true
         maxOpen.accumulateAndGet(open.incrementAndGet()) { a, b -> maxOf(a, b) }
         return s

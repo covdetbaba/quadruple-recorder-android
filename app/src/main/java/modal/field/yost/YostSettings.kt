@@ -132,6 +132,23 @@ class YostSettings {
         return out
     }
 
+    /**
+     * The settings the app really writes, and the keys it refuses to write for the user: the reply
+     * header, the clock and the log_* set-up belong to the app, commit/default would change the
+     * sensor for good, and streaming would flood the link.
+     */
+    fun checkedWrites(): Pair<List<Pair<String, String>>, List<String>> {
+        val ok = ArrayList<Pair<String, String>>()
+        val blocked = ArrayList<String>()
+        for ((k, v) in writes()) if (isBlocked(k)) blocked.add(k) else ok.add(k to v)
+        return ok to blocked
+    }
+
+    /** Everything one sensor's set-up depends on: when it changes, the sensor is set up again before it records. */
+    fun fingerprint(name: String): String =
+        fmt(hz) + "|" + Slot.listText(Recorder.ordered(slotsFor(name))) + "|" +
+        checkedWrites().first.joinToString(";") { "${it.first}=${it.second}" }
+
     fun summary(): String {
         val chans = general.joinToString(", ") { Channels.name(it).lowercase(Locale.US) }
         val own = if (perSensor.isEmpty()) "" else " · ${perSensor.size} with own channels"
@@ -145,6 +162,15 @@ class YostSettings {
         val RATES = listOf(50.0, 100.0, 200.0, 250.0, 500.0, 1000.0)
 
         fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else v.toString()
+
+        private val BLOCKED_EXACT = setOf("timestamp", "commit", "default", "pts_default", "reboot", "restart", "bootloader")
+        private val BLOCKED_PREFIX = listOf("header", "log_", "stream_", "debug_")
+
+        /** True for a key the app never writes for the user (see checkedWrites). */
+        fun isBlocked(key: String): Boolean {
+            val k = key.trim().lowercase(Locale.US)
+            return k.isEmpty() || k in BLOCKED_EXACT || BLOCKED_PREFIX.any { k.startsWith(it) }
+        }
 
         private fun mapText(m: Map<String, String>) = m.entries.joinToString("\u001F") { "${it.key}\u001E${it.value}" }
         private fun readMap(s: String?, into: MutableMap<String, String>) {
