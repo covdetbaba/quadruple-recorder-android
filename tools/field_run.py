@@ -1,7 +1,7 @@
 """
 Drive a real Modal Field recording on the phone over USB and check the result.
     python field_run.py [seconds] [--set="yost.hz=100;phone.rate=500"] [--no-install] [--no-scan]
-                        [--repeat=N] [--gap=S] [--wait-ready=S] [--lag]
+                        [--repeat=N] [--gap=S] [--wait-ready=S] [--lag] [--screen-off]
 
 Installs the debug APK, grants the permissions, closes the QRing app (it holds the ring), opens the
 app, scans, connects, waits until every taking-part device is ready, presses Record for [seconds]
@@ -92,8 +92,8 @@ def wait_for(pattern, timeout, since=0):
 def cmd(c, **extra):
     a = ["shell", "am", "start", "-n", ACT, "--es", "cmd", c]
     for k, v in extra.items():
-        a += ["--es", k, str(v)]
-    adb(*a)
+        a += ["--es", k, "'" + str(v) + "'"]          # quoted for the phone's shell (values may hold ';')
+    adb(*a, check=False)
 
 
 def status():
@@ -166,8 +166,14 @@ for run in range(1, repeat + 1):
     first = wait_for(r"Record refused|Session ", 30, mark)
     if not first or "refused" in first:
         raise SystemExit("Record refused: " + str(first))
+    if "--screen-off" in sys.argv:
+        time.sleep(2)
+        say("screen off")
+        adb("shell", "input", "keyevent", "223", check=False)
     saved = wait_for(r"Saved to Documents/(\S+)/(\S+) \(|Could not copy", seconds + 1800, mark)
     if not saved or "Saved" not in saved:
         raise SystemExit("not saved: " + str(saved))
+    if "--screen-off" in sys.argv:
+        adb("shell", "input", "keyevent", "224", check=False)
     m = re.search(r"Saved to Documents/(\S+)/(\S+) \(", saved)
     pull(m.group(2), m.group(1))

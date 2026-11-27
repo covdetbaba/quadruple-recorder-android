@@ -538,7 +538,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
             val q = res.quality
             val name = p.choice.what
             if (q.samples == 0L) { out.add("the $name delivered no data."); continue }
-            if (q.gaps > 0) {
+            if (q.gaps > 0 && !res.derived) {
                 out.add("$name: ${q.gaps} gap(s), about ${q.missing} samples missing, longest ${PhoneText.f(q.longestNs / 1e6, 1)} ms at t = ${PhoneText.t(q.longestAtNs, r.s.t0Nanos)} s.")
             }
             if (q.samples > 20 && q.rateHz < 0.9 * p.choice.hz) {

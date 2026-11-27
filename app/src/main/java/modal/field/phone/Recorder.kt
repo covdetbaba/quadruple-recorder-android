@@ -55,9 +55,16 @@ class StreamResult(
     /** Samples still in memory that never reached the file (writer died or stalled). */
     val unwritten: Long,
 ) {
-    /** Every sample this sensor delivered is in the file, at the expected spacing. */
+    /**
+     * Android's own sensor fusion (orientation), not a measurement: measured on the Galaxy A26 it
+     * runs near 125 Hz and now and then skips one update (16 ms instead of 8). Those skips are
+     * reported, but they are not lost measurements: the raw accelerometer and gyroscope are complete.
+     */
+    val derived: Boolean get() = spec.stream.key == "orientation"
+
+    /** Every sample this sensor delivered is in the file, at the expected spacing (fusion output: every one delivered). */
     val lossless: Boolean
-        get() = error == null && quality.samples > 0 && quality.gaps == 0L &&
+        get() = error == null && quality.samples > 0 && (derived || quality.gaps == 0L) &&
             unwritten == 0L && lateDrops == 0L && rows == quality.samples
 }
 

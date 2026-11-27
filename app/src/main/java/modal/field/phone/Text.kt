@@ -46,9 +46,11 @@ object PhoneText {
     /** "accel 499.9 Hz · gyro 500.0 Hz · orientation 100.0 Hz · 0 gaps". */
     fun summary(results: List<StreamResult>, failure: String? = null): String {
         if (results.isEmpty()) return "no phone sensor"
-        val gaps = results.sumOf { it.quality.gaps }
+        val gaps = results.filter { !it.derived }.sumOf { it.quality.gaps }
+        val skipped = results.filter { it.derived }.sumOf { it.quality.gaps }
         val parts = results.map { "${it.spec.stream.key} ${f(it.quality.rateHz, 1)} Hz" }.toMutableList()
         parts.add(if (gaps == 1L) "1 gap" else "$gaps gaps")
+        if (skipped > 0) parts.add("orientation skipped $skipped update(s)")
         val empty = results.filter { it.quality.samples == 0L }
         if (empty.isNotEmpty()) parts.add("no data: " + empty.joinToString(", ") { it.spec.stream.key })
         if (failure != null || results.any { it.error != null }) parts.add("WRITE ERROR")
@@ -76,7 +78,9 @@ object PhoneText {
         if (r.lateDrops > 0) out.add("events after the stop, not written: ${r.lateDrops}")
         if (r.unwritten > 0) out.add("samples that never reached the file: ${r.unwritten}")
         r.error?.let { out.add("ERROR: $it") }
-        out.add("result: " + if (r.lossless) "lossless" else "NOT lossless")
+        if (r.derived && q.gaps > 0) out.add("the gaps above are updates Android's sensor fusion skipped; orientation is computed, not measured, " +
+            "and the accelerometer and gyroscope it is computed from are recorded in full")
+        out.add("result: " + if (r.lossless) (if (r.derived) "complete (every update Android delivered is in the file)" else "lossless") else "NOT lossless")
         return out
     }
 }

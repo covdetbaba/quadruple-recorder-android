@@ -106,7 +106,11 @@ def main():
             print(f"  [GAP] phone {name}: no rows"); ok = False; continue
         t = col(head, rows, "t_s")
         good, span = describe("phone " + name, t, 1.8)
-        ok &= good
+        if name == "orientation":
+            if not good:
+                print("         (orientation is Android's sensor fusion: those are skipped updates, not lost measurements)")
+        else:
+            ok &= good
         if span: spans["phone " + name] = span
         if name == "accel":
             mags["phone accel"] = (t, magnitude(head, rows, ["x_g", "y_g", "z_g"]))
