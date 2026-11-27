@@ -9,6 +9,12 @@ interface Transport {
     fun write(data: ByteArray)
     /** Re-establish a dropped link (blocking). Throws LinkLostException if it fails within timeoutMs. */
     fun reconnect(timeoutMs: Long)
+    /**
+     * Ask the radio for short connection intervals (true, only while downloading) or for the
+     * balanced default (false). Held idle links stay balanced: the ring's 100 Hz stream needs
+     * the radio time. Nothing happens on links that cannot choose (tests).
+     */
+    fun fast(on: Boolean) {}
 }
 
 class LinkLostException(msg: String) : Exception(msg)

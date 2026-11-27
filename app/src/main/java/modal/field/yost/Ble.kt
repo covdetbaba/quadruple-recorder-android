@@ -53,7 +53,9 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (gatt != null && g !== gatt) return
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                //Balanced, not high: links are held for minutes next to the ring's 100 Hz stream,
+                //which needs the radio time. Downloads ask for high priority themselves (fast()).
+                try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) } catch (_: Exception) {}
                 if (!g.discoverServices()) failSetup(g, "service discovery did not start")
             } else {
                 connected = false
@@ -155,6 +157,19 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
             }
         }
         throw LinkLostException(last?.message ?: "$name: could not reconnect")
+    }
+
+    /** High priority only while a download runs; a weak link that misses the change drops and is reconnected. */
+    override fun fast(on: Boolean) {
+        val g = gatt ?: return
+        if (!connected) return
+        try {
+            val ok = g.requestConnectionPriority(
+                if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+            Log.i(TAG, "$name connection priority ${if (on) "high" else "balanced"}: ${if (ok) "asked" else "refused"}")
+        } catch (e: Exception) {
+            Log.i(TAG, "$name connection priority change failed: ${e.message}")
+        }
     }
 
     override fun write(data: ByteArray) {

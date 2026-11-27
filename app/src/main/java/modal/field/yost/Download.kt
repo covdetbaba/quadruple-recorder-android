@@ -44,13 +44,27 @@ object Download {
         return true to prev
     }
 
-    /**
-     * @param recover called when a request fails: true if it re-established a dropped link,
-     *                false if the link is fine; throws if the sensor cannot be reached again.
-     */
+    /** The whole file in memory (tests, short files). */
     fun file(sensor: Tss3Sensor, path: String, recSize: Int, intervalUs: Long,
              progress: (Long, Long) -> Unit = { _, _ -> }, log: (String) -> Unit = {},
              recover: (Exception) -> Boolean = { false }, stats: DownloadStats = DownloadStats()): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fileTo(sensor, path, recSize, intervalUs, out, progress, log, recover, stats)
+        return out.toByteArray()
+    }
+
+    /**
+     * Download into [sink] and return the number of bytes written. The last accepted record is
+     * held back until the next chunk (or the final check) confirms it, because that is the only
+     * record a later read can still correct; everything before it goes to the sink at once, so a
+     * long recording never has to fit in memory.
+     *
+     * @param recover called when a request fails: true if it re-established a dropped link,
+     *                false if the link is fine; throws if the sensor cannot be reached again.
+     */
+    fun fileTo(sensor: Tss3Sensor, path: String, recSize: Int, intervalUs: Long, sink: java.io.OutputStream,
+               progress: (Long, Long) -> Unit = { _, _ -> }, log: (String) -> Unit = {},
+               recover: (Exception) -> Boolean = { false }, stats: DownloadStats = DownloadStats()): Long {
         var perRequest = DEFAULT_CHUNK_RECORDS
         var goodStreak = 0
         stats.smallestChunk = minOf(stats.smallestChunk, perRequest)
@@ -90,8 +104,7 @@ object Download {
         }
         val whole = size - size % recSize
         if (whole != size) log("$path: ${size % recSize} trailing byte(s) after the last whole record are ignored")
-        val out = java.io.ByteArrayOutputStream(whole.toInt())
-        var stored = ByteArray(0)          //the last record accepted, for the overlap check
+        var stored = ByteArray(0)          //the last record accepted (not yet in the sink), for the overlap check
         var offset = 0L
         var prevTs: Long? = null
         var stallReconnected = false
@@ -123,10 +136,8 @@ object Download {
                 if (overlap > 0 && !data.copyOfRange(0, overlap).contentEquals(stored)) {
                     val head = data.copyOfRange(0, overlap)
                     if (overlapSeen != null && head.contentEquals(overlapSeen)) {
-                        //Two reads agree with each other but not with the stored copy: it was the damaged one
-                        val bytes = out.toByteArray()
-                        head.copyInto(bytes, bytes.size - overlap)
-                        out.reset(); out.write(bytes)
+                        //Two reads agree with each other but not with the stored copy: it was the
+                        //damaged one (it is still held back, so replacing it is enough)
                         stored = head
                         prevTs = Tss3.readU64(head)
                         log("$path: record ending at byte $offset was re-read and corrected")
@@ -158,7 +169,8 @@ object Download {
                 throw DownloadError("$path: no usable reply for ${stallMs / 1000}s at byte $offset (${stats.requests} requests so far)")
             }
             stallReconnected = false
-            out.write(accepted)
+            if (stored.isNotEmpty()) sink.write(stored)
+            sink.write(accepted, 0, accepted.size - recSize)
             stored = accepted.copyOfRange(accepted.size - recSize, accepted.size)
             prevTs = acceptedLast
             offset += accepted.size
@@ -184,15 +196,15 @@ object Download {
                             catch (e: Exception) { if (afterFailure(e)) deadline = System.currentTimeMillis() + stallMs; continue }
                 if (again.contentEquals(stored)) break
                 if (again.size == recSize && lastAgain != null && again.contentEquals(lastAgain)) {
-                    val bytes = out.toByteArray()
-                    again.copyInto(bytes, bytes.size - recSize)
-                    out.reset(); out.write(bytes)
+                    stored = again
                     break
                 }
                 lastAgain = if (again.size == recSize) again else null
             }
+            sink.write(stored)
         }
+        sink.flush()
         try { sensor.closeFile() } catch (_: Exception) {}
-        return out.toByteArray()
+        return whole
     }
 }
