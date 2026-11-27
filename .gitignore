@@ -36,3 +36,6 @@ pc/recordings/
 third_party/edgeimpulse-colmi-r02/config.json
 third_party/edgeimpulse-colmi-r02/raw_data/
 third_party/edgeimpulse-colmi-r02/graphs/
+
+# agent worktrees
+.claude/

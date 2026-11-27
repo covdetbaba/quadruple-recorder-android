@@ -1,0 +1,152 @@
+"""
+Check a Modal Field session folder (pulled from the phone) for completeness and timing.
+    python check_session.py <session folder> [--lag]
+
+For every CSV: rows, time span, median step, measured rate, gaps (steps over 1.5x the median for
+Yost and ring, 1.8x for the phone), the longest step. Then the window all devices cover together.
+--lag: estimate the time offset between devices from the acceleration magnitude (works when the
+devices were moved together, e.g. held in one hand and shaken or tapped): cross-correlation of the
+high-passed |a| on a common 200 Hz grid. A correct shared clock gives offsets of a few ms.
+Exit code 1 if anything was lost.
+"""
+import csv, glob, math, os, re, sys
+
+import numpy as np
+
+
+def read(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        r = csv.reader(f)
+        head = next(r)
+        rows = [row for row in r if row]
+    return head, rows
+
+
+def col(head, rows, name):
+    i = head.index(name)
+    return np.array([float(r[i]) for r in rows])
+
+
+def steps(t, factor):
+    if len(t) < 3:
+        return None
+    d = np.diff(t)
+    med = float(np.median(d))
+    gaps = int(np.sum(d > factor * med))
+    return med, gaps, float(d.max()), float(d.min())
+
+
+def describe(label, t, factor):
+    s = steps(t, factor)
+    if s is None:
+        print(f"  {label}: {len(t)} rows (too few)")
+        return False, None
+    med, gaps, longest, shortest = s
+    rate = (len(t) - 1) / (t[-1] - t[0]) if t[-1] > t[0] else float("nan")
+    flag = "OK " if gaps == 0 else "GAP"
+    print(f"  [{flag}] {label}: {len(t)} rows, t {t[0]:.3f} .. {t[-1]:.3f} s, {rate:.3f} Hz, "
+          f"median step {1000 * med:.2f} ms, longest {1000 * longest:.1f} ms, shortest {1000 * shortest:.2f} ms, gaps {gaps}")
+    return gaps == 0, (t[0], t[-1])
+
+
+def magnitude(head, rows, names):
+    cols = [col(head, rows, n) for n in names]
+    return np.sqrt(sum(c * c for c in cols))
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not args:
+        raise SystemExit(__doc__)
+    root = args[0]
+    ok = True
+    spans = {}
+    mags = {}
+    print(f"session {os.path.basename(os.path.normpath(root))}")
+    st = os.path.join(root, "session.txt")
+    if os.path.exists(st):
+        for line in open(st, encoding="utf-8"):
+            if re.search(r"(?i)lossless|lost|not checked|every device|Stop pressed", line):
+                print("  session| " + line.rstrip())
+
+    for f in sorted(glob.glob(os.path.join(root, "yost", "*.csv"))):
+        head, rows = read(f)
+        if not rows:
+            print(f"  [GAP] yost {os.path.basename(f)}: no rows"); ok = False; continue
+        t = col(head, rows, head[0])
+        good, span = describe("yost " + os.path.basename(f), t, 1.5)
+        ok &= good
+        if span: spans["yost " + os.path.basename(f)] = span
+        acc = [h for h in head if re.match(r"(?i)^c?A[xyz]$|accel", h)][:3]
+        if len(acc) == 3:
+            mags["yost " + os.path.basename(f)] = (t, magnitude(head, rows, acc))
+
+    for f in sorted(glob.glob(os.path.join(root, "ring", "*", "accel.csv"))):
+        head, rows = read(f)
+        name = os.path.basename(os.path.dirname(f))
+        if not rows:
+            print(f"  [GAP] ring {name}: no rows"); ok = False; continue
+        t = col(head, rows, "t_s")
+        good, span = describe("ring " + name, t, 1.5)
+        ok &= good
+        if span: spans["ring " + name] = span
+        mags["ring " + name] = (t, magnitude(head, rows, ["x_g", "y_g", "z_g"]))
+        if "seq" in head:
+            seq = col(head, rows, "seq")
+            jumps = int(np.sum(np.diff(seq) != 1))
+            print(f"         ring sample numbers: {int(seq[0])} .. {int(seq[-1])}, jumps {jumps}")
+            ok &= jumps == 0
+
+    for name in ("accel", "gyro", "orientation", "mag"):
+        f = os.path.join(root, "phone", name + ".csv")
+        if not os.path.exists(f):
+            continue
+        head, rows = read(f)
+        if not rows:
+            print(f"  [GAP] phone {name}: no rows"); ok = False; continue
+        t = col(head, rows, "t_s")
+        good, span = describe("phone " + name, t, 1.8)
+        ok &= good
+        if span: spans["phone " + name] = span
+        if name == "accel":
+            mags["phone accel"] = (t, magnitude(head, rows, ["x_g", "y_g", "z_g"]))
+
+    if spans:
+        a = max(s[0] for s in spans.values())
+        b = min(s[1] for s in spans.values())
+        print(f"  common window of all files: {a:.3f} .. {b:.3f} s ({b - a:.2f} s)")
+
+    if "--lag" in sys.argv and len(mags) >= 2:
+        print("  time offsets from |a| cross-correlation (positive = this device's events appear later):")
+        ref_name = "phone accel" if "phone accel" in mags else sorted(mags)[0]
+        fs = 200.0
+        a = max(m[0][0] for m in mags.values()); b = min(m[0][-1] for m in mags.values())
+        grid = np.arange(a, b, 1 / fs)
+
+        def prep(t, m):
+            y = np.interp(grid, t, m)
+            k = int(fs * 0.5)                      # 0.5 s moving average removed: keeps the motion events
+            base = np.convolve(y, np.ones(k) / k, mode="same")
+            y = y - base
+            return (y - y.mean()) / (y.std() or 1)
+
+        ref = prep(*mags[ref_name])
+        maxlag = int(fs * 0.5)
+        for name, (t, m) in sorted(mags.items()):
+            if name == ref_name:
+                continue
+            y = prep(t, m)
+            best, bestc = 0, -1e9
+            for L in range(-maxlag, maxlag + 1):
+                c = float(np.dot(ref[max(0, -L):len(ref) - max(0, L)], y[max(0, L):len(y) - max(0, -L)]))
+                if c > bestc:
+                    best, bestc = L, c
+            corr = bestc / len(ref)
+            print(f"    {name} vs {ref_name}: {1000 * best / fs:+.0f} ms (correlation {corr:.2f})")
+
+    print("RESULT: " + ("every file complete, no gaps" if ok else "SOMETHING WAS LOST (see GAP lines)"))
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
