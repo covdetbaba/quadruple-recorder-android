@@ -24,8 +24,14 @@ import java.util.Locale
 internal object Retime {
     private class Fit(val start: Int, val end: Int, val a: Double, val rate: Double)
 
-    /** Re-time [f] (accel.csv) in place; returns the segments, empty when there was nothing to re-time. */
-    fun run(f: File, wallAtT0Ms: Long, nominalHz: Double = Protocol.ODR_HZ): List<RingFiles.Segment> {
+    /**
+     * Re-time [f] (accel.csv) in place; returns the segments, empty when there was nothing to re-time.
+     * [maxDelayS], when given, receives in [0] the longest arrival delay of a sample behind the fitted
+     * timeline of its segment (seconds; only segments long enough to be fitted). The ring's send queue
+     * holds about 2.5 s of samples: a delay beyond that means the queue overflowed while the Bluetooth
+     * link was starved, and samples were lost even if the sample numbers show no jump.
+     */
+    fun run(f: File, wallAtT0Ms: Long, nominalHz: Double = Protocol.ODR_HZ, maxDelayS: DoubleArray? = null): List<RingFiles.Segment> {
         if (!f.exists()) return emptyList()
         //---- pass 1: seq and rx of every buffered sample (slot >= 0)
         var header = ""
@@ -95,6 +101,12 @@ internal object Retime {
                 else a = pts.minOf { it.second - it.first / rate }      //nominal rate on the least-delayed burst
             }
             fits.add(Fit(s, e, a, rate))
+            if (fitted && maxDelayS != null && maxDelayS.isNotEmpty()) {
+                for (j in s until e) {
+                    val d = rxs[j] - (a + seqs[j].toDouble() / rate)
+                    if (d > maxDelayS[0]) maxDelayS[0] = d
+                }
+            }
             out.add(RingFiles.Segment(a + seqs[s].toDouble() / rate, a + seqs[e - 1].toDouble() / rate, e - s, rate, fitted))
         }
 

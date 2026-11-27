@@ -464,21 +464,23 @@ class RingEngine internal constructor(
         }
         events.info(s.summary())
         val accel = File(p.files.dir, "accel.csv")
+        val delay = DoubleArray(1)
         val segs: List<RingFiles.Segment>? = try {
-            Retime.run(accel, r.sc.wallMsAtT0, s.streamHz)
+            Retime.run(accel, r.sc.wallMsAtT0, s.streamHz, delay)
         } catch (e: Throwable) {          //also an OutOfMemoryError: the rows keep their arrival-based times
             events.warning("${p.ref.name}: could not re-time samples: ${e.message ?: e.javaClass.simpleName}")
             null
         }
         if (!segs.isNullOrEmpty()) events.info("${p.ref.name}: ${segs.size} segment(s), rates " +
             segs.joinToString { String.format(Locale.US, "%.2f", it.rateHz) } + " Hz.")
-        val v = verdict(s.samples, s.batchStream, s.missed, s.drops, segs?.size, s.wakeDropped, firstSeq(accel))
+        val v = verdict(s.samples, s.batchStream, s.missed, s.drops, segs?.size, s.wakeDropped, firstSeq(accel), delay[0])
         val span = (s.lastSampleNanos - s.firstSampleNanos) / 1e9
         val rate = segs?.maxByOrNull { it.samples }?.rateHz ?: if (s.samples > 1 && span > 0) (s.samples - 1) / span else 0.0
         val summary = String.format(Locale.US, "%s: %d samples · %.2f Hz · %d missed", p.ref.name, s.samples, rate, s.missed) +
             (if (v.leftAtStart > 0) " · ${v.leftAtStart} left out at start" else "") +
             (if (v.leftLater > 0) " · ${v.leftLater} left out later" else "") +
             (if (s.drops > 0) " · ${s.drops} drop(s)" else "") +
+            (if (delay[0] > QUEUE_S) String.format(Locale.US, " · queue overflowed (delay %.1f s)", delay[0]) else "") +
             (if ((segs?.size ?: 0) > 1) " · ${segs?.size} segments" else "") +
             (if (!s.batchStream && s.samples > 0) " · stock firmware" else "")
         val paused = p.ref.address in r.hrPaused
@@ -675,13 +677,18 @@ internal class Verdict(
  * Samples left out before the first kept one are reported but are not a loss. [segments] null = the
  * re-timing failed; [firstSeq] = seq of the first row of accel.csv.
  */
+/** Seconds of samples the ring's send queue holds (128 packets of 2 samples at 100 Hz, less the tick). */
+internal const val QUEUE_S = 2.4
+
 internal fun verdict(samples: Int, batchStream: Boolean, missed: Long, drops: Int, segments: Int?,
-                     wakeDropped: Long, firstSeq: Long?): Verdict {
+                     wakeDropped: Long, firstSeq: Long?, maxDelayS: Double = 0.0): Verdict {
     val atStart = if (firstSeq != null && firstSeq > 1) minOf(wakeDropped, firstSeq - 1) else 0L
     val later = maxOf(0L, wakeDropped - atStart)
     val problems = ArrayList<String>()
     if (samples == 0) problems.add("no samples")
     if (missed > 0) problems.add("$missed missed")
+    if (maxDelayS > QUEUE_S) problems.add(String.format(java.util.Locale.US,
+        "samples arrived up to %.1f s late: the ring's send queue (about %.1f s) overflowed while its Bluetooth link was starved", maxDelayS, QUEUE_S))
     if (drops > 0) problems.add("$drops link drop(s)")
     if (segments != null && segments > 1) problems.add("$segments segments (gaps inside the recording)")
     return when {
