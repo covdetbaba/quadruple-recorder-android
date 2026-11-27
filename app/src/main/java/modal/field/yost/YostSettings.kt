@@ -1,0 +1,197 @@
+package modal.field.yost
+
+import android.content.Context
+import java.util.Locale
+
+/**
+ * One sensor setting the app can write before a recording. Values go to the sensor as the ASCII
+ * settings command writes them ("!key=value\n"; several numbers comma-separated). An empty value
+ * means "keep the sensor's own value": the app never changes what the user did not choose.
+ *
+ * Keys with "%d" exist once per component of that kind (accel 7 and accel 9, gyro 5...): the
+ * Settings screen shows one row per id the sensors reported, with the key expanded ("range_accel7").
+ */
+class YostOption(
+    val key: String,
+    val group: String,
+    val label: String,
+    val help: String,
+    /** value -> label; null = typed by the user. */
+    val choices: List<Pair<String, String>>? = null,
+    /** "accel" | "gyro" | "mag" for "%d" keys and for the primary_* choosers. */
+    val component: String? = null,
+    /** For "%d" keys: the read-only setting listing the valid values for that id (e.g. valid_ranges_accel%d). */
+    val validKey: String? = null,
+    /** Typed values: "int", "float", "text". */
+    val type: String = "text",
+) {
+    fun expand(id: String) = key.replace("%d", id)
+}
+
+object YostOptions {
+    private val ON_OFF = listOf("1" to "on", "0" to "off")
+
+    val ALL: List<YostOption> = listOf(
+        //----- accelerometer
+        YostOption("primary_accel", "Accelerometer", "Primary accelerometer",
+            "Which accelerometer the primary (corrected/normalized) accel channels read.", component = "accel"),
+        YostOption("range_accel%d", "Accelerometer", "Range (g)", "Measuring range of this accelerometer.",
+            component = "accel", validKey = "valid_ranges_accel%d"),
+        YostOption("odr_accel%d", "Accelerometer", "Sample rate of the chip (Hz)",
+            "Output data rate of this accelerometer. The closest rate the chip supports is used.", component = "accel", type = "int"),
+        YostOption("oversample_accel%d", "Accelerometer", "Oversample",
+            "Readings update only after this many samples, as their average.", component = "accel", type = "int"),
+        YostOption("running_avg_accel%d", "Accelerometer", "Smoothing (0-1)",
+            "Running-average factor; 0 = none.", component = "accel", type = "float"),
+        //----- gyroscope
+        YostOption("primary_gyro", "Gyroscope", "Primary gyroscope", "Which gyroscope the primary gyro channels read.", component = "gyro"),
+        YostOption("range_gyro%d", "Gyroscope", "Range (deg/s)", "Measuring range of this gyroscope.",
+            component = "gyro", validKey = "valid_ranges_gyro%d"),
+        YostOption("odr_gyro%d", "Gyroscope", "Sample rate of the chip (Hz)", "Output data rate of this gyroscope.", component = "gyro", type = "int"),
+        YostOption("oversample_gyro%d", "Gyroscope", "Oversample", "Readings update only after this many samples, as their average.", component = "gyro", type = "int"),
+        YostOption("running_avg_gyro%d", "Gyroscope", "Smoothing (0-1)", "Running-average factor; 0 = none.", component = "gyro", type = "float"),
+        //----- magnetometer
+        YostOption("primary_mag", "Magnetometer", "Primary magnetometer", "Which magnetometer the primary mag channels read.", component = "mag"),
+        YostOption("range_mag%d", "Magnetometer", "Range (gauss)", "Measuring range of this magnetometer.",
+            component = "mag", validKey = "valid_ranges_mag%d"),
+        YostOption("odr_mag%d", "Magnetometer", "Sample rate of the chip (Hz)", "Output data rate of this magnetometer.", component = "mag", type = "int"),
+        YostOption("oversample_mag%d", "Magnetometer", "Oversample", "Readings update only after this many samples, as their average.", component = "mag", type = "int"),
+        YostOption("running_avg_mag%d", "Magnetometer", "Smoothing (0-1)", "Running-average factor; 0 = none.", component = "mag", type = "float"),
+        YostOption("mag_bias_mode", "Magnetometer", "Bias calibration",
+            "How the magnetometer bias is found.", listOf("0" to "manual", "1" to "auto once", "2" to "auto continuous")),
+        //----- orientation filter
+        YostOption("filter_mode", "Orientation", "Filter",
+            "How orientation is computed.", listOf("0" to "IMU", "1" to "QGrad3", "2" to "Kalman (EKF)")),
+        YostOption("running_avg_orient", "Orientation", "Orientation smoothing (0-1)", "Running-average factor; 0 = none.", type = "float"),
+        YostOption("accel_enabled", "Orientation", "Use accelerometer", "Use the accelerometer in the orientation (data are still recorded).", ON_OFF),
+        YostOption("gyro_enabled", "Orientation", "Use gyroscope", "Use the gyroscope in the orientation.", ON_OFF),
+        YostOption("mag_enabled", "Orientation", "Use magnetometer", "Use the magnetometer in the orientation (off on steel decks).", ON_OFF),
+        YostOption("axis_order", "Orientation", "Axis order",
+            "How the data axes map to the sensor: XYZ, ZYX, Y-XZ...",
+            listOf("XYZ" to "XYZ", "XZY" to "XZY", "YXZ" to "YXZ", "YZX" to "YZX", "ZXY" to "ZXY", "ZYX" to "ZYX")),
+        YostOption("euler_order", "Orientation", "Euler order", "Decomposition order for the Euler-angle channels.",
+            listOf("YXZ" to "YXZ", "XYZ" to "XYZ", "XZY" to "XZY", "YZX" to "YZX", "ZXY" to "ZXY", "ZYX" to "ZYX")),
+        //----- power and light
+        YostOption("pm_mode", "Power and LED", "Power mode",
+            "CPU speed and top sample rate.", listOf("0" to "low power (500 Hz)", "1" to "normal (1000 Hz)",
+                "2" to "high performance (1500 Hz)", "3" to "turbo (2000 Hz)")),
+        YostOption("led_mode", "Power and LED", "LED", "Dynamic: shows the sensor's state. Static: one colour.",
+            listOf("0" to "dynamic", "1" to "static")),
+        YostOption("led_rgb", "Power and LED", "LED colour (r,g,b 0-1)", "Used when the LED is static, e.g. 0,0.3,1.", type = "text"),
+    )
+
+    /** Settings the app reads at Check to show what the sensors have now. */
+    fun readableKeys(validIds: Map<String, String>): List<String> = ALL.flatMap { o ->
+        if ("%d" in o.key) ids(validIds, o.component).flatMap { id -> listOfNotNull(o.expand(id), o.validKey?.replace("%d", id)) }
+        else if (o.key == "pm_mode") emptyList()      //write-only on the sensor
+        else listOf(o.key)
+    }
+
+    fun ids(validIds: Map<String, String>, component: String?): List<String> =
+        component?.let { validIds[it] }?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+}
+
+/**
+ * Yost recording settings, kept between uses (SharedPreferences "yost_settings"): the desktop
+ * suite's Log Config (rate, channels) plus the sensor settings written before a recording.
+ */
+class YostSettings {
+    var hz = 100.0
+    /** Sensors held connected at once. More sensors than this are started in batches and let go while recording. */
+    var maxLinks = 5
+    var general: List<Slot> = Recorder.DEFAULT_SLOTS.drop(1)
+    val perSensor = linkedMapOf<String, List<Slot>>()        //sensor name -> its own channel list
+    /** Component ids the sensors reported ("accel" -> "7,9"). */
+    val validIds = linkedMapOf<String, String>()
+    /** Values read from the sensors at Check (current settings and valid_ranges_*), for the Settings screen. */
+    val known = linkedMapOf<String, String>()
+    /** Settings to write before recording: key (expanded, e.g. range_accel7) -> value. Missing/empty = keep. */
+    val options = linkedMapOf<String, String>()
+    /** Anything else, typed as the sensor takes it: "key=value;key=value". */
+    var extra = ""
+    /** Tare (zero the orientation) with the current orientation at Record. */
+    var tareAtStart = false
+    /** Put the sensor's own settings back after the recording (they are never committed to flash either way). */
+    var restoreAfter = true
+    /** Keep reading the shown sensor for the live chart while it records (onboard data is not affected). */
+    var liveDuringRecording = true
+    /** Channel read for the live chart: 39 corrected accel, 38 corrected gyro, 7 untared Euler angles. */
+    var liveChannel = 39
+    /** Live chart reads per second (one Bluetooth round trip each). */
+    var livePollHz = 10.0
+
+    fun slotsFor(name: String): List<Slot> = perSensor[name] ?: general
+
+    /** Every sensor setting to write, in order: chosen options, then the typed extras. */
+    fun writes(): List<Pair<String, String>> {
+        val out = options.filter { it.value.isNotBlank() }.map { it.key to it.value.trim() }.toMutableList()
+        for (kv in extra.split(';')) {
+            val eq = kv.indexOf('=')
+            if (eq > 0) out.add(kv.substring(0, eq).trim() to kv.substring(eq + 1).trim())
+        }
+        return out
+    }
+
+    fun summary(): String {
+        val chans = general.joinToString(", ") { Channels.name(it).lowercase(Locale.US) }
+        val own = if (perSensor.isEmpty()) "" else " · ${perSensor.size} with own channels"
+        val w = writes()
+        return "${fmt(hz)} Hz · timestamp, $chans$own" + (if (w.isNotEmpty()) " · ${w.size} sensor setting(s)" else "") +
+               (if (tareAtStart) " · tare at Record" else "")
+    }
+
+    companion object {
+        private const val PREFS = "yost_settings"
+        val RATES = listOf(50.0, 100.0, 200.0, 250.0, 500.0, 1000.0)
+
+        fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else v.toString()
+
+        private fun mapText(m: Map<String, String>) = m.entries.joinToString("\u001F") { "${it.key}\u001E${it.value}" }
+        private fun readMap(s: String?, into: MutableMap<String, String>) {
+            s?.split('\u001F')?.filter { '\u001E' in it }?.forEach {
+                val (k, v) = it.split('\u001E', limit = 2); into[k] = v
+            }
+        }
+
+        fun load(ctx: Context): YostSettings {
+            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val s = YostSettings()
+            s.hz = p.getString("hz", null)?.toDoubleOrNull() ?: s.hz
+            s.maxLinks = p.getInt("links", s.maxLinks)
+            p.getString("general", null)?.let { Slot.parseList(it) }?.takeIf { it.isNotEmpty() }?.let { s.general = it }
+            p.getString("per_sensor", "")!!.split(';').filter { '=' in it }.forEach {
+                val (name, list) = it.split('=', limit = 2)
+                val slots = Slot.parseList(list)
+                if (slots.isNotEmpty()) s.perSensor[name] = slots
+            }
+            readMap(p.getString("valid_ids", null), s.validIds)
+            readMap(p.getString("known", null), s.known)
+            readMap(p.getString("options", null), s.options)
+            s.extra = p.getString("extra", s.extra) ?: s.extra
+            s.tareAtStart = p.getBoolean("tare", s.tareAtStart)
+            s.restoreAfter = p.getBoolean("restore", s.restoreAfter)
+            s.liveDuringRecording = p.getBoolean("live_rec", s.liveDuringRecording)
+            s.liveChannel = p.getInt("live_channel", s.liveChannel)
+            s.livePollHz = p.getString("live_hz", null)?.toDoubleOrNull() ?: s.livePollHz
+            return s
+        }
+
+        fun save(ctx: Context, s: YostSettings) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("hz", s.hz.toString())
+                .putInt("links", s.maxLinks)
+                .putString("general", Slot.listText(s.general))
+                .putString("per_sensor", s.perSensor.entries.joinToString(";") { "${it.key}=${Slot.listText(it.value)}" })
+                .putString("valid_ids", mapText(s.validIds))
+                .putString("known", mapText(s.known))
+                .putString("options", mapText(s.options))
+                .putString("extra", s.extra)
+                .putBoolean("tare", s.tareAtStart)
+                .putBoolean("restore", s.restoreAfter)
+                .putBoolean("live_rec", s.liveDuringRecording)
+                .putInt("live_channel", s.liveChannel)
+                .putString("live_hz", s.livePollHz.toString())
+                .apply()
+        }
+    }
+}

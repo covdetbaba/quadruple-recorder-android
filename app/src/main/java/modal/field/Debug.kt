@@ -1,0 +1,94 @@
+package modal.field
+
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import modal.field.phone.PhoneSettings
+import modal.field.ring.RingSettings
+import modal.field.yost.YostSettings
+
+/**
+ * Debug-build test hooks (MainActivity calls [handle] only when BuildConfig.DEBUG):
+ *
+ *   adb shell am start -n modal.field/.MainActivity --es cmd scan [--es seconds 8]
+ *   ... --es cmd connect | disconnect | stop | status
+ *   ... --es cmd record [--es duration 30]          (duration for this run only)
+ *   ... --es cmd choose --es id AA:BB:.. --es on 0|1
+ *   ... --es cmd set --es values "app.duration=0;yost.hz=100;phone.rate=500;ring.rate=100"
+ *
+ * Everything is logged under the logcat tag FIELD.
+ */
+object Debug {
+    fun handle(ctx: Context, intent: Intent) {
+        val cmd = intent.getStringExtra("cmd") ?: return
+        intent.removeExtra("cmd")
+        Hub.init(ctx)
+        Log.i(TAG, "[DEBUG] cmd=$cmd")
+        when (cmd) {
+            "scan" -> Hub.scan(ctx, intent.getStringExtra("seconds")?.toIntOrNull() ?: 8)?.let { Hub.warning(it) }
+            "connect" -> Hub.connect(ctx)
+            "disconnect" -> Hub.disconnect(ctx)
+            "record" -> {
+                Hub.durationOverrideS = intent.getStringExtra("duration")?.toDoubleOrNull()
+                Hub.record(ctx)?.let { Hub.warning("Record refused: $it") }
+                Hub.durationOverrideS = null
+            }
+            "stop" -> Hub.stop(ctx)
+            "choose" -> {
+                val id = intent.getStringExtra("id") ?: return
+                val on = intent.getStringExtra("on") != "0"
+                Hub.engines.forEach { it.choose(id, on) }
+            }
+            "set" -> set(ctx, intent.getStringExtra("values") ?: "")
+            "status" -> status()
+            else -> Hub.warning("Unknown debug command $cmd")
+        }
+    }
+
+    private fun set(ctx: Context, values: String) {
+        val app = AppSettings.load(ctx)
+        val yost = YostSettings.load(ctx)
+        val phone = PhoneSettings.load(ctx)
+        val ring = RingSettings.load(ctx)
+        for (kv in values.split(';')) {
+            val eq = kv.indexOf('='); if (eq <= 0) continue
+            val k = kv.substring(0, eq).trim(); val v = kv.substring(eq + 1).trim()
+            when (k) {
+                "app.duration" -> app.durationS = v.toDouble()
+                "app.yost" -> app.yostOn = v == "1"
+                "app.ring" -> app.ringOn = v == "1"
+                "app.phone" -> app.phoneOn = v == "1"
+                "app.test" -> app.testName = v
+                "app.run" -> app.runNumber = v.toInt()
+                "yost.hz" -> yost.hz = v.toDouble()
+                "yost.links" -> yost.maxLinks = v.toInt()
+                "yost.live" -> yost.liveDuringRecording = v == "1"
+                "yost.livehz" -> yost.livePollHz = v.toDouble()
+                "yost.extra" -> yost.extra = v
+                "phone.rate" -> phone.rateHz = v.toDouble()
+                "phone.accel" -> phone.accel = v == "1"
+                "phone.gyro" -> phone.gyro = v == "1"
+                "phone.orientation" -> phone.orientation = v == "1"
+                "phone.mag" -> phone.magnetometer = v == "1"
+                "ring.rate" -> ring.rateHz = v.toDouble()
+                "ring.optical" -> ring.saveOptical = v == "1"
+                "ring.packets" -> ring.savePackets = v == "1"
+                "ring.pausehr" -> ring.pauseHr = v == "1"
+                else -> { Hub.warning("debug set: unknown key $k"); continue }
+            }
+            Log.i(TAG, "[DEBUG] set $k=$v")
+        }
+        AppSettings.save(ctx, app); YostSettings.save(ctx, yost); PhoneSettings.save(ctx, phone); RingSettings.save(ctx, ring)
+        Hub.changed()
+    }
+
+    private fun status() {
+        Log.i(TAG, "[STATUS] phase=${Hub.phase} scanning=${Hub.scanning} notReady=${Hub.notReadyReason()}")
+        for (e in Hub.engines) {
+            Log.i(TAG, "[STATUS] ${e.kind} active=${e.active} connected=${e.connected} allRecording=${e.allRecording} data=${e.dataSeconds}")
+            for (d in e.statuses()) Log.i(TAG, "[STATUS]   ${d.name} ${d.id} ${d.tone} '${d.state}' bat=${d.battery} rssi=${d.rssi} chosen=${d.chosen} ${d.detail}")
+            e.live()?.let { l -> Log.i(TAG, "[STATUS]   live '${l.title}' ${"%.1f".format(l.rateHz)} Hz age ${l.ageMs} ms") }
+        }
+        for (r in Hub.lastReports) Log.i(TAG, "[STATUS] last ${Hub.lastSession} ${r.kind} lossless=${r.lossless} ${r.summary}")
+    }
+}

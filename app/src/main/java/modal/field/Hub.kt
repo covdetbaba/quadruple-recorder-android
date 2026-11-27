@@ -1,0 +1,369 @@
+package modal.field
+
+import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Log
+import modal.field.phone.PhoneEngine
+import modal.field.ring.RingEngine
+import modal.field.yost.YostEngine
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+const val TAG = "FIELD"
+
+/** What the screen hears from the Hub. Called on any thread. */
+interface HubListener {
+    /** Something changed (phase, a device's status): redraw. */
+    fun changed()
+    fun logLine(line: String, warn: Boolean)
+    /** A recording was saved (ok) or could not be copied to Documents (not ok). */
+    fun saved(session: String, reports: List<EngineReport>, files: List<Uri>, ok: Boolean)
+}
+
+/**
+ * The one place that starts and stops every device type together. It lives outside the screen,
+ * so recordings go on with the screen off or the activity rebuilt (the foreground service keeps
+ * the process alive).
+ *
+ * Record: every taking-part engine starts at once on one clock (t = 0 is the press). Stop: every
+ * engine stops, then each finishes in parallel (the Yost sensors download their onboard files),
+ * then session.txt and log.txt are written and the session is copied to Documents/<folder>.
+ */
+object Hub : EngineEvents {
+    enum class Phase { IDLE, STARTING, RECORDING, SAVING }
+
+    @Volatile var phase = Phase.IDLE; private set
+    @Volatile var listener: HubListener? = null
+    private var app: Context? = null
+
+    lateinit var yost: YostEngine; private set
+    lateinit var ring: RingEngine; private set
+    lateinit var phone: PhoneEngine; private set
+    val engines: List<DeviceEngine> get() = listOf(yost, ring, phone)
+    val ready get() = app != null
+
+    @Volatile var scanning = false; private set
+    private var scanner: Scanner? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    @Volatile var session: SessionContext? = null; private set
+    /** Engines taking part in the current recording. */
+    @Volatile var parts: List<DeviceEngine> = emptyList(); private set
+    /** elapsedRealtimeNanos when every taking-part engine was recording (0 = not yet). */
+    @Volatile var allRecordingNanos = 0L; private set
+    /** Saving progress, one line per kind. */
+    @Volatile var progress: Map<Kind, String> = emptyMap(); private set
+    /** Run-only duration (debug hook); null = from Settings. */
+    @Volatile var durationOverrideS: Double? = null
+    @Volatile var durationS = 0.0; private set
+
+    @Volatile var lastSession = ""; private set
+    @Volatile var lastFolder = ""; private set
+    @Volatile var lastReports: List<EngineReport> = emptyList(); private set
+    @Volatile var lastFiles: List<Uri> = emptyList(); private set
+
+    private val logLines = ArrayList<String>()
+    private var tone: ToneGenerator? = null
+
+    //------------------------------------------------------------------ setup
+    @Synchronized fun init(ctx: Context) {
+        if (app != null) return
+        val a = ctx.applicationContext
+        app = a
+        yost = YostEngine(a, this)
+        ring = RingEngine(a, this)
+        phone = PhoneEngine(a, this)
+        recoverLeftovers(a)
+    }
+
+    fun settings(): AppSettings = AppSettings.load(app!!)
+
+    fun enabled(k: Kind): Boolean {
+        val s = settings()
+        return when (k) { Kind.YOST -> s.yostOn; Kind.RING -> s.ringOn; Kind.PHONE -> s.phoneOn }
+    }
+
+    /** Engines that would take part in Record now. */
+    fun takingPart(): List<DeviceEngine> = engines.filter { enabled(it.kind) && it.active }
+
+    //------------------------------------------------------------------ EngineEvents
+    private fun stamp() = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+
+    private fun log(level: String, text: String) {
+        Log.i(TAG, "[$level] $text")
+        val line = "${stamp()} [$level] $text"
+        synchronized(logLines) { logLines.add(line); if (logLines.size > 5000) logLines.removeAt(0) }
+        listener?.logLine(line, level == "WARN")
+    }
+
+    override fun info(text: String) = log("INFO", text)
+    override fun warning(text: String) = log("WARN", text)
+    override fun changed() { listener?.changed() }
+    override fun alert(text: String) {
+        warning(text)
+        if (app == null || !settings().alerts) return
+        try {
+            if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+            tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+        } catch (_: Exception) {}
+        try {
+            app?.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 150, 250), -1))
+        } catch (_: Exception) {}
+    }
+
+    fun logSnapshot(): List<String> = synchronized(logLines) { ArrayList(logLines) }
+
+    //------------------------------------------------------------------ scan / connect
+    /** One Bluetooth scan for all device types. Returns a problem or null. */
+    fun scan(ctx: Context, seconds: Int = 8): String? {
+        init(ctx)
+        if (phase != Phase.IDLE) return "Not while recording."
+        val sc = scanner ?: Scanner(ctx.applicationContext).also { scanner = it }
+        if (!sc.bluetoothOn) return "Bluetooth is off. Switch it on, then Scan."
+        engines.forEach { it.scanStarted() }
+        try {
+            sc.start { address, name, rssi ->
+                for (e in engines) if (enabled(e.kind) && e.offer(address, name, rssi)) { changed(); break }
+            }
+        } catch (e: Exception) { return "Scan failed: ${e.message}" }
+        scanning = true
+        changed()
+        main.removeCallbacksAndMessages("scan")
+        main.postAtTime({ stopScan() }, "scan", SystemClock.uptimeMillis() + seconds * 1000L)
+        return null
+    }
+
+    fun stopScan() {
+        scanner?.stop()
+        if (scanning) { scanning = false; changed() }
+    }
+
+    val anyConnected: Boolean get() = ready && engines.any { it.connected }
+
+    /** Hold every chosen device connected (Yost: checked and held up to the link limit; ring: held). */
+    fun connect(ctx: Context) {
+        init(ctx)
+        if (phase != Phase.IDLE) return
+        stopScan()
+        FieldService.start(ctx)
+        for (e in engines) if (enabled(e.kind)) try { e.connect() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+        changed()
+    }
+
+    fun disconnect(ctx: Context) {
+        if (phase != Phase.IDLE || !ready) return
+        for (e in engines) try { e.disconnect() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+        main.postDelayed({ if (phase == Phase.IDLE && !anyConnected) FieldService.stop(ctx.applicationContext) }, 3000)
+        changed()
+    }
+
+    fun setPreview(on: Boolean) { if (ready) engines.forEach { try { it.setPreview(on) } catch (_: Exception) {} } }
+
+    /** Why Record cannot start now, or null. */
+    fun notReadyReason(): String? {
+        if (!ready) return "Starting up."
+        if (phase != Phase.IDLE) return if (phase == Phase.SAVING) "Still saving the last recording." else "A recording is running."
+        val parts = takingPart()
+        if (parts.isEmpty()) return "No device to record. Press Scan, then Connect, or switch the phone sensors on in Settings."
+        for (e in parts) e.notReadyReason()?.let { return "${e.kind.label}: $it" }
+        return null
+    }
+
+    //------------------------------------------------------------------ record
+    /** Start every taking-part device at once. Returns null when started, otherwise why not (nothing started). */
+    fun record(ctx: Context): String? {
+        init(ctx)
+        val a = ctx.applicationContext
+        synchronized(this) {
+            notReadyReason()?.let { return it }
+            stopScan()
+            val s = settings()
+            val list = takingPart()
+            val name = s.sessionName(SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()))
+            val dir = File(a.filesDir, "active/$name")
+            dir.deleteRecursively()
+            dir.mkdirs()
+            synchronized(logLines) { logLines.clear() }
+            durationS = durationOverrideS ?: s.durationS
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val sc = SessionContext(name, dir, t0, System.currentTimeMillis(), this)
+            session = sc
+            parts = list
+            allRecordingNanos = 0L
+            progress = emptyMap()
+            phase = Phase.STARTING
+            FieldService.start(a)
+            FieldService.setAwake(true)
+            info("Session $name: " + list.joinToString(" + ") { it.kind.label } +
+                 (if (durationS > 0) ", stops by itself ${AppSettings.fmt(durationS)} s after every device records." else ", until Stop."))
+            //Yost first: its sensors need a few round trips each, on their own threads
+            val started = ArrayList<DeviceEngine>()
+            for (e in list.sortedBy { it.kind.ordinal }) {
+                val problem = try { e.start(sc) } catch (x: Exception) { x.message ?: x.javaClass.simpleName }
+                if (problem != null) {
+                    warning("${e.kind.label} could not start: $problem. Nothing was recorded.")
+                    for (o in started) try { o.requestStop() } catch (_: Exception) {}
+                    thread(name = "abort") {
+                        for (o in started) try { o.finish(sc) {} } catch (_: Exception) {}
+                        dir.deleteRecursively()
+                    }
+                    phase = Phase.IDLE
+                    session = null
+                    FieldService.setAwake(false)
+                    changed()
+                    return "${e.kind.label}: $problem"
+                }
+                started.add(e)
+            }
+            changed()
+            thread(name = "watch") { watch(a, sc) }
+            return null
+        }
+    }
+
+    /** Marks the moment every device records, auto-stops, keeps the notification current. */
+    private fun watch(ctx: Context, sc: SessionContext) {
+        var lastNote = 0L
+        while (session === sc && (phase == Phase.STARTING || phase == Phase.RECORDING)) {
+            Thread.sleep(200)
+            if (session !== sc) break
+            val now = SystemClock.elapsedRealtimeNanos()
+            if (allRecordingNanos == 0L && parts.all { it.allRecording }) {
+                allRecordingNanos = now
+                phase = Phase.RECORDING
+                info(String.format(Locale.US, "Every device is recording (t = %.2f s).", (now - sc.t0Nanos) / 1e9))
+                changed()
+            }
+            if (durationS > 0 && allRecordingNanos > 0 && (now - allRecordingNanos) / 1e9 >= durationS) {
+                info("Duration reached: ${AppSettings.fmt(durationS)} s.")
+                stop(ctx)
+                break
+            }
+            if (System.currentTimeMillis() - lastNote > 2000) {
+                lastNote = System.currentTimeMillis()
+                val secs = (now - sc.t0Nanos) / 1_000_000_000L
+                FieldService.update(ctx, String.format(Locale.US, "%d:%02d  ", secs / 60, secs % 60) +
+                    parts.joinToString("  ·  ") { e -> "${e.kind.label}: " + e.statuses().filter { it.chosen }.joinToString(", ") { it.state } })
+            }
+        }
+    }
+
+    /** Stop every device, download, write and copy the session. Returns at once; saving runs on its own thread. */
+    fun stop(ctx: Context) {
+        val a = ctx.applicationContext
+        val sc: SessionContext
+        val list: List<DeviceEngine>
+        synchronized(this) {
+            if (phase != Phase.STARTING && phase != Phase.RECORDING) return
+            sc = session ?: return
+            list = parts
+            phase = Phase.SAVING
+        }
+        val stopNanos = SystemClock.elapsedRealtimeNanos()
+        info(String.format(Locale.US, "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
+        changed()
+        thread(name = "stop") {
+            for (e in list) try { e.requestStop() } catch (x: Exception) { warning("${e.kind.label}: ${x.message}") }
+            val reports = arrayOfNulls<EngineReport>(list.size)
+            val workers = list.mapIndexed { i, e ->
+                thread(name = "finish-${e.kind.folder}") {
+                    reports[i] = try {
+                        e.finish(sc) { p -> setProgress(e.kind, p) }
+                    } catch (x: Exception) {
+                        warning("${e.kind.label}: finishing failed (${x.message ?: x.javaClass.simpleName}).")
+                        EngineReport(e.kind, false, null, "failed: ${x.message}", "failed: ${x.message ?: x.javaClass.simpleName}")
+                    }
+                    setProgress(e.kind, "done")
+                }
+            }
+            workers.forEach { it.join() }
+            val done = reports.filterNotNull()
+            for (r in done) info("${r.kind.label}: ${r.summary}")
+            try { File(sc.dir, "session.txt").writeText(sessionText(sc, done, stopNanos)) }
+            catch (x: Exception) { warning("Could not write session.txt: ${x.message}") }
+            synchronized(logLines) { try { File(sc.dir, "log.txt").writeText(logLines.joinToString("\n") + "\n") } catch (_: Exception) {} }
+            val s = settings()
+            val folder = AppSettings.cleanFolder(s.folder)
+            val (files, ok) = export(a, sc.dir, "$folder/${sc.name}")
+            if (s.autoRun && AppSettings.cleanName(s.testName).isNotEmpty()) { s.runNumber++; AppSettings.save(a, s) }
+            lastSession = sc.name
+            lastFolder = folder
+            lastReports = done
+            lastFiles = files
+            session = null
+            parts = emptyList()
+            progress = emptyMap()
+            phase = Phase.IDLE
+            if (anyConnected) FieldService.setAwake(false) else FieldService.stop(a)
+            listener?.saved(sc.name, done, files, ok)
+            changed()
+        }
+    }
+
+    private fun setProgress(k: Kind, text: String) {
+        progress = progress + (k to text)
+        changed()
+    }
+
+    private fun sessionText(sc: SessionContext, reports: List<EngineReport>, stopNanos: Long): String = buildString {
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
+        appendLine("Modal Field session ${sc.name}")
+        appendLine("started: ${fmt.format(Date(sc.wallMsAtT0))} (phone clock)")
+        appendLine("time zero: every t_s column in every file counts from the moment Record was pressed (t = 0),")
+        appendLine("           on the phone's elapsed-time clock; all devices share it.")
+        if (allRecordingNanos > 0) appendLine(String.format(Locale.US, "every device recording from t = %.3f s", (allRecordingNanos - sc.t0Nanos) / 1e9))
+        appendLine(String.format(Locale.US, "Stop pressed at t = %.3f s", (stopNanos - sc.t0Nanos) / 1e9))
+        appendLine("app: Modal Field ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}); phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+        appendLine()
+        appendLine("RESULT")
+        for (r in reports) appendLine("  ${r.kind.label}: " + when (r.lossless) { true -> "lossless"; false -> "SAMPLES LOST"; null -> "not checked" } + " - ${r.summary}")
+        for (r in reports) {
+            appendLine()
+            appendLine("== ${r.kind.label} (folder ${r.kind.folder}/) ==")
+            appendLine(r.details.trimEnd())
+        }
+    }
+
+    /** Copy a finished session from app storage to Documents/<folder>/<session>, then delete the copy. */
+    private fun export(ctx: Context, dir: File, rel: String): Pair<List<Uri>, Boolean> = try {
+        val uris = Storage.exportDir(ctx, dir, rel)
+        dir.deleteRecursively()
+        info("Saved to Documents/$rel (${uris.size} files).")
+        uris to true
+    } catch (e: Exception) {
+        warning("Could not copy to Documents: ${e.message}. The data are still in the app's storage and will be copied when the app opens next.")
+        emptyList<Uri>() to false
+    }
+
+    /** A session that never reached the end of saving (app killed, phone restarted) is copied out now. */
+    private fun recoverLeftovers(ctx: Context) {
+        val dirs = File(ctx.filesDir, "active").listFiles()?.filter { it.isDirectory } ?: return
+        if (dirs.isEmpty()) return
+        val folder = AppSettings.cleanFolder(AppSettings.load(ctx).folder)
+        thread(name = "recover") {
+            for (d in dirs) {
+                val name = d.name + "_recovered"
+                try {
+                    val uris = Storage.exportDir(ctx, d, "$folder/$name")
+                    d.deleteRecursively()
+                    lastSession = name; lastFolder = folder; lastFiles = uris
+                    warning("Recovered an unfinished recording: Documents/$folder/$name. Yost recordings of it are still on the sensors (/DATA).")
+                } catch (e: Exception) {
+                    warning("Could not recover ${d.name}: ${e.message}")
+                }
+            }
+            changed()
+        }
+    }
+}

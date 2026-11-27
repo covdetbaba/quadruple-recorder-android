@@ -1,0 +1,76 @@
+package modal.field
+
+import android.content.Context
+import java.util.Locale
+
+/** Settings that are not about one device type. Kept between uses (SharedPreferences "app_settings"). */
+class AppSettings {
+    var yostOn = true                    //take part in Record
+    var ringOn = true
+    var phoneOn = true
+    var durationS = 0.0                  //0 = until Stop; else stops by itself this long after every device records
+    var folder = "Modal_Field"           //inside Documents
+    var testName = ""                    //added to the session folder name ("bridge1_walk")
+    var runNumber = 1                    //next run number; added as _run03 when testName is set
+    var autoRun = true                   //count runNumber up after each recording
+    var alerts = true                    //beep + vibrate when a device needs the user
+    var keepScreenOn = true              //while the main screen is open
+    var chartSeconds = 5.0               //width of the live charts
+
+    fun sessionName(stamp: String): String {
+        val t = cleanName(testName)
+        return if (t.isEmpty()) stamp else stamp + "_" + t + String.format(Locale.US, "_run%02d", runNumber)
+    }
+
+    fun summary(): String {
+        val dur = if (durationS > 0) "${fmt(durationS)} s" else "until Stop"
+        val parts = listOfNotNull(if (yostOn) "Yost" else null, if (ringOn) "ring" else null, if (phoneOn) "phone" else null)
+        return "${parts.joinToString(" + ").ifEmpty { "nothing" }} · $dur · Documents/$folder"
+    }
+
+    companion object {
+        private const val PREFS = "app_settings"
+
+        fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else String.format(Locale.US, "%s", v)
+
+        fun cleanName(s: String): String = s.trim().replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_').take(40)
+
+        fun cleanFolder(s: String): String {
+            val t = s.trim().trim('/').replace(Regex("[^A-Za-z0-9 _./-]"), "_").replace("..", "_")
+            return t.ifEmpty { "Modal_Field" }
+        }
+
+        fun load(ctx: Context): AppSettings {
+            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val s = AppSettings()
+            s.yostOn = p.getBoolean("yost_on", s.yostOn)
+            s.ringOn = p.getBoolean("ring_on", s.ringOn)
+            s.phoneOn = p.getBoolean("phone_on", s.phoneOn)
+            s.durationS = p.getString("duration", null)?.toDoubleOrNull() ?: s.durationS
+            s.folder = p.getString("folder", s.folder) ?: s.folder
+            s.testName = p.getString("test_name", s.testName) ?: s.testName
+            s.runNumber = p.getInt("run", s.runNumber)
+            s.autoRun = p.getBoolean("auto_run", s.autoRun)
+            s.alerts = p.getBoolean("alerts", s.alerts)
+            s.keepScreenOn = p.getBoolean("screen_on", s.keepScreenOn)
+            s.chartSeconds = p.getString("chart_s", null)?.toDoubleOrNull() ?: s.chartSeconds
+            return s
+        }
+
+        fun save(ctx: Context, s: AppSettings) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean("yost_on", s.yostOn)
+                .putBoolean("ring_on", s.ringOn)
+                .putBoolean("phone_on", s.phoneOn)
+                .putString("duration", s.durationS.toString())
+                .putString("folder", s.folder)
+                .putString("test_name", s.testName)
+                .putInt("run", s.runNumber)
+                .putBoolean("auto_run", s.autoRun)
+                .putBoolean("alerts", s.alerts)
+                .putBoolean("screen_on", s.keepScreenOn)
+                .putString("chart_s", s.chartSeconds.toString())
+                .apply()
+        }
+    }
+}
