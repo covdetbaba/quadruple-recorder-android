@@ -109,7 +109,7 @@ class RingEngine internal constructor(
     /** Rings held connected (between Connect and Disconnect). */
     private val keepers = CopyOnWriteArrayList<RingKeeper>()
     /** Android fails parallel direct connects (status 133): keepers and sessions take turns. */
-    private val connectLock = Any()
+    private val connectLock = modal.field.Radio.connectLock
     /** Serialises connect / disconnect / choose / start, so keepers never change under a starting recording. */
     private val holdLock = Any()
     /** Connect was pressed and Disconnect not since: chosen rings are held. */

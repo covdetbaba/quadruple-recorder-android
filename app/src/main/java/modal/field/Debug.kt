@@ -29,9 +29,13 @@ object Debug {
             "connect" -> Hub.connect(ctx)
             "disconnect" -> Hub.disconnect(ctx)
             "record" -> {
-                Hub.durationOverrideS = intent.getStringExtra("duration")?.toDoubleOrNull()
-                Hub.record(ctx)?.let { Hub.warning("Record refused: $it") }
-                Hub.durationOverrideS = null
+                val d = intent.getStringExtra("duration")?.toDoubleOrNull()
+                val app = ctx.applicationContext
+                kotlin.concurrent.thread(name = "record") {
+                    Hub.durationOverrideS = d
+                    Hub.record(app)?.let { Hub.warning("Record refused: $it") }
+                    Hub.durationOverrideS = null
+                }
             }
             "stop" -> Hub.stop(ctx)
             "choose" -> {

@@ -367,8 +367,9 @@ class LiveChart(ctx: Context, private val kit: Kit, private val accent: Int) : V
     fun setInfo(src: LiveSource?, windowSeconds: Double) {
         if (src == null) { right = ""; return }
         val rate = try { src.rateHz } catch (_: Exception) { 0.0 }
+        val shown = try { src.sampleHz } catch (_: Exception) { rate }
         val unit = try { src.unit } catch (_: Exception) { "" }
-        val r = unit + (if (rate > 0) String.format(java.util.Locale.US, " · %.1f Hz", rate) else "")
+        val r = unit + (if (shown > 0) String.format(java.util.Locale.US, " · %.1f Hz", shown) else "")
         if (r != right) right = r
         val w = windowSeconds.coerceIn(0.5, 600.0)
         val target = if (rate > 0) ceil(w * rate).toInt() else (w * 50).toInt()

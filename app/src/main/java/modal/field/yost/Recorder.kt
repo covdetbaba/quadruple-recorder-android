@@ -196,7 +196,7 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
      * made Android fail some of them with status 133 although the sensors were close and strong.
      * Once open, the links still run side by side.
      */
-    private val connectLock = Object()
+    private val connectLock = modal.field.Radio.connectLock
 
     fun connect(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS) {
         u.io.withLock {

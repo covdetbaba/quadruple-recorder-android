@@ -47,8 +47,10 @@ interface LiveSource {
     val channels: List<String>
     /** Copy up to [max] newest samples, oldest first, one array per channel; returns how many. */
     fun snapshot(max: Int, out: Array<FloatArray>): Int
-    /** Samples per second arriving now (0 when unknown). */
+    /** Chart points per second arriving now (0 when unknown): chartSeconds x rateHz points span the chart. */
     val rateHz: Double
+    /** The device's own sample rate, for the label (the phone thins its chart points; others show every point). */
+    val sampleHz: Double get() = rateHz
     /** Milliseconds since the newest sample (Long.MAX_VALUE when none yet). */
     val ageMs: Long
 }

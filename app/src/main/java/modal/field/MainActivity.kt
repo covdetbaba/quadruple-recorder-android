@@ -641,9 +641,16 @@ class MainActivity : Activity(), HubListener {
                 val why = Hub.notReadyReason()
                 if (why != null) { say(why); return }
                 recordPressedAt = SystemClock.uptimeMillis()
-                val problem = try { Hub.record(this) } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
-                if (problem != null) say("Not recording: $problem", Pal.RED)
-                else { dismissedSession = Hub.lastSession; snack.hide() }
+                //off the main thread: the ring's readiness check is one Bluetooth round trip per ring
+                val app = applicationContext
+                kotlin.concurrent.thread(name = "record") {
+                    val problem = try { Hub.record(app) } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                    runOnUiThread {
+                        if (problem != null) say("Not recording: $problem", Pal.RED)
+                        else { dismissedSession = Hub.lastSession; snack.hide() }
+                        refresh()
+                    }
+                }
             }
         }
         refresh()

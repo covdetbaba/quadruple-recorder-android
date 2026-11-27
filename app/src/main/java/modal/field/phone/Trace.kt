@@ -93,6 +93,7 @@ class Trace(
     }
 
     override val rateHz: Double get() = if (ageMs > 2000) 0.0 else pointHz
+    override val sampleHz: Double get() = if (ageMs > 2000) 0.0 else eventHz
 
     override val ageMs: Long
         get() {
