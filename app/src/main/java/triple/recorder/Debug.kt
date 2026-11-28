@@ -13,6 +13,8 @@ import triple.recorder.yost.YostSettings
  *   adb shell am start -n triple.recorder/.MainActivity --es cmd scan [--es seconds 8]
  *   ... --es cmd connect | disconnect | stop | status
  *   ... --es cmd record [--es duration 30]          (duration for this run only)
+ *   ... --es cmd mark [--es label tap]
+ *   ... --es cmd recover                            (copy out a session left in the app's storage now)
  *   ... --es cmd choose --es id AA:BB:.. --es on 0|1
  *   ... --es cmd set --es values "app.duration=0;yost.hz=100;phone.rate=500;ring.rate=100"
  *
@@ -39,6 +41,7 @@ object Debug {
             }
             "stop" -> Hub.stop(ctx)
             "mark" -> Hub.mark(intent.getStringExtra("label") ?: "mark") ?: Hub.warning("Mark: nothing is recording")
+            "recover" -> Hub.recoverNow()
             "choose" -> {
                 val id = intent.getStringExtra("id") ?: return
                 val on = intent.getStringExtra("on") != "0"
@@ -102,5 +105,7 @@ object Debug {
             e.live()?.let { l -> Log.i(TAG, "[STATUS]   live '${l.title}' ${"%.1f".format(l.rateHz)} Hz age ${l.ageMs} ms") }
         }
         for (r in Hub.lastReports) Log.i(TAG, "[STATUS] last ${Hub.lastSession} ${r.kind} lossless=${r.lossless} ${r.summary}")
+        Log.i(TAG, "[STATUS] last ${Hub.lastSession} saved=${Hub.lastSaveOk} files=${Hub.lastFiles.size} marks=${Hub.lastMarkCount} " +
+            "synced=${Hub.lastSync?.let { "${it.rows} rows at ${it.hz} Hz" } ?: "none"} syncNote=${Hub.lastSyncNote ?: "-"}")
     }
 }

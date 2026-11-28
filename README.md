@@ -9,9 +9,11 @@ motion):
 - **The COLMI Ring 2** accelerometer, streamed live at 100 Hz (patched ring firmware 1.01.15, see below).
 - **The phone's own sensors**: accelerometer, gyroscope and orientation (magnetometer optional).
 
-Every file's `t_s` column counts seconds from the moment Record was pressed, on the phone's clock, so the
-three devices line up without any manual sync. Three live charts (one Yost sensor at a time, the ring,
-the phone) show that everything is running while the test is on.
+Every file as recorded (`raw/`) has a `t_s` column counting seconds from the start of the recording (the
+moment Record starts the devices, after the countdown when one is set), on the phone's clock, so the three
+devices line up without any manual sync. The synchronized files (`synced/`) put every device on one grid:
+sample k at t = k / rate from sample 0, the same instant in every file. Three live charts (one Yost sensor
+at a time, the ring, the phone) show that everything is running while the test is on.
 
 <img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring and the phone connected"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: three live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
 
@@ -41,8 +43,8 @@ Every recording made while building it, with what each one taught, is in [docs/T
 2. **Scan**, then **Connect**: all chips turn "ready" (about 20 s for 13 sensors).
 3. **Record**: the phone starts at once, the Yost sensors set their clocks and start (~2 s), then the ring.
 4. **Stop**: the ring and the phone stop, the Yost sensors are reconnected one at a time and downloaded.
-   The files go to `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/`, with `session.txt` giving the
-   verdict per device type.
+   The files go to `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` (`raw/`, `synced/`), with
+   `session.txt` giving the verdict per device type.
 
 The full guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Settings cover every option of each device
 (Yost logging rate, channels and all sensor settings; ring rate; phone sensors and rate).
@@ -77,7 +79,7 @@ debug builds use the Android debug key and release builds are unsigned.
 
 On the development PC the PATH has a stray quote that breaks Gradle's test JVM: run
 `$env:Path = ($env:Path -replace '"','')` first. CI (GitHub Actions) builds both APKs and runs the
-129 unit tests on every push.
+189 unit tests on every push.
 
 Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with numpy: `python tools/field_run.py 60` installs, scans, connects, records,
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;
