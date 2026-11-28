@@ -152,4 +152,17 @@ class SynchronizerTest {
         assertEquals("sample,t_s,v,v_2", head)
         assertTrue(r.rows > 500)
     }
+
+    @Test fun fastNumberFormatMatchesStringFormat() {
+        val rnd = java.util.Random(7)
+        repeat(20000) {
+            val v = (rnd.nextDouble() - 0.5) * Math.pow(10.0, rnd.nextInt(9) - 4.0)
+            val sb = StringBuilder()
+            Synchronizer.appendFixed(sb, v, 7)
+            val want = String.format(Locale.US, "%.7f", v).let { if (it == "-0.0000000") "0.0000000" else it }
+            assertEquals(want, sb.toString())
+        }
+        assertEquals(2, Synchronizer.timeDecimals(100.0)); assertEquals(2, Synchronizer.timeDecimals(50.0))
+        assertEquals(3, Synchronizer.timeDecimals(200.0)); assertEquals(6, Synchronizer.timeDecimals(30.0))
+    }
 }

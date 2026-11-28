@@ -49,23 +49,25 @@ object Synchronizer {
         val n = floor((end - start) * hz + 1e-9).toInt() + 1
         val dir = File(sc.dir, "synced").also { it.mkdirs() }
         val written = ArrayList<String>()
-        val accelCols = ArrayList<Pair<String, DoubleArray>>()
+        //accelerometer columns for all_accel.csv: (synced file, column in it, name)
+        val accelCols = ArrayList<Triple<File, Int, String>>()
         var nanTotal = 0L
-        //---- pass 2: each source onto the grid
+        //---- pass 2: each source onto the grid, one at a time (memory: one source in, one out)
         for ((src, _) in spans) {
             val table = read(src) ?: continue
             val out = resample(table, src.columns, start, hz, n, rateOf(table.t))
             nanTotal += out.sumOf { c -> c.count { it.isNaN() }.toLong() }
             val names = uniqueNames(src.columns.map { it.outName })
             val name = safe(src.label) + ".csv"
-            writeTable(File(dir, name), names, out, hz)
+            val f = File(dir, name)
+            writeTable(f, names, out, hz)
             written.add(name)
             val acc = src.columns.indices.filter { src.columns[it].accel }
             for ((j, i) in acc.withIndex())
-                accelCols.add("${safe(src.label)}_${if (acc.size == 3) "xyz"[j].toString() else names[i]}" to out[i])
+                accelCols.add(Triple(f, 2 + i, "${safe(src.label)}_${if (acc.size == 3) "xyz"[j].toString() else names[i]}"))
         }
         if (accelCols.isNotEmpty()) {
-            writeTable(File(dir, "all_accel.csv"), accelCols.map { it.first }, accelCols.map { it.second }, hz)
+            mergeColumns(File(dir, "all_accel.csv"), accelCols)
             written.add("all_accel.csv")
         }
         if (marks.isNotEmpty()) {
@@ -268,24 +270,77 @@ object Synchronizer {
     }
 
     //------------------------------------------------------------------ writing
+    /** Decimals that write k / hz exactly (100 Hz: 2, 200 Hz: 3), at most 6. */
+    internal fun timeDecimals(hz: Double): Int {
+        var p = 1.0
+        for (d in 0..6) { val x = p / hz; if (abs(x - Math.rint(x)) < 1e-9) return d; p *= 10 }
+        return 6
+    }
+
     private fun writeTable(f: File, names: List<String>, cols: List<DoubleArray>, hz: Double) {
         val n = cols.firstOrNull()?.size ?: 0
-        val tDecimals = when { hz <= 100 && abs(hz * 100 - Math.rint(hz * 100)) < 1e-9 -> 2; else -> 6 }
+        val td = timeDecimals(hz)
+        val tScale = POW10[td]
         f.bufferedWriter(Charsets.US_ASCII, 1 shl 16).use { w ->
             w.write("sample,t_s"); for (nm in names) { w.write(","); w.write(nm) }; w.write("\n")
             val sb = StringBuilder(32 + 14 * names.size)
             for (k in 0 until n) {
                 sb.setLength(0)
-                sb.append(k).append(',').append(String.format(Locale.US, "%.${tDecimals}f", k / hz))
-                for (c in cols) {
-                    sb.append(',')
-                    val v = c[k]
-                    if (v.isNaN()) sb.append("NaN") else sb.append(String.format(Locale.US, "%.7f", v))
-                }
+                sb.append(k).append(',')
+                //k / hz with td decimals, from integers (no rounding drift: 100 Hz sample 100 is exactly 1.00)
+                appendScaled(sb, Math.round(k * tScale / hz), td)
+                for (c in cols) { sb.append(','); appendFixed(sb, c[k], 7) }
                 sb.append('\n')
                 w.append(sb)
             }
         }
+    }
+
+    /** all_accel.csv: the accelerometer columns of every synced file side by side, read back row by row. */
+    private fun mergeColumns(f: File, cols: List<Triple<File, Int, String>>) {
+        val files = cols.map { it.first }.distinct()
+        val readers = files.map { it.bufferedReader(Charsets.US_ASCII, 1 shl 16) }
+        try {
+            readers.forEach { it.readLine() }
+            f.bufferedWriter(Charsets.US_ASCII, 1 shl 16).use { w ->
+                w.write("sample,t_s"); for (c in cols) { w.write(","); w.write(c.third) }; w.write("\n")
+                val sb = StringBuilder(256)
+                val parts = arrayOfNulls<List<String>>(files.size)
+                while (true) {
+                    var done = false
+                    for ((i, r) in readers.withIndex()) { val line = r.readLine(); if (line == null) { done = true; break }; parts[i] = line.split(',') }
+                    if (done) break
+                    sb.setLength(0)
+                    val first = parts[0]!!
+                    sb.append(first[0]).append(',').append(first[1])
+                    for (c in cols) { sb.append(','); sb.append(parts[files.indexOf(c.first)]!!.getOrElse(c.second) { "NaN" }) }
+                    sb.append('\n')
+                    w.append(sb)
+                }
+            }
+        } finally { readers.forEach { try { it.close() } catch (_: Exception) {} } }
+    }
+
+    private val POW10 = DoubleArray(10).also { p -> p[0] = 1.0; for (i in 1 until p.size) p[i] = p[i - 1] * 10 }
+
+    /** v with [d] decimals, without String.format (millions of values per recording). */
+    internal fun appendFixed(sb: StringBuilder, v: Double, d: Int) {
+        if (v.isNaN()) { sb.append("NaN"); return }
+        if (v.isInfinite() || abs(v) >= 1e11) { sb.append(String.format(Locale.US, "%.${d}f", v)); return }
+        val scaled = Math.round(abs(v) * POW10[d])
+        if (v < 0 && scaled != 0L) sb.append('-')
+        appendScaled(sb, scaled, d)
+    }
+
+    /** A non-negative integer [x] as x / 10^d with exactly d decimals. */
+    private fun appendScaled(sb: StringBuilder, x: Long, d: Int) {
+        val p = POW10[d].toLong()
+        sb.append(x / p)
+        if (d == 0) return
+        sb.append('.')
+        val frac = (x % p).toString()
+        for (i in frac.length until d) sb.append('0')
+        sb.append(frac)
     }
 
     private fun uniqueNames(names: List<String>): List<String> {
