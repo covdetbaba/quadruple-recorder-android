@@ -63,15 +63,36 @@ internal object Retime {
         }
         if (lineCount < 3 || m == 0) return emptyList()
 
-        //---- segments: break at pauses over 1.3 s between bursts and wherever seq does not step by one
-        val starts = ArrayList<Int>()
-        var prevRx = Double.NaN
+        //---- segments: break wherever seq does not step by one. A pause in the ARRIVALS (Bluetooth busy) is not
+        //a break by itself: the ring keeps its samples queued and sends them afterwards (Stage H catches up), and
+        //seq tells whether any went missing. A pause over 1.3 s is a break only if the samples after it no longer
+        //fit the timeline before it: samples lost at the source with no jump in seq (a chip buffer that
+        //overflowed) would put the later samples on a timeline shifted later.
+        val runs = ArrayList<Int>()
         var prevSeq = Long.MIN_VALUE
         for (j in 0 until m) {
-            val rx = rxs[j]; val sq = seqs[j]
-            if (j == 0 || (rx != prevRx && rx - prevRx > 1.3) || sq != prevSeq + 1) starts.add(j)
-            prevRx = rx; prevSeq = sq
+            if (j == 0 || seqs[j] != prevSeq + 1) runs.add(j)
+            prevSeq = seqs[j]
         }
+        val starts = ArrayList<Int>()
+        for ((k, s) in runs.withIndex()) {
+            val e = if (k + 1 < runs.size) runs[k + 1] else m
+            starts.add(s)
+            var segStart = s
+            for (c in (s + 1 until e).filter { rxs[it] - rxs[it - 1] > 1.3 }) {
+                //the timeline of the part before the pause (or, if that is too short, of the part after it)
+                val g = lowerEdge(segStart, c, seqs, rxs, nominalHz) ?: lowerEdge(c, e, seqs, rxs, nominalHz)
+                val judgeEnd = minOf(e, c + JUDGE_SAMPLES)
+                if (g == null || judgeEnd - c < MIN_AFTER_SAMPLES) { starts.add(c); segStart = c; continue }   //cannot tell: a gap
+                fun r(j: Int) = rxs[j] - (g.first + g.second * seqs[j])
+                var before = Double.MAX_VALUE
+                for (j in segStart until c) before = minOf(before, r(j))
+                var after = Double.MAX_VALUE
+                for (j in c until judgeEnd) after = minOf(after, r(j))
+                if (after - before > SHIFT_S) { starts.add(c); segStart = c }
+            }
+        }
+        starts.sort()
         val fits = ArrayList<Fit>()
         val out = ArrayList<RingFiles.Segment>()
         for ((k, s) in starts.withIndex()) {
@@ -149,6 +170,35 @@ internal object Retime {
             throw e
         }
         return out
+    }
+
+    /**
+     * Judging a pause: the samples up to 20 s (at 100 Hz) after it are compared with the timeline before it; with
+     * fewer than 5 s after it the app cannot tell, and counts it as a gap. A shift later by more than 0.25 s means
+     * samples were lost at the source (a lost lap of the ring's buffer is 0.82 s).
+     */
+    private const val JUDGE_SAMPLES = 2000
+    private const val MIN_AFTER_SAMPLES = 500
+    private const val SHIFT_S = 0.25
+
+    /**
+     * The lower edge of a run (seq -> arrival time), as the segment fit below does it: Bluetooth only delays,
+     * so the least-delayed 30 % of the bursts lie on the timeline. Null if it cannot be fitted or the rate
+     * is not within 3 % of nominal. Returns (intercept, seconds per sample).
+     */
+    private fun lowerEdge(s: Int, e: Int, seqs: LongArray, rxs: DoubleArray, nominalHz: Double): Pair<Double, Double>? {
+        val pts = ArrayList<Pair<Double, Double>>()
+        for (j in s until e) if (j == e - 1 || rxs[j + 1] != rxs[j]) pts.add(seqs[j].toDouble() to rxs[j])
+        if (pts.size < 10 || pts.last().second - pts.first().second < 4.0) return null
+        var use: List<Pair<Double, Double>> = pts
+        var fit: Pair<Double, Double>? = null
+        repeat(4) {
+            val g = lineFit(use) ?: return@repeat
+            fit = g
+            use = pts.sortedBy { it.second - (g.first + g.second * it.first) }.take(maxOf(6, pts.size * 3 / 10))
+        }
+        val g = lineFit(use) ?: fit ?: return null
+        return if (g.second > 0 && 1 / g.second in (0.97 * nominalHz)..(1.03 * nominalHz)) g else null
     }
 
     /** Least-squares line y = a + b x through (x, y) points; null if degenerate. */

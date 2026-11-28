@@ -271,7 +271,9 @@ class RingSession(
     @Volatile var missed = 0L; private set
     @Volatile private var seq = 0L
     @Volatile private var lastSlot = -1
-    private val tick = ArrayList<Triple<Long, Int, Protocol.Reply.Accel>>()   //samples of the tick being received
+    /** Samples of the tick being received: seq, slot, sample, arrival time of the packet that carried it. */
+    private class TickSample(val seq: Long, val slot: Int, val a: Protocol.Reply.Accel, val rxNanos: Long)
+    private val tick = ArrayList<TickSample>()
     private var tickRx = 0L
     private var lastPairRx = 0L
     private var segSeq = -1L                              //newest sample of the first tick of the moving segment
@@ -516,9 +518,11 @@ class RingSession(
                     events.info("${ref.name}: firmware streams every buffered sample (about ${RingSettings.fmt(nominal)} Hz).")
                 }
                 synchronized(tick) {
-                    //packets more than 80 ms apart belong to different ticks (a tick, every 200 ms, sends its
-                    //packets back to back)
-                    if (tick.isNotEmpty() && tNanos - lastPairRx > 80_000_000L) flushTick()
+                    //packets more than 80 ms apart belong to different ticks (a tick, every 104 ms, sends its
+                    //packets back to back). A ring catching up after a Bluetooth pause (Stage H firmware) sends
+                    //its backlog back to back for seconds: a tick is also cut after 150 ms, so its first packet's
+                    //time is never given to samples that came much later.
+                    if (tick.isNotEmpty() && (tNanos - lastPairRx > 80_000_000L || tNanos - tickRx > 150_000_000L)) flushTick()
                     //a long silence (ring still: its accelerometer sleeps) means slot numbers may have gone
                     //round the buffer: start again
                     if (lastSlot >= 0 && tNanos - lastAccelPacketNanos > 2_000_000_000L) { lastSlot = -1; segSeq = -1L }
@@ -527,8 +531,8 @@ class RingSession(
                     if (r.nominalHz == Protocol.STAGE_B_HZ) selfMarking = true
                     lastPairRx = tNanos
                     lastAccelPacketNanos = tNanos
-                    takeSlot(r.slot, r.a)
-                    takeSlot((r.slot + 1) % Protocol.RING_SLOTS, r.b)
+                    takeSlot(r.slot, r.a, tNanos)
+                    takeSlot((r.slot + 1) % Protocol.RING_SLOTS, r.b, tNanos)
                 }
             }
             is Protocol.Reply.Ppg -> files.optical(tNanos, "ppg", r.value, r.max, r.min, r.diff, link)
@@ -542,7 +546,7 @@ class RingSession(
      * One buffered sample from an A1 13 packet. Packets overlap (each tick resends the last 8), so a slot
      * already taken is skipped; a jump of more than one slot means samples were missed.
      */
-    private fun takeSlot(slot: Int, a: Protocol.Reply.Accel) {
+    private fun takeSlot(slot: Int, a: Protocol.Reply.Accel, rxNanos: Long) {
         if (lastSlot >= 0) {
             val d = (slot - lastSlot + Protocol.RING_SLOTS) % Protocol.RING_SLOTS
             if (d == 0 || d > Protocol.RING_SLOTS / 2) return          //already have it (or older)
@@ -550,7 +554,7 @@ class RingSession(
         }
         seq++
         lastSlot = slot
-        tick.add(Triple(seq, slot, a))
+        tick.add(TickSample(seq, slot, a, rxNanos))
     }
 
     /**
@@ -581,16 +585,17 @@ class RingSession(
             settle -= n; wakeDropped += n
             if (tick.isEmpty()) return
         }
-        val newest = tick.last().first
+        val newest = tick.last().seq
         if (segSeq < 0) { segSeq = newest; segRx = tickRx }
         else if (tickRx - segRx > 5_000_000_000L)
             odrHz = ((newest - segSeq) / ((tickRx - segRx) / 1e9)).coerceIn(0.8 * streamHz, 1.28 * streamHz)
         val step = 1e9 / odrHz
-        for ((s, slot, a) in tick) {
-            var t = tickRx - ((newest - s) * step).toLong()
+        for (x in tick) {
+            var t = tickRx - ((newest - x.seq) * step).toLong()
             if (t <= lastTickT) t = lastTickT + (step / 2).toLong()      //never go back in time
             lastTickT = t
-            record(a, t, slot, tickRx, s)
+            //rx_t_s = when the sample's own packet arrived (the re-timing at Stop fits these)
+            record(x.a, t, x.slot, x.rxNanos, x.seq)
         }
         tick.clear()
     }

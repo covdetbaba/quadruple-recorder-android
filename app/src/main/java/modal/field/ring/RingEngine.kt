@@ -677,8 +677,12 @@ internal class Verdict(
  * Samples left out before the first kept one are reported but are not a loss. [segments] null = the
  * re-timing failed; [firstSeq] = seq of the first row of accel.csv.
  */
-/** Seconds of samples the ring's send queue holds (128 packets of 2 samples at 100 Hz, less the tick). */
-internal const val QUEUE_S = 2.4
+/**
+ * Seconds of samples the ring can hold back: its send queue (128 packets of 2 samples, 2.56 s at 100 Hz) plus its
+ * 82-slot sample buffer (0.82 s) and one tick. A sample later than this behind the timeline means something
+ * overflowed. (A full send queue also shows as a jump in seq: 256 samples look like 10 missed.)
+ */
+internal const val QUEUE_S = 3.6
 
 internal fun verdict(samples: Int, batchStream: Boolean, missed: Long, drops: Int, segments: Int?,
                      wakeDropped: Long, firstSeq: Long?, maxDelayS: Double = 0.0): Verdict {
