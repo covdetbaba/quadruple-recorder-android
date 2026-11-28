@@ -37,6 +37,7 @@ after saving (20-17-12, also right after: 3.4 s).
 | 18-40-32, 18-43-02 | the same, back to back, 30 s | Yost and phone lossless; ring lost 10 each: ~15 s into its stream the ring asked for a 120 ms link and Android took ~4 s to switch back; the ring's sender could not catch up (firmware) |
 | 19-37-33 | ring firmware Stage H (1.01.15) | no slow-link request; the ring caught up after a 2.1 s Bluetooth pause; sample numbers 46..12104 without a jump and the timeline the same before and after the pause, so nothing was lost, but the app's re-timing split it into 3 segments (a catch-up burst had taken its first packet's time). Fixed in the app; the four runs above use the fix |
 | 20-21 .. 20-22 | phone rate asked 99 / 90 / 80 / 60 / 50 Hz | got 124.9 / 124.8 / 124.9 / 62.4 (gyro 124.8) / 50.0 Hz: the A26's chip has no 100 Hz; Android picks the nearest supported rate at or above the one asked |
+| 21-50-11 | synchronized output (build after 1.2), 30 s, two marks over adb 10 s apart | all lossless (13 x 3525 rows, ring 3088 samples 1..3088, phone 124.9 Hz no gaps); `synced/`: 18 files, 3039 rows each from sample 0 = 0.00 s (session 3.462 s), marks at samples 590 and 1590 |
 
 ## What these runs established
 
