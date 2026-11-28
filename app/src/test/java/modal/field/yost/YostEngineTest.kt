@@ -37,7 +37,8 @@ class YostEngineTest {
         val f = FakeFactory(sensors)
         val e = YostEngine(ev, f, MemStore(st)) { World.nowUs() * 1000 }
         e.settleMs = 0; e.keeperTickMs = 20; e.batteryEveryMs = 300; e.statusEveryMs = 60; e.pollTimeoutMs = 300
-        e.keeperReconnectMs = 3000; e.stepReconnectMs = 5000
+        e.keeperReconnectMs = 3000; e.stepReconnectMs = 5000; e.stepOpenMs = 1000
+        e.keeperOpenMs = 500; e.keeperBackoffMs = 100; e.keeperBackoffMaxMs = 400
         e.rec.replyTimeoutMs = 300; e.rec.retryQuietMs = 20; e.rec.retryPauseMs = 10
         for ((id, s) in sensors) e.offer(id, s.name, -60)
         return e to f
@@ -60,6 +61,8 @@ class YostEngineTest {
         e.connect()
         waitFor("connect") { e.notReadyReason() == null }
     }
+
+    private fun open(sensors: Map<String, FakeSensor>) = sensors.filter { it.value.connected }.keys.sorted()
 
     /** Every row's t_s against the true session time of its sample (the fake knows when its clock read ts). */
     private fun checkSessionTimes(dir: File, s: FakeSensor, sc: SessionContext, tolS: Double = 0.001): List<String> {
@@ -123,18 +126,29 @@ class YostEngineTest {
         waitFor("every sensor recording") { eng.allRecording }
         assertTrue(sensors.values.all { it.isRecording && it.recordingsStarted == 1 && it.startCommands == 1 })
         assertEquals(setUps, sensors.values.map { s -> s.writes.count { it.startsWith("log_slots") } })
-        //The live chart goes on during the recording; the keepers confirm the sensors log
+        //While recording only the chart's sensor keeps its link
+        waitFor("radio quiet") { eng.radioQuiet }
+        assertEquals(listOf("id1"), open(sensors))
+        //The live chart goes on during the recording; the keeper confirms the chart's sensor logs
         val p0 = sensors["id1"]!!.pollsWhileRecording
         waitFor("live reads while recording") { sensors["id1"]!!.pollsWhileRecording >= p0 + 5 }
-        waitFor("logging confirmed") { eng.statuses().all { it.state == "recording ✓" && it.tone == Tone.RECORDING } }
+        waitFor("logging confirmed") {
+            val s = eng.statuses()
+            s[0].state == "recording ✓" && s.drop(1).all { it.state == "recording (onboard)" } && s.all { it.tone == Tone.RECORDING }
+        }
+        assertEquals(0, sensors["id2"]!!.pollsWhileRecording + sensors["id3"]!!.pollsWhileRecording)
         assertTrue(eng.dataSeconds >= 0.0)
-        //A link that drops while recording comes back by itself; the sensor keeps recording onboard
-        sensors["id2"]!!.dropLink()
-        waitFor("link back") { ev.infos.any { "YL-TSS-H02: link back" in it } }
-        assertTrue(sensors["id2"]!!.isRecording)
+        //A link that drops while recording is not reconnected then (a connection costs the ring samples):
+        //the sensor keeps recording onboard and is reconnected at Stop
+        sensors["id1"]!!.dropLink()
+        waitFor("link loss noticed") { eng.statuses()[0].state.contains("link lost") }
+        Thread.sleep(200)
+        assertFalse(sensors["id1"]!!.connected)
+        assertTrue(sensors["id1"]!!.isRecording)
 
         World.offsetUs += 30_000_000
         eng.requestStop()
+        assertFalse(eng.radioQuiet)
         val rep = eng.finish(sc) {}
         assertTrue(rep.summary, rep.ok)
         assertEquals(rep.details, true, rep.lossless)
@@ -156,7 +170,7 @@ class YostEngineTest {
         assertTrue(info, Regex("drift: \\+(19[5-9]|20[0-5])\\.\\d\\d ppm").containsMatchIn(info))
         assertTrue(info, Regex("drift: -(14[5-9]|15[0-5])\\.\\d\\d ppm").containsMatchIn(info))
         for (s in sensors.values) assertEquals("${s.name}: requests interleaved", 0, s.pendingAtWrite)
-        //Held links stay held, ready for the next recording
+        //Every link is held again, ready for the next recording
         assertTrue(sensors.values.all { it.connected && !it.isRecording })
         assertTrue(eng.statuses().all { it.state == "saved" })
 
@@ -184,30 +198,112 @@ class YostEngineTest {
         assertEquals("unexpected warnings", listOf<String>(), ev.unexpected("not written", "link lost"))
     }
 
-    @Test fun moreSensorsThanLinksStartInBatches() {
-        val sensors = (1..5).associate { "id$it" to FakeSensor("YL-TSS-B%02d".format(it), 700L + it) }
-        sensors["id4"]!!.apply { driftPpm = 120.0; setErrorUs = 1500 }
-        val st = YostSettings().apply { maxLinks = 2; options["range_accel7"] = "8" }
+    /** The user's setup: 13 sensors held, all links but the chart's closed while recording, held again after. */
+    @Test fun thirteenSensorsAreLetGoWhileRecordingAndHeldAgainAfter() {
+        val sensors = (1..13).associate { "id%02d".format(it) to FakeSensor("YL-TSS-M%02d".format(it), 2000L + it) }
+        val st = YostSettings()
+        assertEquals(16, st.maxLinks); assertEquals(5.0, st.livePollHz, 0.0); assertFalse(st.idleLowPower)
         val ev = TestEvents()
         val (eng, f) = engine(sensors, st, ev)
         connectAndWait(eng)
-        assertTrue(eng.statuses().all { it.state == "checked (batch)" && it.tone == Tone.READY })
-        //Checked and let go again with their own header
-        for (s in sensors.values) { assertFalse(s.connected); assertEquals("46", s.settings["header"]); assertEquals("16", s.settings["range_accel7"]) }
-        assertTrue(f.maxOpen.get() <= 2)
-        assertNull(eng.live())
+        assertEquals("all 13 held", 13, open(sensors).size)
+        assertTrue(eng.statuses().all { it.state == "ready" })
+        assertTrue("between recordings it never holds another engine back", eng.radioQuiet)
+        val setUps = sensors.values.sumOf { s -> s.writes.count { it.startsWith("log_slots") } }
+        eng.setPreview(true)
+
+        val sc = session(ev)
+        val t0 = System.currentTimeMillis()
+        assertNull(eng.start(sc))
+        assertTrue("start() returns at once", System.currentTimeMillis() - t0 < 500)
+        assertFalse("not quiet while starting", eng.radioQuiet)
+        waitFor("radio quiet") { eng.radioQuiet }
+        //Quiet only once every sensor started and every link but the chart's is closed
+        assertEquals("only the chart's link is open", listOf("id01"), open(sensors))
+        assertTrue(eng.allRecording)
+        assertTrue(sensors.values.all { it.isRecording && it.startCommands == 1 })
+        assertEquals(12, eng.statuses().count { it.state == "recording (onboard)" })
+        //The chart reads the chart's sensor only
+        val p0 = sensors["id01"]!!.pollsWhileRecording
+        waitFor("live reads") { sensors["id01"]!!.pollsWhileRecording >= p0 + 2 }
+        assertTrue(sensors.values.drop(1).all { it.pollsWhileRecording == 0 })
+        //Another sensor cannot be charted while it records (its link is closed)
+        eng.showLive("id05")
+        assertTrue(ev.infos.any { "YL-TSS-M05 cannot be charted while it records" in it })
+        assertEquals("YL-TSS-M01 · accel", eng.live()!!.title)
+
+        World.offsetUs += 10_000_000
+        f.openDelayMs = 40                         //slow enough to see the reconnection progress
+        eng.requestStop()
+        val texts = java.util.Collections.synchronizedList(ArrayList<String>())
+        val rep = eng.finish(sc) { texts.add(it) }
+        assertEquals(rep.details, true, rep.lossless)
+        assertTrue(texts.toString(), texts.any { Regex("reconnecting \\d+ / 12").matches(it) })
+        assertTrue(texts.toString(), texts.any { Regex("downloading \\d+ %").matches(it) })
+        assertEquals("one connection opened at a time", 1, f.maxOpening.get())
+        assertEquals("held again after the recording", 13, open(sensors).size)
+        assertTrue(eng.statuses().all { it.state == "saved" })
+        assertEquals(13, File(sc.dir, "yost").listFiles()!!.count { it.name.endsWith(".csv") })
+        assertTrue(File(sc.dir, "yost/info.txt").readText().contains("only YL-TSS-M01's link stayed open"))
+
+        //The next recording starts at once: nothing is set up again
+        f.openDelayMs = 15
+        val sc2 = session(ev)
+        val t1 = System.currentTimeMillis()
+        assertNull(eng.start(sc2))
+        waitFor("every sensor recording again") { eng.allRecording && eng.radioQuiet }
+        val startMs = System.currentTimeMillis() - t1
+        assertEquals("no set-up again", setUps, sensors.values.sumOf { s -> s.writes.count { it.startsWith("log_slots") } })
+        assertTrue("second start took $startMs ms", startMs < 5_000)
+        assertEquals(listOf("id01"), open(sensors))
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        assertEquals(true, eng.finish(sc2) {}.lossless)
+        assertEquals(13, open(sensors).size)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+        assertEquals(listOf<String>(), ev.unexpected())
+    }
+
+    @Test fun moreSensorsThanLinksStartInBatchesAndTheChartSensorStaysHeld() {
+        val sensors = (1..5).associate { "id$it" to FakeSensor("YL-TSS-B%02d".format(it), 700L + it) }
+        sensors["id4"]!!.apply { driftPpm = 120.0; setErrorUs = 1500 }
+        val st = YostSettings().apply { maxLinks = 2; options["range_accel7"] = "8"; livePollHz = 50.0 }
+        val ev = TestEvents()
+        val (eng, f) = engine(sensors, st, ev)
+        connectAndWait(eng)
+        val sts = eng.statuses()
+        assertEquals("the chart's sensor is held and set up", "ready", sts[0].state)
+        assertTrue(sts.drop(1).all { it.state == "checked (batch)" && it.tone == Tone.READY })
+        val chart = sensors["id1"]!!
+        assertTrue(chart.connected); assertEquals("45", chart.settings["header"]); assertEquals("8", chart.settings["range_accel7"])
+        //The others: checked and let go again with their own header
+        for (s in sensors.values.drop(1)) { assertFalse(s.connected); assertEquals("46", s.settings["header"]); assertEquals("16", s.settings["range_accel7"]) }
+        assertTrue("2 links + the chart's: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
+        eng.setPreview(true)
+        waitFor("chart reads") { chart.polls >= 3 }
+        assertEquals("YL-TSS-B01 · accel", eng.live()!!.title)
+        //Another sensor is not held: the chart stays where it is until the next Connect
+        eng.showLive("id3")
+        assertTrue(ev.infos.any { "YL-TSS-B03 is charted from the next Connect" in it })
+        assertEquals("YL-TSS-B01 · accel", eng.live()!!.title)
+        eng.showLive("id1")
 
         val sc = session(ev)
         assertNull(eng.start(sc))
+        assertFalse(eng.radioQuiet)
         waitFor("every sensor recording") { eng.allRecording }
-        assertTrue("let go while recording", sensors.values.all { it.isRecording && !it.connected })
-        assertTrue(f.maxOpen.get() <= 2)
+        waitFor("radio quiet") { eng.radioQuiet }
+        assertEquals("only the chart's link is open", listOf("id1"), open(sensors))
+        assertTrue(sensors.values.all { it.isRecording })
+        assertTrue(f.maxOpen.get() <= 3)
+        val p0 = chart.pollsWhileRecording
+        waitFor("chart while recording") { chart.pollsWhileRecording >= p0 + 3 }
         World.offsetUs += 20_000_000
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertTrue(rep.ok)
         assertEquals(rep.details, true, rep.lossless)
-        assertTrue("never more than 2 links at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 2)
+        assertTrue("never more than 2 links + the chart's at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
         assertEquals("connections are opened one at a time", 1, f.maxOpening.get())
         val lastStop = sensors.values.maxOf { it.stoppedAtNs }
         val firstRead = sensors.values.filter { it.firstReadAtNs > 0 }.minOf { it.firstReadAtNs }
@@ -216,11 +312,14 @@ class YostEngineTest {
         val rows = sensors.values.map { checkSessionTimes(dir, it, sc).size - 1 }.toSet()
         assertEquals("equal row counts $rows", 1, rows.size)
         assertTrue("20 s at 100 Hz: $rows", rows.first() in 1950..2500)
-        //Everything put back after the download, links closed
-        for (s in sensors.values) {
+        //Batch sensors: everything put back after the download, links closed; the chart's stays held
+        for (s in sensors.values.drop(1)) {
             assertFalse(s.connected)
             assertEquals("46", s.settings["header"]); assertEquals("94,0", s.settings["log_slots"]); assertEquals("16", s.settings["range_accel7"])
         }
+        assertTrue(chart.connected)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+        assertEquals("46", chart.settings["header"]); assertEquals("16", chart.settings["range_accel7"])
         assertEquals(listOf<String>(), ev.unexpected())
     }
 
@@ -259,6 +358,8 @@ class YostEngineTest {
         assertEquals(Tone.ERROR, f2.tone)
         assertTrue(f2.state.startsWith("failed: "))
         assertTrue(sensors["id1"]!!.isRecording && sensors["id3"]!!.isRecording && !sensors["id2"]!!.isRecording)
+        waitFor("radio quiet") { eng.radioQuiet }
+        assertEquals("a failed sensor's link is closed too", listOf("id1"), open(sensors))
         World.offsetUs += 5_000_000
         eng.requestStop()
         val rep = eng.finish(sc) {}
@@ -267,6 +368,7 @@ class YostEngineTest {
         assertTrue(rep.summary, "2 of 3 sensors" in rep.summary && "left out: YL-TSS-F02" in rep.summary)
         assertEquals(listOf("YL-TSS-F01.csv", "YL-TSS-F03.csv", "info.txt"), File(sc.dir, "yost").listFiles()!!.map { it.name }.sorted())
         assertTrue(File(sc.dir, "yost/info.txt").readText().contains("LEFT OUT"))
+        assertEquals("held again after the recording", listOf("id1", "id2", "id3"), open(sensors))
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals("46", sensors["id2"]!!.settings["header"])
     }
@@ -281,6 +383,7 @@ class YostEngineTest {
         assertNull(eng.start(sc))
         waitFor("start resolved") { eng.allRecording }          //the Hub must not wait forever
         assertTrue(ev.warnings.any { "No Yost sensor could be started" in it })
+        waitFor("radio quiet") { eng.radioQuiet }
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertFalse(rep.ok)
@@ -359,6 +462,33 @@ class YostEngineTest {
         assertEquals("46", s.settings["header"]); assertEquals("16", s.settings["range_accel7"]); assertEquals("94,0", s.settings["log_slots"])
     }
 
+    /** Restart epoch: a sensor switched off and on between its clock setting and its start is set up again first. */
+    @Test fun aSensorSwitchedOffAndOnDuringItsStartIsSetUpAgainBeforeItStarts() {
+        val sensors = (1..2).associate { "id$it" to FakeSensor("YL-TSS-X%02d".format(it), 1700L + it) }
+        val ev = TestEvents()
+        val (eng, _) = engine(sensors, YostSettings(), ev)
+        connectAndWait(eng)
+        val s = sensors["id2"]!!
+        val setUps = s.writes.count { it.startsWith("log_slots") }
+        val cycled = java.util.concurrent.atomic.AtomicBoolean(false)
+        s.onClockSet = { if (cycled.compareAndSet(false, true)) s.powerCycle() }
+        val sc = session(ev)
+        assertNull(eng.start(sc))
+        waitFor("recording") { eng.allRecording }
+        assertTrue(cycled.get())
+        assertTrue(s.isRecording)
+        assertEquals("started once, after it was set up again", 1, s.recordingsStarted)
+        assertEquals("set up again", setUps + 1, s.writes.count { it.startsWith("log_slots") })
+        assertTrue(ev.infos.any { "YL-TSS-X02 was switched off and on while it was being started" in it })
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        assertEquals("it recorded with the app's settings, not its own", "94,0,39,38", s.lastLoggedSlots)
+        assertEquals(rep.details, true, rep.lossless)
+        checkSessionTimes(File(sc.dir, "yost"), s, sc)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+    }
+
     @Test fun aSensorSwitchedOffAndOnWhileRecordingKeepsItsPartAndIsFlagged() {
         val sensors = (1..2).associate { "id$it" to FakeSensor("YL-TSS-Q%02d".format(it), 1500L + it) }
         val ev = TestEvents()
@@ -366,15 +496,17 @@ class YostEngineTest {
         connectAndWait(eng)
         val sc = session(ev)
         assertNull(eng.start(sc))
-        waitFor("recording") { eng.allRecording }
+        waitFor("recording") { eng.allRecording && eng.radioQuiet }
         World.offsetUs += 10_000_000
+        //Its link is closed while it records: the restart is found when it is reconnected at Stop
         sensors["id2"]!!.powerCycle()
-        waitFor("alert") { ev.alerts.any { "YL-TSS-Q02" in it && "switched off and on" in it } }
-        Thread.sleep(300)                       //the keeper's logging checks must not alert again
-        assertEquals(1, ev.alerts.size)
+        Thread.sleep(300)
+        assertEquals(0, ev.alerts.size)
         World.offsetUs += 10_000_000
         eng.requestStop()
         val rep = eng.finish(sc) {}
+        assertEquals(1, ev.alerts.count { "YL-TSS-Q02" in it && "switched off and on" in it })
+        assertEquals(1, ev.alerts.size)
         assertTrue(rep.ok)
         assertEquals(false, rep.lossless)
         assertTrue(rep.summary, "ended early: YL-TSS-Q02" in rep.summary)
@@ -385,6 +517,90 @@ class YostEngineTest {
         assertTrue("Q02 kept its 10 s: $q2", q2 in 950..1400)
         val info = File(dir, "info.txt").readText()
         assertTrue(info, info.contains("ended before it was stopped") && info.contains("not corrected"))
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+    }
+
+    @Test fun aSensorWhoseFileHoldsNoDataIsNotLossless() {
+        val sensors = (1..2).associate { "id$it" to FakeSensor("YL-TSS-Z%02d".format(it), 1800L + it) }
+        sensors["id2"]!!.emptyRecording = true
+        val ev = TestEvents()
+        val (eng, _) = engine(sensors, YostSettings(), ev)
+        connectAndWait(eng)
+        val sc = session(ev)
+        assertNull(eng.start(sc))
+        waitFor("recording") { eng.allRecording }
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        assertTrue(rep.ok)
+        assertEquals(rep.details, false, rep.lossless)
+        assertTrue(rep.summary, "1 of 2 sensors" in rep.summary && "no data: YL-TSS-Z02" in rep.summary)
+        assertEquals(listOf("YL-TSS-Z01.csv", "info.txt"), File(sc.dir, "yost").listFiles()!!.map { it.name }.sorted())
+        val info = File(sc.dir, "yost/info.txt").readText()
+        assertTrue(info, info.contains("Yost: NOT lossless") && info.contains("NOT WRITTEN: no data in its file"))
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+    }
+
+    @Test fun aSensorThatCannotBeReachedAtStopDoesNotHoldTheStopForLong() {
+        val sensors = (1..3).associate { "id$it" to FakeSensor("YL-TSS-D%02d".format(it), 1900L + it) }
+        val ev = TestEvents()
+        val (eng, _) = engine(sensors, YostSettings(), ev)
+        eng.stepReconnectMs = 1500; eng.stepOpenMs = 300
+        connectAndWait(eng)
+        val sc = session(ev)
+        assertNull(eng.start(sc))
+        waitFor("recording") { eng.allRecording && eng.radioQuiet }
+        val d3 = sensors["id3"]!!
+        d3.reachable = false                       //switched off, or carried out of range
+        World.offsetUs += 10_000_000
+        val t0 = System.currentTimeMillis()
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        val took = System.currentTimeMillis() - t0
+        assertTrue("Stop took $took ms", took < 8_000)
+        assertTrue(rep.ok)
+        assertEquals(false, rep.lossless)
+        assertTrue(rep.summary, "2 of 3 sensors" in rep.summary && "not downloaded: YL-TSS-D03" in rep.summary)
+        assertTrue(ev.warnings.any { "YL-TSS-D03 could not be reached at Stop" in it })
+        assertTrue("its recording stays on it", d3.isRecording)
+        assertTrue(File(sc.dir, "yost/info.txt").readText().contains("not reachable at Stop"))
+        //Back in range: its keeper brings it back between recordings, and the next set-up stops its leftover recording
+        d3.reachable = true
+        waitFor("back") { d3.connected && eng.statuses().first { it.name == "YL-TSS-D03" }.state == "checked" }
+        val sc2 = session(ev)
+        assertNull(eng.start(sc2))
+        waitFor("recording again") { eng.allRecording }
+        assertTrue(ev.warnings.any { "YL-TSS-D03 was still recording from an earlier run" in it })
+        assertTrue(d3.isRecording)
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        assertEquals(true, eng.finish(sc2) {}.lossless)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+    }
+
+    @Test fun aHeldSensorThatIsGoneAtRecordGetsOneShortTry() {
+        val sensors = (1..3).associate { "id$it" to FakeSensor("YL-TSS-G%02d".format(it), 2200L + it) }
+        val ev = TestEvents()
+        val (eng, _) = engine(sensors, YostSettings(), ev)
+        eng.stepOpenMs = 300
+        connectAndWait(eng)
+        val g3 = sensors["id3"]!!
+        g3.reachable = false
+        g3.dropLink()
+        waitFor("loss noticed") { eng.statuses()[2].state.contains("link lost") }
+        val sc = session(ev)
+        val t0 = System.currentTimeMillis()
+        assertNull(eng.start(sc))
+        waitFor("every start resolved and the radio quiet", 5_000) { eng.allRecording && eng.radioQuiet }
+        val took = System.currentTimeMillis() - t0
+        assertTrue("the ring would have waited $took ms", took < 3_000)
+        assertTrue(ev.warnings.any { "YL-TSS-G03 could not be started" in it })
+        assertTrue(sensors["id1"]!!.isRecording && sensors["id2"]!!.isRecording && !g3.isRecording)
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        assertEquals(false, rep.lossless)
+        assertTrue(rep.summary, "2 of 3 sensors" in rep.summary && "left out: YL-TSS-G03" in rep.summary)
         eng.disconnect(); waitFor("let go") { !eng.connected }
     }
 
@@ -424,6 +640,39 @@ class YostEngineTest {
         assertEquals(Math.toDegrees(0.07).toFloat(), buf[0][0], 1e-4f)
         eng.setPreview(false)
         eng.disconnect(); waitFor("let go") { !eng.connected }
+    }
+}
+
+class ClockReadingTest {
+    @Test fun aLateClockReplyIsNotTakenForTheNextOne() {
+        val s = FakeSensor("YL-TSS-K01", 2101L)
+        val ev = CollectEvents()
+        val rec = Recorder(FakeFactory(mapOf("id1" to s)), ev).apply { replyTimeoutMs = 300; retryQuietMs = 20; retryPauseMs = 10; nowUs = { World.nowUs() } }
+        val u = SensorUnit(SensorRef("id1", s.name))
+        rec.ensureLinked(u)
+        rec.syncRef = World.nowUs()
+        rec.setClock(u)
+        //The first reading's reply comes late, together with the second's: the second try takes it
+        s.holdClockReplies = 1
+        val c = rec.measureClock(u)!!
+        assertEquals("the late reply is not used", 3, c.samples)
+        assertTrue("offset ${c.offsetUs} us (the clock was just set)", Math.abs(c.offsetUs) < 5_000)
+        assertTrue(ev.infos.any { "did not fit" in it })
+        //Nothing late: all five count
+        assertEquals(5, rec.measureClock(u)!!.samples)
+    }
+
+    @Test fun lateTriesComeOutLowAndAreDropped() {
+        fun t(offset: Long, rtt: Long) = longArrayOf(offset, 0, rtt)
+        val got = listOf(t(1_000, 400), t(-420_000, 300), t(1_150, 500), t(900, 300))
+        assertEquals(listOf(1_000L, 1_150L, 900L), Recorder.plausibleClockTries(got).map { it[0] })
+        //True tries that differ by their round trips are all kept
+        assertEquals(2, Recorder.plausibleClockTries(listOf(t(0, 4_000), t(3_500, 4_000))).size)
+        //A lone late reply right after the clock was set is further from 0 than half the reply timeout
+        assertEquals(0, Recorder.plausibleClockTries(listOf(t(-420_000, 300)), 0L, 150_000).size)
+        assertEquals(1, Recorder.plausibleClockTries(listOf(t(-2_000, 300)), 0L, 150_000).size)
+        //Several answers decide among themselves, whatever the expected offset
+        assertEquals(2, Recorder.plausibleClockTries(listOf(t(3_000_000, 300), t(3_000_100, 300)), 0L, 150_000).size)
     }
 }
 
@@ -470,5 +719,21 @@ class ClockFitTest {
         assertEquals(listOf("range_accel7" to "4", "filter_mode" to "0"), ok)
         assertEquals(listOf("header", "log_hz", "timestamp", "commit"), blocked)
         assertTrue(st.fingerprint("x") != YostSettings().fingerprint("x"))
+    }
+
+    @Test fun firmwareDateIsShortOnTheCard() {
+        assertEquals("2026-11-06", YostEngine.shortFirmware("Nov 06 2026 20:50:51"))
+        assertEquals("2026-01-09", YostEngine.shortFirmware("Jan  9 2026 08:00:00"))
+        assertEquals("2026-11-06", YostEngine.shortFirmware("Nov 06 2026"))
+        assertEquals("1.2.3", YostEngine.shortFirmware("1.2.3"))
+    }
+
+    @Test fun oldSavedDefaultsAreUpgraded() {
+        val old = YostSettings().apply { maxLinks = 5; livePollHz = 10.0; idleLowPower = true }
+        YostSettings.upgrade(old)
+        assertEquals(16, old.maxLinks); assertEquals(5.0, old.livePollHz, 0.0); assertFalse(old.idleLowPower)
+        val own = YostSettings().apply { maxLinks = 13; livePollHz = 20.0 }
+        YostSettings.upgrade(own)
+        assertEquals(13, own.maxLinks); assertEquals(20.0, own.livePollHz, 0.0)
     }
 }

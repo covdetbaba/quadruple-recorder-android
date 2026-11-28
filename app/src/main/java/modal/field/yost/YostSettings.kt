@@ -97,8 +97,12 @@ object YostOptions {
  */
 class YostSettings {
     var hz = 100.0
-    /** Sensors held connected at once. More sensors than this are started in batches and let go while recording. */
-    var maxLinks = 5
+    /**
+     * Sensors held connected between recordings (13 are held on the Galaxy A26: Connect checks and
+     * sets them up in ~20 s, Record starts them in ~2.5 s; their links are closed while recording,
+     * except the chart's). More sensors than this are started in batches at Record.
+     */
+    var maxLinks = 16
     var general: List<Slot> = Recorder.DEFAULT_SLOTS.drop(1)
     val perSensor = linkedMapOf<String, List<Slot>>()        //sensor name -> its own channel list
     /** Component ids the sensors reported ("accel" -> "7,9"). */
@@ -118,9 +122,13 @@ class YostSettings {
     /** Channel read for the live chart: 39 corrected accel, 38 corrected gyro, 7 untared Euler angles. */
     var liveChannel = 39
     /** Live chart reads per second (one Bluetooth round trip each). */
-    var livePollHz = 10.0
-    /** Held idle links at Android's low-power interval (true) or the balanced one (false). */
-    var idleLowPower = true
+    var livePollHz = 5.0
+    /**
+     * Held idle links at Android's low-power interval (true) or the balanced one (false). An
+     * experiment, off by default: measured on the Galaxy A26 it did not keep the ring lossless and
+     * made a clock round trip ~240 ms.
+     */
+    var idleLowPower = false
 
     fun slotsFor(name: String): List<Slot> = perSensor[name] ?: general
 
@@ -202,7 +210,19 @@ class YostSettings {
             s.liveChannel = p.getInt("live_channel", s.liveChannel)
             s.livePollHz = p.getString("live_hz", null)?.toDoubleOrNull() ?: s.livePollHz
             s.idleLowPower = p.getBoolean("idle_low", s.idleLowPower)
+            if (p.getInt("version", 1) < VERSION) upgrade(s)
             return s
+        }
+
+        /** Settings saved before version 2 hold the old defaults (any save wrote them all). */
+        private const val VERSION = 2
+
+        internal fun upgrade(s: YostSettings) {
+            //2026-11-27: 13 sensors are held (5 links was the old default), the chart reads 5 times a
+            //second (10 was the default), and the low-power idle experiment is off again
+            if (s.maxLinks == 5) s.maxLinks = 16
+            if (s.livePollHz == 10.0) s.livePollHz = 5.0
+            s.idleLowPower = false
         }
 
         fun save(ctx: Context, s: YostSettings) {
@@ -221,6 +241,7 @@ class YostSettings {
                 .putInt("live_channel", s.liveChannel)
                 .putString("live_hz", s.livePollHz.toString())
                 .putBoolean("idle_low", s.idleLowPower)
+                .putInt("version", VERSION)
                 .apply()
         }
     }

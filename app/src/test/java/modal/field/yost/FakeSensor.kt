@@ -42,6 +42,12 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
     @Volatile var driftPpm = 0.0
     /** A clock write lands this many microseconds off (the time the write took to arrive). */
     @Volatile var setErrorUs = 0L
+    /** The next N timestamp (94) replies are held back and sent just before the following reply (a late reply). */
+    @Volatile var holdClockReplies = 0
+    /** Called right after its clock was set (and the reply sent): tests switch it off and on there. */
+    @Volatile var onClockSet: () -> Unit = {}
+    /** Its recordings leave an empty data file (0 bytes), as a sensor that browned out could. */
+    @Volatile var emptyRecording = false
     private val rng = Random(seed)
     var requests = 0
         private set
@@ -221,6 +227,7 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         if (bits and 32 != 0) h.write(le(2, data.size.toLong()))
         val packet = h.toByteArray() + data
         if (lateEvery > 0 && requests % lateEvery == 0) { held = packet; return }
+        if (cmd == 94 && holdClockReplies > 0 && held == null) { holdClockReplies--; held = packet; return }
         held?.let { rx.append(it); held = null }
         rx.append(packet)
     }
@@ -235,14 +242,16 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         } else {
             var ok = 0
             var err = 0
+            var clockSet = false
             for (kv in text.split(';')) {
                 val (k, v) = kv.split('=', limit = 2)
-                if (k == "timestamp") { setClock(v.toLong()); ok++; continue }
+                if (k == "timestamp") { setClock(v.toLong()); ok++; clockSet = true; continue }
                 if (rejectLogSettings && k.startsWith("log_")) { err = 1; continue }
                 if (k in READ_ONLY) { err = 3; continue }
                 if (k in settings || k in WRITE_ONLY) { settings[k] = v; ok++; writes.add("$k=$v") } else err = 2
             }
             rx.append("$err,$ok\r\n".toByteArray())
+            if (clockSet) onClockSet()
         }
         return nl + 1
     }
@@ -276,7 +285,7 @@ class FakeSensor(override val name: String, seed: Long = 1) : Transport {
         val folder = "2026-11-21_00-%02d-%02d".format((stop / 60_000_000L) % 60, (stop / 1_000_000L) % 60) + "_$name"
         folders.add(folder)
         val first = recStart + phaseUs
-        val n = ((stop - first) / interval).toInt()
+        val n = if (emptyRecording) 0 else ((stop - first) / interval).toInt()
         val bb = ByteBuffer.allocate(maxOf(0, n) * size).order(ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until n) {
             val ts = first + i * interval + (if (i % 37 == 5) 700 else 0) - (if (i % 37 == 6) 700 else 0)  //jitter pairs
@@ -292,10 +301,12 @@ class FakeFactory(val sensors: Map<String, FakeSensor>) : LinkFactory {
     private val open = java.util.concurrent.atomic.AtomicInteger(0)
     val maxOpening = java.util.concurrent.atomic.AtomicInteger(0)
     private val opening = java.util.concurrent.atomic.AtomicInteger(0)
+    /** How long opening a link takes. */
+    @Volatile var openDelayMs = 15L
     override fun open(id: String, name: String, timeoutMs: Long): Transport {
         val s = sensors[id]!!
         maxOpening.accumulateAndGet(opening.incrementAndGet()) { a, b -> maxOf(a, b) }
-        try { Thread.sleep(15) } finally { opening.decrementAndGet() }
+        try { Thread.sleep(openDelayMs) } finally { opening.decrementAndGet() }
         if (!s.reachable) throw LinkLostException("$name unreachable")
         s.rx.clear()                 //a new Bluetooth link starts with an empty buffer
         s.connected = true
