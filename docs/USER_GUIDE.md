@@ -7,7 +7,7 @@
 1. Switch on the 13 Yost sensors and keep them within a few metres of the phone while connecting.
 2. Put the ring on (off its charger). Close the QRing app (it holds the ring) and the old Modal Ring and
    TSS-3 Recorder apps.
-3. Open Triple Recorder. The ring is listed by itself (it is paired with the phone).
+3. Open Triple Recorder. The ring needs no scan result: Scan (or Connect) lists it from the phone's paired devices.
 4. Press **Scan** (8 s): the Yost sensors appear in the blue card.
 5. Press **Connect**: every chosen device is checked and held. Wait until all chips show "ready"
    (about 20 s for 13 Yost sensors). The ring chip shows its battery; "on charger" means lift it off.
@@ -30,7 +30,7 @@ sensor recording into its memory without a link; a tick = the sensor confirmed i
 
 Press **Stop** (or let the duration in Settings stop it). The ring and the phone stop first; then the
 Yost sensors are reconnected one at a time, stopped and downloaded ("reconnecting 5 / 12",
-"downloading 45 %"). Downloads take about one to two minutes per minute recorded. The links stay held
+"downloading 45 %"). Saving takes about two minutes per minute recorded with 13 sensors at 100 Hz (measured: a 60 s recording 2.3-2.7 min from Stop to saved, 120 s about 3.7 min). The links stay held
 afterwards, so the next Record starts just as fast. Do not switch the Yost sensors off before the
 download is done: their data are still on them.
 
@@ -45,9 +45,9 @@ The result card says per device type whether every sample was kept ("lossless") 
 |---|---|
 | `session.txt` | start time, when every device recorded, the stop, the verdict per device type, then each type's details |
 | `log.txt` | everything the app said during the session |
-| `yost/YL-TSS-07xx.csv` | `t_s` then the channels chosen in Settings (default: tared orientation quaternion, corrected accel in g, corrected gyro in rad/s), at the logging rate |
+| `yost/YL-TSS-07xx.csv` | `t_s`, the sensor's own timestamp in microseconds (`time64`), then the channels chosen in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected accel in g `cAx,cAy,cAz`, corrected gyro in rad/s `cGx,cGy,cGz`), at the logging rate |
 | `yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
-| `ring/<ring>/accel.csv` | `t_s`, x/y/z in g (chip axes), `seq` (sample number), `rx_t_s` (arrival of its packet), ... |
+| `ring/<ring>/accel.csv` | `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival of its packet) |
 | `ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
 | `phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
 | `phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
@@ -74,7 +74,7 @@ Changes save as you make them. During a recording they apply to the next one.
   per accelerometer / gyroscope / magnetometer, primary components, orientation filter, axis and Euler
   order, power mode, LED), plus "Other settings" for anything else as `key=value;key=value`. Empty =
   keep the sensor's own value. Nothing is saved to the sensors' flash; their own settings are put back at
-  Disconnect when "Restore after recording" is on. Tare at Record is optional.
+  Disconnect when "Restore after" is on. Tare at Record is optional.
 - **Ring:** rate (12.5 / 25 / 50 / 100 Hz), pause the ring's heart-rate log while recording (on: needed
   for lossless 100 Hz), watchdog, alerts, decoding. Only accel.csv is written by default; the optical
   (PPG / SpO2) and packet files can be switched on for checks.
@@ -83,8 +83,7 @@ Changes save as you make them. During a recording they apply to the next one.
 
 ## If something goes wrong
 
-- A Yost sensor that does not answer at Connect: move it closer or charge it, press Connect again, or tap
-  its chip to leave it out.
+- A Yost sensor that does not answer at Connect: move it closer or charge it, press Disconnect, then Connect (the button reads Disconnect while anything is held), or tap its chip to leave it out. A sensor Android refuses at first is tried once more by itself.
 - The ring "on charger": lift it off. "Not reachable": touch it to its charger for a moment; the app
   reconnects by itself.
 - A Yost sensor that cannot be reached at Stop keeps its recording in its memory (`/DATA`); the app

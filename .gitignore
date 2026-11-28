@@ -8,6 +8,11 @@ captures/
 .externalNativeBuild/
 .cxx/
 
+# Built APKs (release files go on GitHub Releases, not in git)
+*.apk
+*.aab
+app/release/
+
 # Signing key and its passwords (never commit)
 keystore/
 keystore.properties

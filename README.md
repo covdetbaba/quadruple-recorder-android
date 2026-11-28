@@ -13,7 +13,7 @@ Every file's `t_s` column counts seconds from the moment Record was pressed, on 
 three devices line up without any manual sync. Three live charts (one Yost sensor at a time, the ring,
 the phone) show that everything is running while the test is on.
 
-<img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring and the phone"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: three live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
+<img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring and the phone connected"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: three live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
 
 ## Download
 
@@ -22,15 +22,16 @@ allow the install. Android 10 or later with Bluetooth LE.
 
 ## Status (2026-11-27)
 
-Tested on a Samsung Galaxy A26 (Android 16) with the full setup. The last four recordings (2 x 120 s and
-2 x 60 s, each pair back to back) were all lossless:
+Tested on a Samsung Galaxy A26 (Android 16) with the full setup. Four full-setup recordings with ring firmware
+1.01.15 (2 x 120 s and 2 x 60 s, each pair back to back) were all lossless, and so was a 45 s check of the
+renamed 1.2 build (start 4.2 s, 13 x 5059 rows, ring 4576 samples, 0 missed):
 
 | Device | Result |
 |---|---|
 | Yost, 13 sensors | 12605 / 12545 / 6598 / 6515 rows each, no gaps, 100.00 Hz |
 | Ring | 12094 / 12116 / 6096 / 6098 samples, sample numbers 1..N without a jump, 0 missed, one segment, link at 15 ms throughout |
-| Phone | no gaps (asked 100 Hz; this phone's chip runs 125 Hz, it has no 100 Hz setting) |
-| Start | every device recording 3.4-4.0 s after Record |
+| Phone | no gaps (498 Hz in the two 120 s runs at 500 Hz; 124.9 Hz in the two 60 s runs: 100 Hz was asked, but this phone's chip has no 100 Hz setting) |
+| Start | every device recording 3.4-4.0 s after Record (6.3 s in the second 120 s run, before the Yost set-up after saving moved to the background) |
 
 Every recording made while building it, with what each one taught, is in [docs/TESTS.md](docs/TESTS.md).
 
@@ -78,7 +79,7 @@ On the development PC the PATH has a stray quote that breaks Gradle's test JVM: 
 `$env:Path = ($env:Path -replace '"','')` first. CI (GitHub Actions) builds both APKs and runs the
 129 unit tests on every push.
 
-Phone tests over USB (debug build): `python tools/field_run.py 60` installs, scans, connects, records,
+Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with numpy: `python tools/field_run.py 60` installs, scans, connects, records,
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;
 `python tools/ring_lag.py <ring accel.csv>`.
 

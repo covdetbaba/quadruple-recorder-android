@@ -679,7 +679,7 @@ class SettingsActivity : Activity() {
         val rate = card(page, "Sampling rate", a)
         val rates = Protocol.RATE_CODES.keys.toList()
         seg(rate, rates.map { fmt(it) + " Hz" }, rates.indexOf(s.rateHz).coerceAtLeast(0), a) { i -> ring { it.rateHz = rates[i] } }
-        help(rate, "Sent to the ring at Record (patched ring firmware 1.00.99). The chip passes motion up to a quarter " +
+        help(rate, "Sent to the ring at Record (patched ring firmware 1.00.99 or 1.01.NN, e.g. Stage H 1.01.15). The chip passes motion up to a quarter " +
             "of the rate: 100 Hz keeps up to 25 Hz. The measured rate is in the ring's info.txt.")
 
         val rec = card(page, "Recording", a)

@@ -382,7 +382,7 @@ class YostEngine internal constructor(
         val bad = chosen.filter { !it.checked }
         if (bad.isEmpty()) events.info("All ${chosen.size} Yost sensor(s) answered.")
         else events.warning("Not reachable: ${bad.joinToString { "${it.name} (${it.error})" }}. Check it is switched on, " +
-                            "charged and near the phone, then press Connect again, or leave it out.")
+                            "charged and near the phone, then press Disconnect and Connect, or leave it out.")
         for (u in ok) {
             val supported = u.streamable ?: continue
             val missing = st.slotsFor(u.name).filter { it.cmd !in supported }
@@ -734,13 +734,13 @@ class YostEngine internal constructor(
     private fun notReady(list: List<SensorUnit>, st: YostSettings): String? {
         if (list.isEmpty()) return "no sensor chosen"
         val failed = list.filter { !it.checked && it.error != null }
-        if (failed.isNotEmpty()) return "${failed.joinToString { it.name }} did not answer at Connect: press Connect again, or leave it out"
+        if (failed.isNotEmpty()) return "${failed.joinToString { it.name }} did not answer at Connect: press Disconnect and Connect, or leave it out"
         val unchecked = list.filter { !it.checked }
         if (unchecked.isNotEmpty()) return "press Connect first (${unchecked.joinToString { it.name }} not checked yet)"
         val held = list.count { it.held }
         //All held (no more than the link limit), or at most the chart's one (more)
-        if (list.size <= maxLinks(st)) { if (held != list.size) return "the chosen sensors changed: press Connect again" }
-        else if (held > 1) return "more sensors chosen than the link limit: press Connect again"
+        if (list.size <= maxLinks(st)) { if (held != list.size) return "the chosen sensors changed: press Disconnect and Connect" }
+        else if (held > 1) return "more sensors chosen than the link limit: press Disconnect and Connect"
         for (u in list) {
             val p = Channels.problems(listOf(Channels.TIMESTAMP) + st.slotsFor(u.name))
             if (p.isNotEmpty()) return "${u.name}: ${p.first()}"

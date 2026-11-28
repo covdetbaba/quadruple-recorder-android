@@ -6,7 +6,7 @@ USB with `tools/field_run.py`, checked with `tools/check_session.py` and `tools/
 are copied from each session's `session.txt` (the app's own verdict). Times are seconds from the
 Record press. "Start" = when every device was recording.
 
-## The final setup (ring firmware 1.01.15, app as released)
+## The final setup (ring firmware 1.01.15; builds on the way to 1.1, their session.txt reads "Modal Field 1.0 (1)")
 
 | Session | Length | Start | Yost (13) | Ring | Phone |
 |---|---|---|---|---|---|
@@ -14,6 +14,7 @@ Record press. "Start" = when every device was recording.
 | 19-59-44 (right after) | 120 s | 6.3 s | 12545 rows each, no gaps | 12116 samples, 0 missed, one segment | 498 Hz, no gaps |
 | 20-13-29 | 60 s | 4.0 s | 6598 rows each, no gaps | 6096 samples, 0 missed, one segment | 124.9 Hz (100 asked), no gaps |
 | 20-17-12 (right after) | 60 s | 3.4 s | 6515 rows each, no gaps | 6098 samples, 0 missed, one segment | 124.9 Hz, no gaps |
+| 20-38-52 (1.2, renamed) | 45 s | 4.2 s | 5059 rows each, no gaps | 4576 samples, 0 missed, one segment | 124.9 Hz, no gaps |
 
 Ring in these four: sample numbers 1..N with no jump, link at 15 ms all the time (no slow-link request),
 longest arrival pause 0.11-0.13 s, largest arrival delay 0.59-0.90 s. The 6.3 s start of 19-59-44 was the
@@ -24,7 +25,7 @@ after saving (20-17-12, also right after: 3.4 s).
 
 | Session | What was tried | Result |
 |---|---|---|
-| 17-05-19, 17-09-24 | phone alone, 500 Hz, 30 s and 60 s (screen off) | accelerometer and gyroscope 497.8 Hz, no gaps; orientation (Android's fusion, ~125 Hz) skips a few updates: reported, not counted as a loss |
+| 17-05-19, 17-09-24 | phone alone, 500 Hz, 30 s and 60 s (screen off) | accelerometer and gyroscope 497.8 Hz, no gaps; orientation (Android's fusion, ~125 Hz) skips a few updates: reported, not counted as a loss (17-05-19's session.txt still says SAMPLES LOST: that first build counted the 3 orientation skips) |
 | 17-12-27 | first full run: 13 Yost connected one by one at Record (batch mode), ring 1.01.13 | Yost no gaps; every device only at 34.6 s; ring backlog up to 4 s while the Yost sensors connected: not lossless |
 | 17-19-07, 17-24-42 | ring + phone, no Yost | ring lossless (6031, 6037 samples) |
 | 17-26-16 | (the app crashed when the first Yost chart appeared: a stale incremental build; release builds are clean builds since) | phone only |

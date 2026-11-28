@@ -57,9 +57,7 @@ polled during logging.
 
 - Yost: every downloaded chunk is checked against the timestamp step and re-read if damaged; a timestamp
   step over 1.5x the interval counts as a gap; a sensor with no data, left out or not downloaded is a loss.
-- Ring: sample numbers (82-slot buffer), link drops, segments (arrival pauses over 1.3 s), and the arrival
-  delay behind the fitted timeline: over the queue's ~2.4 s means the queue overflowed (a lost lap leaves
-  no jump in the sample numbers).
+- Ring: sample numbers (82-slot buffer), link drops, segments (a jump in the sample numbers, or an arrival pause over 1.3 s after which the timeline shifts later by over 0.25 s or that cannot be judged, see above), and the arrival delay behind the fitted timeline: over 3.6 s (send queue 2.56 s + the 82-slot buffer 0.82 s + one tick) means the queue overflowed.
 - Phone: driver timestamps; an interval over 1.8x the median is a gap. Orientation (Android's fusion)
   skips are reported, not counted.
 
@@ -77,7 +75,7 @@ devices held together (`check_session.py --lag`) gives the actual cross-device o
 - `-Xjvm-default=all`: interface defaults are Java default methods (an incremental build once left a class
   without a new default member: AbstractMethodError on the phone). Make release builds clean.
 - This PC's PATH has a stray quote that breaks Gradle's test JVM: strip it in the process (README).
-- Signing: `keystore.properties` + `keystore/modalfield.jks` (git-ignored); same key for debug and release.
+- Signing: `keystore.properties` (template `keystore.properties.example`) names the key file in `keystore/` (both git-ignored); same key for debug and release. The developer's own key keeps its first-build name, `keystore/modalfield.jks`.
 
 ## Versions
 
