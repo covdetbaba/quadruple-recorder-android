@@ -727,7 +727,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
         appendLine("Triple Recorder: phone sensors")
         appendLine("phone: ${Build.MANUFACTURER} ${Build.MODEL} ($modelName), Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-        appendLine("session: ${s.name}; Record pressed ${fmt.format(Date(s.wallMsAtT0))} (phone clock); stop asked at t = ${PhoneText.t(stopNs, t0)} s")
+        appendLine("session: ${s.name}; recording started ${fmt.format(Date(s.wallMsAtT0))} (phone clock); stop asked at t = ${PhoneText.t(stopNs, t0)} s")
         appendLine("summary: ${PhoneText.summary(results, failure)}")
         appendLine()
         appendLine("RESULT: " + if (lossless) "lossless: no gap in any chosen sensor's timestamps, and every delivered sample is a row." else "NOT LOSSLESS (see below).")
@@ -737,7 +737,9 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
 
         appendLine("TIME")
         appendLine("  t_s = (event timestamp - t0) / 1e9, seconds with 9 decimals.")
-        appendLine("  t0 = SystemClock.elapsedRealtimeNanos() when Record was pressed. Every device of the session counts from it.")
+        appendLine("  t0 = SystemClock.elapsedRealtimeNanos() at the start of the recording (the moment Record started the devices,")
+        appendLine("  after the countdown when one was set). Every device's raw file counts from it; the synchronized files (synced/)")
+        appendLine("  count from their own sample 0 instead.")
         appendLine("  The event timestamp is the sample time set by the sensor driver, not the time the app received it.")
         appendLine("  Rows are in the order Android delivered them. Every delivered event is one row, also any just before t = 0.")
         for (p in r.parts) {
@@ -758,7 +760,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         appendLine("  Gyroscope: rad/s, positive counter-clockwise about each axis (right-hand rule).")
         appendLine()
 
-        appendLine("FILES (this folder)")
+        appendLine("FILES (this folder, raw/phone/ of the session)")
         for (res in results) {
             val sp = res.spec
             appendLine("  ${sp.stream.fileName}: ${sp.header}")

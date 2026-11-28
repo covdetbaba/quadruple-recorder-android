@@ -21,9 +21,7 @@ class NoticesTest {
         val r = root()
         //res/raw holds copies: change LICENSE or THIRD_PARTY_NOTICES.md, copy it again
         //compared as text with line endings normalized (a Windows checkout may turn either file into CRLF)
-        fun text(f: File) = f.readText().replace("
-", "
-")
+        fun text(f: File) = f.readText().replace("\r\n", "\n")
         assertEquals("res/raw/license.txt differs from LICENSE",
             text(File(r, "LICENSE")), text(File(app(r), "src/main/res/raw/license.txt")))
         assertEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",

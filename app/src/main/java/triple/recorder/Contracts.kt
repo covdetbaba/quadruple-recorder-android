@@ -7,7 +7,8 @@ import java.io.File
  * the screen. The Hub only talks to [DeviceEngine]; each engine hides its own protocol.
  *
  * One clock for everything: SystemClock.elapsedRealtimeNanos(). Time zero of a recording is
- * [SessionContext.t0Nanos]; every t_s column in every file counts from it.
+ * [SessionContext.t0Nanos] (the start of the recording, after the countdown when one is set); every t_s column
+ * in raw/ counts from it. The synchronized files (synced/) count from their own sample 0.
  */
 enum class Kind(val label: String, val folder: String) {
     YOST("Yost IMUs", "yost"),
@@ -69,7 +70,7 @@ class SessionContext(
     val name: String,
     /** App-private folder of this session; an engine writes only into folder(kind) (raw/<kind>). */
     val dir: File,
-    /** SystemClock.elapsedRealtimeNanos() at Record: time zero of every t_s column. */
+    /** SystemClock.elapsedRealtimeNanos() at the start of the recording: time zero of every t_s column in raw/. */
     val t0Nanos: Long,
     /** System.currentTimeMillis() at the same moment. */
     val wallMsAtT0: Long,

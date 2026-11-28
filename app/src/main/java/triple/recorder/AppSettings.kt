@@ -16,8 +16,8 @@ class AppSettings {
     var alerts = true                    //beep + vibrate when a device needs the user
     var keepScreenOn = true              //while the main screen is open
     var chartSeconds = 5.0               //width of the live charts
-    /** "system" (follow the phone), "dark" or "light". */
-    var theme = "system"
+    /** "dark" (the default), "light" or "system" (follow the phone). */
+    var theme = "dark"
     /** Show the app over the lock screen while a recording runs (the recording itself never needs the screen). */
     var showOnLock = true
     /** Lock the touch screen while recording (hold the lock to undo): no Stop or chip tap by mistake in a pocket. */
@@ -28,9 +28,9 @@ class AppSettings {
     var cues = true
     /** Free text written into session.txt (site, set-up, weather...). Kept until changed. */
     var note = ""
-    /** Write the synchronized files (every device on one grid starting at 0) after each recording. */
+    /** Write the synchronized files (every device on one grid starting at 0) after each recording (as set at Record). */
     var syncOn = true
-    /** Rate of the synchronized grid (Hz): sample k is at t = k / syncHz. */
+    /** Rate of the synchronized grid (Hz): sample k is at t = k / syncHz (as set at Record). */
     var syncHz = 100.0
 
     fun sessionName(stamp: String): String {
