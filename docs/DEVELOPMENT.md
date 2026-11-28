@@ -118,7 +118,9 @@ Response (100 Hz grid, `SynchronizerTest`): 1.000 to 35 Hz, 0.96 at 40 Hz, 0.50 
 everywhere else. Memory and time: 13 Yost x 30 min at 100 Hz plus the phone at 500 Hz (263 MB of CSV) were
 synchronized in 6 s on the PC within a 48 MB heap (largest single source: the phone, 0.9 M rows). The
 earlier version was checked on the 2026-11-27 20:38 recording (13 Yost + ring + phone, 45 s: 17 files, 4528
-rows each, sample 0 at session time 3.82 s, no NaN); this version is not yet checked on a phone recording.
+rows each, sample 0 at session time 3.82 s, no NaN). This version on the phone, 2026-11-27 23:17 (60 s, 13 Yost + ring
++ phone, two marks): 18 files, 6040 rows each, sample 0 at session time 3.848 s (set by the ring: data from 3.678 s +
+0.170 s kernel), no NaN, both marks inside the files.
 
 ## Build notes
 
