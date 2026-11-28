@@ -40,7 +40,13 @@ object Protocol {
     /** Patched firmware that obeys the rate byte of A1 04: Stage B3 (1.00.99) and Stage C (1.01.01). */
     fun rateSelectable(fw: String?) = fw != null && (fw.contains("_1.00.99_") || readvertises(fw))
     /** Stage C/C2 firmware advertises again after any lost link, so the ring comes back without its charger. */
-    fun readvertises(fw: String?) = fw != null && listOf("_1.01.01_", "_1.01.03_", "_1.01.05_", "_1.01.07_", "_1.01.09_", "_1.01.11_", "_1.01.13_").any { fw.contains(it) }
+    fun readvertises(fw: String?) = fw != null && patchedMinor(fw)?.let { it % 2 == 1 } == true
+
+    /**
+     * Our patched images from Stage C on are 1.01.NN with NN odd (1.01.01 .. 1.01.13 = Stage G, 1.01.15 = Stage H, ...);
+     * the even ones are recovery images with the stock code. Null when the version is not 1.01.NN.
+     */
+    fun patchedMinor(fw: String): Int? = Regex("""_1\.01\.(\d\d)_""").find(fw)?.groupValues?.get(1)?.toIntOrNull()
     /** How long to wait before asking for the charger: the ring reconnects by itself within about a minute. */
     fun silentAlertMs(fw: String?, setting: Long) = if (readvertises(fw)) maxOf(setting, 90_000L) else setting
     val RAW_OFF = packet(CMD_RAW, 0x02)

@@ -28,6 +28,10 @@ class ProtocolTest {
         assertFalse(Protocol.readvertises("RT12CR2_1.00.99_260929"))
         assertFalse(Protocol.rateSelectable("RT12CR2_1.00.97_260929"))
         assertFalse(Protocol.rateSelectable(null))
+        //later patched images (odd 1.01.NN) are known without a list; recovery images (even) are stock code
+        assertTrue(Protocol.rateSelectable("RT12CR2_1.01.15_260929") && Protocol.readvertises("RT12CR2_1.01.15_260929"))
+        assertFalse(Protocol.readvertises("RT12CR2_1.01.16_260929"))
+        assertFalse(Protocol.readvertises("RT12CR2_1.00.02_260929"))
     }
 
     @Test fun stageA2PairPacketIsLittleEndian() {

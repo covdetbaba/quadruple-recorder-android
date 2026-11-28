@@ -112,7 +112,8 @@ class RingEngineTest {
         val t = rows.map { it.split(',')[2].toDouble() }
         assertTrue(t.zipWithNext().all { (a, b) -> b > a })
         assertEquals(24L, rows[0].split(',')[14].toLong())          //seq: 20 + 3 left out before it
-        assertTrue(File(dir, "optical.csv").exists() && File(dir, "packets.csv").exists())
+        //the default is the accelerometer only (optical and packet files are off unless chosen in Settings)
+        assertFalse(File(dir, "optical.csv").exists() || File(dir, "packets.csv").exists())
         val info = File(dir, "info.txt").readText()
         assertTrue(info.contains("verdict: lossless (23 samples left out at the start"))
         assertTrue(info.contains("session: ${sc.name}"))
