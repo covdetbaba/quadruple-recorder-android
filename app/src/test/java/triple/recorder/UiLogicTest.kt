@@ -51,6 +51,82 @@ class UiLogicTest {
         assertEquals("synced: 6001 rows from t = 0 · 100 Hz", Fmt.syncLine(6001, 100.0))
     }
 
+    @Test fun overTheLockScreenFromTheCountdownUntilSaved() {
+        //the countdown already counts: the screen may go off during it, and the recording then starts behind the lock screen
+        assertTrue(LockScreenRule.over(enabled = true, idle = true, counting = true))
+        //starting, recording and saving
+        assertTrue(LockScreenRule.over(enabled = true, idle = false, counting = false))
+        //between recordings the lock screen stays
+        assertFalse(LockScreenRule.over(enabled = true, idle = true, counting = false))
+        //switched off in Settings: never
+        assertFalse(LockScreenRule.over(enabled = false, idle = false, counting = false))
+        assertFalse(LockScreenRule.over(enabled = false, idle = true, counting = true))
+    }
+
+    @Test fun theCardSaysWhatHappenedToTheSynchronizedFiles() {
+        assertEquals("synced: 6001 rows from t = 0 · 100 Hz", Fmt.syncCard(6001, 100.0, 0, null))
+        assertEquals("synced: 6001 rows from t = 0 · 100 Hz · 1 problem", Fmt.syncCard(6001, 100.0, 1, null))
+        assertEquals("synced: 6001 rows from t = 0 · 100 Hz · 3 problems", Fmt.syncCard(6001, 100.0, 3, null))
+        assertEquals("synced files: not written: the devices recorded together for too short a time",
+            Fmt.syncCard(null, 0.0, 0, "not written: the devices recorded together for too short a time"))
+        //written, or switched off: nothing about a note
+        assertNull(Fmt.syncCard(null, 0.0, 0, null))
+        assertNull(Fmt.syncCard(null, 0.0, 0, "  "))
+        assertEquals("synced: 10 rows from t = 0 · 50 Hz", Fmt.syncCard(10, 50.0, 0, "ignored when written"))
+    }
+
+    @Test fun theDetailsSayWhyNothingWasWritten() {
+        assertEquals("Not written: the devices recorded together for too short a time.",
+            Fmt.syncNotWritten("not written: the devices recorded together for too short a time"))
+        assertEquals("Not written: out of memory.", Fmt.syncNotWritten("out of memory."))
+        assertEquals("Not written: no source.", Fmt.syncNotWritten("synced files: not written: no source"))
+        assertEquals("Not written.", Fmt.syncNotWritten(null))
+        assertEquals("Not written.", Fmt.syncNotWritten("not written"))
+    }
+
+    @Test fun theRecordingsScreenShowsTheSyncNote() {
+        assertEquals("", Fmt.syncNote(null))
+        assertEquals("", Fmt.syncNote("  "))
+        assertEquals("synced files: not written: too short", Fmt.syncNote("not written: too short"))
+        assertEquals("synced: yost_YL-TSS-0715 ended 240.1 s early; ring: NaN after sample 6012",
+            Fmt.syncNote(" synced: yost_YL-TSS-0715 ended 240.1 s early; ring: NaN after sample 6012 "))
+    }
+
+    @Test fun theCardLineHoldsSyncAndMarks() {
+        val written = CardFacts("s1", 3, 6001, 100.0, emptyList(), null)
+        assertEquals("synced: 6001 rows from t = 0 · 100 Hz · 3 marks", written.filesLine())
+        assertFalse(written.syncWarn)
+        val problems = CardFacts("s1", 0, 6001, 100.0, listOf("yost_YL-TSS-0715 ended 240.1 s early: NaN after sample 6012"), null)
+        assertEquals("synced: 6001 rows from t = 0 · 100 Hz · 1 problem", problems.filesLine())
+        assertTrue(problems.syncWarn)
+        val failed = CardFacts("s1", 1, null, 0.0, emptyList(), "not written: too short")
+        assertEquals("synced files: not written: too short · 1 mark", failed.filesLine())
+        assertTrue(failed.syncWarn)
+        val off = CardFacts("s1", 0, null, 0.0, emptyList(), null)
+        assertNull(off.filesLine())
+        assertFalse(off.syncWarn)
+        assertEquals("2 marks", CardFacts("s1", 2, null, 0.0, emptyList(), null).filesLine())
+    }
+
+    @Test fun aFailedStartKeepsTheCardOfTheRecordingBefore() {
+        //saved: s1 with 3 marks and synced files; the facts are taken then (or at the latest before the next Record)
+        assertTrue(CardFacts.needCapture(idle = true, session = "s1", kept = null))
+        val kept = CardFacts("s1", 3, 6001, 100.0, emptyList(), null)
+        //Record pressed, the Hub clears its marks, a sensor does not answer: back to idle, still s1
+        assertFalse(CardFacts.needCapture(idle = true, session = "s1", kept = kept))
+        val live = CardFacts("s1", 0, null, 0.0, emptyList(), null)
+        val shown = CardFacts.pick("s1", kept) { live }
+        assertEquals(3, shown.marks)
+        assertEquals(6001, shown.syncRows)
+        //the next recording s2 is saved: its own facts
+        assertTrue(CardFacts.needCapture(idle = true, session = "s2", kept = kept))
+        val s2 = CardFacts("s2", 0, 100, 100.0, emptyList(), null)
+        assertEquals(100, CardFacts.pick("s2", kept) { s2 }.syncRows)
+        //never while recording or saving, never without a recording
+        assertFalse(CardFacts.needCapture(idle = false, session = "s2", kept = kept))
+        assertFalse(CardFacts.needCapture(idle = true, session = "", kept = null))
+    }
+
     @Test fun sessionTitles() {
         assertEquals("bridge1_walk_run03" to "2026-11-27 16:05:12", Fmt.sessionTitle("2026-11-27_16-05-12_bridge1_walk_run03"))
         assertEquals("2026-11-27 16:05:12" to "2026-11-27 16:05:12", Fmt.sessionTitle("2026-11-27_16-05-12"))

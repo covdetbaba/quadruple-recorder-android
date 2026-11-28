@@ -30,6 +30,48 @@ object TouchLockRule {
 }
 
 /**
+ * Settings > Show over the lock screen while recording: from the start countdown until saving ends, the main
+ * screen shows (and turns the screen on) without unlocking; between recordings the lock screen protects it. Pure.
+ */
+object LockScreenRule {
+    fun over(enabled: Boolean, idle: Boolean, counting: Boolean): Boolean = enabled && (!idle || counting)
+}
+
+/**
+ * What the result card says about the last recording: taken when it was saved, kept until the next recording
+ * really starts (a Record that fails to start must not change the card of the one before). Pure.
+ */
+class CardFacts(
+    val session: String,
+    val marks: Int,
+    /** Rows of the synchronized files, null when none were written. */
+    val syncRows: Int?,
+    val syncHz: Double,
+    val syncProblems: List<String>,
+    /** Why the synchronized files were not written (null: written, or switched off). */
+    val syncNote: String?,
+) {
+    /** The "Files" line of the card, or null when there is nothing to say. */
+    fun filesLine(): String? {
+        val words = listOfNotNull(Fmt.syncCard(syncRows, syncHz, syncProblems.size, syncNote), if (marks > 0) Fmt.count(marks, "mark") else null)
+        return if (words.isEmpty()) null else words.joinToString(" · ")
+    }
+
+    /** Something about the synchronized files needs a look (shown amber). */
+    val syncWarn: Boolean get() = syncProblems.isNotEmpty() || (syncRows == null && !syncNote.isNullOrBlank())
+
+    companion object {
+        /** The facts to show for [session]: the [kept] ones when they belong to it, else the [live] ones (taken now). */
+        fun pick(session: String, kept: CardFacts?, live: () -> CardFacts): CardFacts =
+            if (kept != null && kept.session == session) kept else live()
+
+        /** Whether the facts must be taken now: the card's recording is saved and they were not taken for it yet. */
+        fun needCapture(idle: Boolean, session: String, kept: CardFacts?): Boolean =
+            idle && session.isNotEmpty() && kept?.session != session
+    }
+}
+
+/**
  * The repository's LICENSE and THIRD_PARTY_NOTICES.md (copied into res/raw) as text for a phone screen: the
  * hard-wrapped lines joined into paragraphs, list items kept on their own lines, the notices table read as rows. Pure.
  */
@@ -122,6 +164,29 @@ object Fmt {
 
     /** The line on the result card when the synchronized files were written. */
     fun syncLine(rows: Int, hz: Double): String = "synced: $rows rows from t = 0 · ${num(hz)} Hz"
+
+    /**
+     * The synchronized files on the result card: the rows when they were written (with how many problems were
+     * found), or why they were not ("synced files: " + the note), or null (switched off).
+     */
+    fun syncCard(rows: Int?, hz: Double, problems: Int, note: String?): String? = when {
+        rows != null -> syncLine(rows, hz) + (if (problems > 0) " · " + count(problems, "problem") else "")
+        !note.isNullOrBlank() -> "synced files: " + note.trim()
+        else -> null
+    }
+
+    /** The details' sentence for synchronized files that were not written: "Not written: <why>." */
+    fun syncNotWritten(note: String?): String {
+        val why = (note ?: "").trim().removePrefix("synced files:").trim().removePrefix("not written").trim()
+            .removePrefix(":").trim().trimEnd('.', ' ')
+        return if (why.isEmpty()) "Not written." else "Not written: $why."
+    }
+
+    /** A recording's note about its synchronized files for the Recordings screen ("" = nothing to say). */
+    fun syncNote(note: String?): String {
+        val t = note?.trim() ?: ""
+        return if (t.isEmpty() || t.startsWith("synced", ignoreCase = true)) t else "synced files: $t"
+    }
 
     private val STAMP = Regex("^(\\d{4}-\\d{2}-\\d{2})_(\\d{2})-(\\d{2})-(\\d{2})(?:_(.+))?$")
 

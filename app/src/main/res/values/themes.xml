@@ -60,7 +60,7 @@
         <item name="android:textColorHint">#FF687386</item>
     </style>
 
-    <!-- The launch window follows the phone (light here, dark in values-night); each screen then applies
-         the theme chosen in Settings before it is built (Themes.apply). -->
-    <style name="FieldTheme.Auto" parent="FieldTheme.Light" />
+    <!-- The launch window, drawn before any code can read Settings: the default look (dark). Each screen then
+         applies the theme chosen in Settings before it is built (Themes.apply). -->
+    <style name="FieldTheme.Auto" parent="FieldTheme" />
 </resources>

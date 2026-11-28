@@ -3,6 +3,8 @@ package triple.recorder
 import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -14,6 +16,7 @@ import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -22,12 +25,27 @@ import kotlin.concurrent.thread
  * leaves the list; the files stay in Documents).
  */
 class RecordingsActivity : Activity(), HubListener {
+    companion object {
+        /**
+         * A recording whose copy to Documents failed at saving. The app copies such a leftover out only when it
+         * starts afresh (Hub.init in a new process, recoverLeftovers), not when a screen opens again.
+         */
+        const val NOT_IN_DOCUMENTS = "Not in Documents: the copy failed at saving (see the log). The files wait inside the app " +
+            "and are copied to Documents as ..._recovered the next time the app starts afresh: after Disconnect, close it " +
+            "from the recent apps (or restart the phone), then open it again."
+    }
+
     private lateinit var kit: Kit
     private lateinit var snack: Snack
     private lateinit var list: LinearLayout
     private lateinit var countText: TextView
     private var appliedDark = true
     private val day = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+    private val ui = Handler(Looper.getMainLooper())
+    @Volatile private var resumed = false
+    private val reloadPosted = AtomicBoolean(false)
+    /** What the list shows now (see [signature]). */
+    private var shownSignature = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedDark = Themes.apply(this)
@@ -58,22 +76,32 @@ class RecordingsActivity : Activity(), HubListener {
     override fun onResume() {
         super.onResume()
         if (Themes.wantDark(this) != appliedDark) { recreate(); return }
+        resumed = true
         Hub.listener = this
         load()
+        //a ZIP still being packed, or finished while this screen was away (rebuilt, screen off)
+        Share.attach(this, kit) { t, c -> say(t, c) }
     }
 
     override fun onPause() {
+        resumed = false
+        Share.detach(this)
         if (Hub.listener === this) Hub.listener = null
         super.onPause()
     }
 
     override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
         if (Hub.listener === this) Hub.listener = null
         super.onDestroy()
     }
 
-    //a recording saved while this screen is open shows at once
-    override fun changed() {}
+    //a recording saved, or a leftover one copied to Documents (recovered), while this screen is open shows at once
+    override fun changed() {
+        //the Hub says this often (device states): the list is looked at once a second at most, rebuilt only when it changed
+        if (Hub.phase != Hub.Phase.IDLE || !reloadPosted.compareAndSet(false, true)) return
+        ui.postDelayed({ reloadPosted.set(false); if (resumed) load() }, 1000)
+    }
     override fun logLine(line: String, warn: Boolean) {}
     override fun saved(session: String, reports: List<EngineReport>, files: List<Uri>, ok: Boolean) { runOnUiThread { load() } }
 
@@ -88,7 +116,16 @@ class RecordingsActivity : Activity(), HubListener {
         }
     }
 
+    /** What the list shows of each entry: the list is built again only when this changes. */
+    private fun signature(entries: List<History.Entry>): String = entries.joinToString("\n") { e ->
+        listOf(e.name, e.folder, e.wallMs, e.durationS, e.uris.size, e.uris.firstOrNull() ?: "", e.savedToDocuments, e.syncRows, e.marks,
+            e.syncNote, e.verdicts.joinToString(), e.summaries.size).joinToString("|")
+    }
+
     private fun show(entries: List<History.Entry>) {
+        val sig = signature(entries)
+        if (sig == shownSignature && list.childCount > 0) return
+        shownSignature = sig
         list.removeAllViews()
         countText.text = if (entries.isEmpty()) "" else Fmt.count(entries.size, "recording")
         if (entries.isEmpty()) { list.addView(emptyState(), kit.lp(kit.match, kit.wrap)); return }
@@ -161,12 +198,16 @@ class RecordingsActivity : Activity(), HubListener {
             if (e.syncRows > 0) "synced: ${e.syncRows} rows from t = 0" else null,
             if (e.marks > 0) Fmt.count(e.marks, "mark") else null)
         if (extra.isNotEmpty()) card.addView(kit.text(12f, Pal.TEXT2).apply { text = extra.joinToString("  ·  "); setPadding(0, kit.px(8), 0, 0) })
+        //why the synchronized files were not written, or the problems found while they were
+        val syncNote = Fmt.syncNote(e.syncNote)
+        if (syncNote.isNotEmpty()) card.addView(kit.text(12f, Pal.AMBER).apply {
+            text = syncNote; maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
+        })
 
         val canShare = e.uris.isNotEmpty()
         if (!canShare) card.addView(kit.text(12f, Pal.AMBER).apply {
-            text = if (!e.savedToDocuments) "Not in Documents yet: it is copied there when the app opens next (see the log)."
-                   else "No files were listed for this recording."
-            setPadding(0, kit.px(8), 0, 0)
+            text = if (!e.savedToDocuments) NOT_IN_DOCUMENTS else "No files were listed for this recording."
+            setPadding(0, kit.px(8), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
         })
 
         val actions = kit.row().apply { setPadding(0, kit.px(12), 0, 0) }
@@ -207,10 +248,18 @@ class RecordingsActivity : Activity(), HubListener {
                 box.addView(kit.text(13f, Pal.TEXT2).apply { text = s; setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f) })
             }
         }
+        val syncNote = Fmt.syncNote(e.syncNote)
         box.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = (if (e.syncRows > 0) "Synchronized files: ${e.syncRows} rows from t = 0 (synced/)." else "No synchronized files.") +
+            text = (if (e.syncRows > 0) "Synchronized files: ${e.syncRows} rows from t = 0 (synced/)."
+                    else if (syncNote.isNotEmpty()) "No synchronized files." else "No synchronized files (switched off in Settings).") +
                 (if (e.marks > 0) "\n${Fmt.count(e.marks, "mark")} (raw/markers.csv)." else "")
             setPadding(0, kit.px(14), 0, 0); setLineSpacing(kit.pxf(2), 1f)
+        })
+        if (syncNote.isNotEmpty()) box.addView(kit.text(13f, Pal.AMBER).apply {
+            text = syncNote; setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f)
+        })
+        if (e.uris.isEmpty() && !e.savedToDocuments) box.addView(kit.text(13f, Pal.AMBER).apply {
+            text = NOT_IN_DOCUMENTS; setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         box.addView(kit.text(12f, Pal.MUTED).apply {
             text = "session.txt in the folder has the details of every device and the clock."

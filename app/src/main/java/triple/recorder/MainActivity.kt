@@ -80,6 +80,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     private lateinit var countOverlay: FrameLayout
     private lateinit var countView: CountdownView
     private lateinit var countInfo: TextView
+    private lateinit var countHint: TextView
     private lateinit var lockOverlay: FrameLayout
     private lateinit var lockHint: TextView
 
@@ -92,7 +93,8 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     private var logOpen = false
     private var logDirty = true
 
-    private var resumed = false
+    /** On screen and in front (between onResume and onPause). The Hub and the countdown are heard longer (until onDestroy). */
+    @Volatile private var resumed = false
     private var frame = 0L
     private val refreshPosted = AtomicBoolean(false)
     /** Record pressed at (uptime ms): a second tap right after it is not taken as Stop. */
@@ -259,7 +261,10 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         resetLockHint()
     }
 
-    /** The big number between pressing Record and the start; a tap anywhere cancels. */
+    /**
+     * The big number between pressing Record and the start. Only Cancel or the number cancel it (not in the first
+     * half second): a touch anywhere else is caught and does nothing, so a pocket cannot cancel the start.
+     */
     private fun buildCountdownOverlay(root: FrameLayout) {
         countOverlay = FrameLayout(this).apply {
             setBackgroundColor(Pal.alpha(Pal.BG, 240))
@@ -267,20 +272,41 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             isFocusable = true
             visibility = View.GONE
             elevation = kit.pxf(16)
-            setOnClickListener { cancelCountdown() }
+            setOnClickListener { countHintNow() }
         }
         val c = kit.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
         c.addView(kit.label("Recording starts in", Pal.TEXT2, 13f))
-        countView = CountdownView(this, kit)
+        countView = CountdownView(this, kit).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { cancelCountdown() }
+        }
         c.addView(countView, kit.lp(kit.px(210), kit.px(210)).apply { topMargin = kit.px(22) })
         countInfo = kit.text(13f, Pal.TEXT2).apply {
             gravity = Gravity.CENTER; maxLines = 3; setPadding(kit.px(24), kit.px(22), kit.px(24), 0); setLineSpacing(kit.pxf(2), 1f)
         }
         c.addView(countInfo, kit.lp(kit.match, kit.wrap))
         c.addView(kit.pill("Cancel", Pal.TEXT) { cancelCountdown() }, kit.lp(kit.px(170), kit.wrap).apply { topMargin = kit.px(26) })
-        c.addView(kit.text(12f, Pal.MUTED).apply { text = "or tap anywhere"; setPadding(0, kit.px(10), 0, 0) })
+        countHint = kit.text(12f, Pal.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, kit.px(10), 0, 0) }
+        c.addView(countHint, kit.lp(kit.wrap, kit.wrap))
+        resetCountHint()
         countOverlay.addView(c, FrameLayout.LayoutParams(kit.match, kit.wrap, Gravity.CENTER))
         root.addView(countOverlay, FrameLayout.LayoutParams(kit.match, kit.match))
+    }
+
+    private val resetCountHintRun = Runnable { resetCountHint() }
+
+    private fun resetCountHint() {
+        countHint.text = "or tap the number"
+        countHint.setTextColor(Pal.MUTED)
+    }
+
+    /** A touch beside Cancel and the number: say how to cancel, change nothing. */
+    private fun countHintNow() {
+        countHint.text = "To cancel: tap Cancel or the number"
+        countHint.setTextColor(Pal.AMBER)
+        ui.removeCallbacks(resetCountHintRun)
+        ui.postDelayed(resetCountHintRun, 2600)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -305,14 +331,17 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         refresh()
         ui.removeCallbacks(tick)
         ui.post(tick)
+        //a ZIP still being packed, or finished while this screen was away (rebuilt, screen off)
+        Share.attach(this, kit) { t, c -> say(t, c) }
     }
 
     override fun onPause() {
         resumed = false
         ui.removeCallbacks(tick)
         Hub.setPreview(false)
-        if (Hub.listener === this) Hub.listener = null
-        if (StartCountdown.listener === this) StartCountdown.listener = null
+        Share.detach(this)
+        //the Hub and the countdown stay heard: a recording that starts or ends with the screen off still sets
+        //the show-over-the-lock-screen flags (applyOverLock); everything else waits for onResume
         super.onPause()
     }
 
@@ -374,17 +403,29 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     @SuppressLint("ClickableViewAccessibility")
     private inner class MarkButton {
         private val flag = Glyph(this@MainActivity, kit, Glyph.Kind.FLAG, Pal.AMBER)
-        private val title = kit.text(15.5f, Pal.TEXT, Faces.TITLE).apply { text = "Mark"; maxLines = 1 }
-        private val sub = kit.text(11f, Pal.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        /** "Mark" gives way first (smaller, then cut short) when the button is narrow; the count beside it never does. */
+        private val title = kit.text(15.5f, Pal.TEXT, Faces.TITLE).apply {
+            //maxLines, not singleLine: a single line that scrolls sideways is never made smaller by auto-size
+            text = "Mark"; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        private val count = kit.text(15.5f, Pal.AMBER, Faces.TITLE).apply {
+            isSingleLine = true; visibility = View.GONE; setPadding(kit.px(5), 0, 0, 0)
+        }
+        private val sub = kit.text(11f, Pal.TEXT2).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         private val main = kit.row().apply {
-            setPadding(kit.px(12), 0, kit.px(4), 0)
+            setPadding(kit.px(10), 0, kit.px(4), 0)
             isClickable = true
             isFocusable = true
             background = kit.pressable(kit.rounded(0x00000000, 22), 22, Pal.AMBER)
-            addView(flag, kit.lp(kit.px(20), kit.px(20)).apply { marginEnd = kit.px(8) })
+            addView(flag, kit.lp(kit.px(18), kit.px(18)).apply { marginEnd = kit.px(6) })
             val c = kit.column()
-            c.addView(title)
-            c.addView(sub, kit.lp(kit.wrap, kit.wrap).apply { topMargin = kit.px(2) })
+            val top = kit.row()
+            //the title's width is what is left after the count: measured first, it is never squeezed
+            top.addView(title, kit.lp(0, kit.px(20), 1f))
+            top.addView(count, kit.lp(kit.wrap, kit.wrap))
+            c.addView(top, kit.lp(kit.match, kit.wrap))
+            c.addView(sub, kit.lp(kit.match, kit.wrap).apply { topMargin = kit.px(2) })
             addView(c, kit.lp(0, kit.wrap, 1f))
             //on touch-down, not on release: the mark is as close to the moment as the finger allows
             setOnTouchListener { v, e ->
@@ -414,8 +455,10 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
 
         fun update(count: Int, label: String) {
-            val t = if (count > 0) "Mark $count" else "Mark"
-            if (title.text.toString() != t) title.text = t
+            val n = if (count > 0) count.toString() else ""
+            if (this.count.text.toString() != n) this.count.text = n
+            val v = if (count > 0) View.VISIBLE else View.GONE
+            if (this.count.visibility != v) this.count.visibility = v
             if (sub.text.toString() != label) sub.text = label
             main.contentDescription = "Mark this moment. ${Fmt.count(count, "mark")} so far, label $label."
         }
@@ -435,11 +478,15 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
     }
 
-    /** From any thread: redraw soon, once, on the main thread. */
+    /**
+     * From any thread: redraw soon, once, on the main thread. Not in front (screen off, behind the lock screen):
+     * only the show-over-the-lock-screen flags follow the Hub, the rest waits for onResume.
+     */
     private fun requestRefresh() {
         if (refreshPosted.compareAndSet(false, true)) ui.post {
             refreshPosted.set(false)
-            if (resumed) refresh()
+            if (isDestroyed) return@post
+            if (resumed) refresh() else applyOverLock()
         }
     }
 
@@ -451,6 +498,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             val s = Hub.settings()
             val phase = Hub.phase
             val ready = phase == Hub.Phase.IDLE && Hub.notReadyReason() == null
+            if (phase == Hub.Phase.IDLE) LastResult.capture()
             showPhase(phase, ready)
             showTest(s)
             for ((k, p) in panels) showPanel(k, p, s, phase)
@@ -589,13 +637,23 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
     }
 
-    /** Over the lock screen while a recording runs (Settings), and the touch lock. */
-    private fun showRecordingWindow(phase: Hub.Phase, s: AppSettings) {
-        val over = s.showOnLock && phase != Hub.Phase.IDLE
+    /**
+     * Settings > Show over the lock screen while recording: on from the start countdown until saving ends, off
+     * between recordings. Follows the Hub in the listener (also with this screen paused behind the lock screen),
+     * so a recording that starts or ends with the screen off gets the right flags. Main thread.
+     */
+    private fun applyOverLock() {
+        val enabled = try { Hub.settings().showOnLock } catch (_: Exception) { return }
+        val over = LockScreenRule.over(enabled, Hub.phase == Hub.Phase.IDLE, StartCountdown.running)
         if (over != overLockApplied) {
             overLockApplied = over
             try { setShowWhenLocked(over); setTurnScreenOn(over) } catch (_: Exception) {}
         }
+    }
+
+    /** Over the lock screen while a recording runs (Settings), and the touch lock. */
+    private fun showRecordingWindow(phase: Hub.Phase, s: AppSettings) {
+        applyOverLock()
         val running = phase == Hub.Phase.STARTING || phase == Hub.Phase.RECORDING
         val name = Hub.session?.name
         when {
@@ -683,9 +741,9 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             notice.visibility = View.GONE
             return
         }
-        val sync = Hub.lastSync
-        val marks = Hub.markCount
-        val key = "result|$session|$lastSaveOk|${sync?.rows}|$marks"
+        val facts = LastResult.of(session)
+        val filesLine = facts.filesLine()
+        val key = "result|$session|$lastSaveOk|$filesLine"
         if (key == noticeKey) { notice.visibility = View.VISIBLE; return }
         noticeKey = key
         notice.removeAllViews()
@@ -713,12 +771,12 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             }, kit.lp(0, kit.wrap, 1f))
             notice.addView(row)
         }
-        if (sync != null || marks > 0) {
+        if (filesLine != null) {
+            //synced rows (and how many problems were found), or why the synchronized files were not written; marks
             val row = kit.row().apply { setPadding(0, kit.px(3), 0, 0) }
             row.addView(kit.text(12f, Pal.TEXT, Faces.TITLE).apply { text = "Files"; maxLines = 1 }, kit.lp(kit.px(70), kit.wrap))
-            val words = listOfNotNull(sync?.let { Fmt.syncLine(it.rows, it.hz) }, if (marks > 0) Fmt.count(marks, "mark") else null)
-            row.addView(kit.text(12f, Pal.TEXT2).apply {
-                text = words.joinToString(" · "); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            row.addView(kit.text(12f, if (facts.syncWarn) Pal.AMBER else Pal.TEXT2).apply {
+                text = filesLine; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             }, kit.lp(0, kit.wrap, 1f))
             notice.addView(row)
         }
@@ -749,21 +807,31 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             box.addView(row)
             box.addView(kit.text(13f, Pal.TEXT2).apply { text = r.summary; setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f) })
         }
-        val sync = Hub.lastSync
+        val facts = LastResult.of(session)
+        val rows = facts.syncRows
         box.addView(kit.text(14f, Pal.TEXT, Faces.TITLE).apply { text = "Synchronized files"; setPadding(0, kit.px(14), 0, 0) })
-        box.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = if (sync != null) "${sync.rows} rows from t = 0 at ${Fmt.num(sync.hz)} Hz, in synced/: sample k is at k / ${Fmt.num(sync.hz)} s, " +
-                "sample 0 is the moment every device recorded. The files as recorded are in raw/."
-                else "Not written for this recording (Settings > General > Synchronized files, or see the log)."
+        box.addView(kit.text(13f, if (rows == null && !facts.syncNote.isNullOrBlank()) Pal.AMBER else Pal.TEXT2).apply {
+            val hz = Fmt.num(facts.syncHz)
+            text = when {
+                rows != null -> "$rows rows from t = 0 at $hz Hz, in synced/: sample k is at k / $hz s from sample 0, the same " +
+                    "instant in every file. The files as recorded are in raw/."
+                !facts.syncNote.isNullOrBlank() -> Fmt.syncNotWritten(facts.syncNote) +
+                    " The files as recorded are in raw/; log.txt has the details."
+                else -> "Not written for this recording: switched off in Settings > General > Synchronized files."
+            }
             setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
-        val marks = Hub.markCount
+        if (facts.syncProblems.isNotEmpty()) box.addView(kit.text(13f, Pal.AMBER).apply {
+            text = facts.syncProblems.joinToString("\n") { "⚠ $it" }
+            setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f)
+        })
+        val marks = facts.marks
         if (marks > 0) box.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "${Fmt.count(marks, "mark")} in raw/markers.csv" + (if (sync != null) " and synced/markers.csv." else ".")
+            text = "${Fmt.count(marks, "mark")} in raw/markers.csv" + (if (rows != null) " and synced/markers.csv." else ".")
             setPadding(0, kit.px(8), 0, 0)
         })
         if (!lastSaveOk) box.addView(kit.text(12.5f, Pal.AMBER).apply {
-            text = "Could not copy to Documents. The files stay in the app and are copied when it opens next; see the log."
+            text = RecordingsActivity.NOT_IN_DOCUMENTS
             setPadding(0, kit.px(14), 0, 0)
         })
         box.addView(kit.text(12f, Pal.MUTED).apply {
@@ -829,37 +897,46 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     override fun changed() = requestRefresh()
 
     override fun logLine(line: String, warn: Boolean) {
+        //not in front: onResume reads the whole log again (seedLog)
+        if (!resumed) return
         incoming.add(LogLine(line, warn))
         requestRefresh()
     }
 
     override fun saved(session: String, reports: List<EngineReport>, files: List<Uri>, ok: Boolean) {
+        //the card's facts of this recording, before anything else can change them
+        LastResult.capture()
         ui.post {
+            if (isDestroyed) return@post
             dismissedSession = ""
             noticeKey = ""
             if (resumed) {
                 val lost = reports.any { it.lossless == false || !it.ok }
+                val facts = LastResult.of(session)
                 when {
                     !ok -> snack.show("Saved in the app only: copying to Documents failed. See the log.", Pal.AMBER)
                     lost -> snack.show("Saved, but some samples were lost. See the result card.", Pal.AMBER)
+                    facts.syncWarn -> snack.show("Saved to Documents/${Hub.lastFolder}. " + (facts.filesLine() ?: ""), Pal.AMBER)
                     else -> snack.show("Saved to Documents/${Hub.lastFolder}.", Pal.MINT)
                 }
                 refresh()
-            }
+            } else applyOverLock()
         }
     }
 
     //================================================================= StartCountdown.Listener (main thread)
     override fun countdownChanged() {
         if (isDestroyed) return
+        if (!resumed) { applyOverLock(); return }
         showCountdown()
         refresh()
     }
 
     override fun countdownFinished(problem: String?) {
         if (isDestroyed) return
-        if (problem != null) say("Not recording: $problem", Pal.RED)
-        else { dismissedSession = Hub.lastSession; snack.hide() }
+        if (problem == null) dismissedSession = Hub.lastSession
+        if (!resumed) { applyOverLock(); return }
+        if (problem != null) say("Not recording: $problem", Pal.RED) else snack.hide()
         refresh()
     }
 
@@ -881,15 +958,19 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
         countView.clock = c
         val left = c.remaining(SystemClock.uptimeMillis())
-        countOverlay.contentDescription = "Recording starts in $left seconds. Tap to cancel."
+        countOverlay.contentDescription = "Recording starts in $left seconds."
+        countView.contentDescription = "$left. Tap to cancel the start."
         countOverlay.announceForAccessibility(left.toString())
     }
 
+    /**
+     * A deliberate cancel (Cancel, the number, Record or Back). Not in the first half second after Record: the
+     * second tap of a double tap, or a bouncing finger, must not undo the press. The countdown itself logs
+     * "Start cancelled" and vibrates.
+     */
     private fun cancelCountdown() {
-        if (StartCountdown.cancel()) {
-            Hub.info("Start countdown cancelled: nothing recorded.")
-            say("Countdown cancelled: nothing recorded.", Pal.TEXT2)
-        }
+        if (!StartCountdown.cancelAllowed()) return
+        if (StartCountdown.cancel()) say("Start cancelled: nothing recorded.", Pal.TEXT2)
         showCountdown()
         refresh()
     }
@@ -982,6 +1063,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
                 if (n > 0 && StartCountdown.start(this, n)) {
                     Hub.info("Record pressed: every device starts after a $n s countdown.")
                     showCountdown()
+                    //refresh sets the show-over-the-lock-screen flags now, before the screen can go off
                     refresh()
                     return
                 }
@@ -994,6 +1076,8 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     /** Record at once (no countdown), off the main thread: the ring's readiness check is one Bluetooth round trip per ring. */
     private fun startNow() {
         val app = applicationContext
+        //what the result card shows of the last recording, before Hub.record clears its marks
+        LastResult.capture()
         kotlin.concurrent.thread(name = "record") {
             val problem = try { Hub.record(app) } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
             runOnUiThread {
@@ -1171,4 +1255,29 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             say("Switch Bluetooth on in the quick settings, then Scan.")
         }
     }
+}
+
+/**
+ * The result card's facts of the last saved recording (marks, synchronized files), taken from the Hub when it was
+ * saved and before any Record: Hub.record clears the marks before the devices start, so a Record that fails to
+ * start would otherwise wipe them from the card of the recording before. Any thread.
+ */
+object LastResult {
+    @Volatile private var kept: CardFacts? = null
+
+    private fun live(): CardFacts {
+        val sync = Hub.lastSync
+        return CardFacts(Hub.lastSession, Hub.markCount, sync?.rows, sync?.hz ?: 0.0,
+            sync?.problems ?: emptyList(), if (sync == null) Hub.lastSyncNote else null)
+    }
+
+    /** Take the facts of Hub.lastSession now, unless they are taken already (only between recordings). */
+    fun capture() {
+        try {
+            if (CardFacts.needCapture(Hub.phase == Hub.Phase.IDLE, Hub.lastSession, kept)) kept = live()
+        } catch (_: Exception) {}
+    }
+
+    /** The facts to show for [session]. */
+    fun of(session: String): CardFacts = CardFacts.pick(session, kept) { live() }
 }

@@ -55,17 +55,19 @@ object Palettes {
     )
 }
 
-/** Settings > General > Theme: "system" (follow the phone), "dark" or "light". Pure, tested on the PC. */
+/** Settings > General > Theme: "system" (follow the phone), "dark" (the default) or "light". Pure, tested on the PC. */
 object ThemeChoice {
     const val SYSTEM = "system"
     const val DARK = "dark"
     const val LIGHT = "light"
+    /** The look before anything is chosen (AppSettings' default too): the dark "field night" look. */
+    const val DEFAULT = DARK
     val VALUES = listOf(SYSTEM, DARK, LIGHT)
     /** Short enough for three segments side by side on a narrow phone. */
     val LABELS = listOf("Follow phone", "Dark", "Light")
 
-    /** An unknown or empty value follows the phone. */
-    fun normalize(s: String?): String = if (s != null && s in VALUES) s else SYSTEM
+    /** An unknown or empty value takes the default (dark). */
+    fun normalize(s: String?): String = if (s != null && s in VALUES) s else DEFAULT
 
     fun isDark(setting: String?, systemNight: Boolean): Boolean = when (normalize(setting)) {
         DARK -> true
@@ -109,11 +111,14 @@ object Themes {
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     fun wantDark(ctx: Context): Boolean {
-        val setting = try { AppSettings.load(ctx).theme } catch (_: Exception) { ThemeChoice.SYSTEM }
+        val setting = try { AppSettings.load(ctx).theme } catch (_: Exception) { ThemeChoice.DEFAULT }
         return ThemeChoice.isDark(setting, systemNight(ctx))
     }
 
-    /** Call before super.onCreate and before any view is built. Returns whether the dark look is used. */
+    /**
+     * Call before super.onCreate and before any view is built. Returns whether the dark look is used. (The launch
+     * window, drawn before any code runs, is dark: FieldTheme.Auto, the default look.)
+     */
     fun apply(a: Activity): Boolean {
         val dark = wantDark(a)
         Pal.use(ThemeChoice.palette(dark))

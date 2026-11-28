@@ -300,9 +300,11 @@ class SettingsActivity : Activity() {
         seg(start, CountdownClock.LABELS, CountdownClock.choiceIndex(s.countdownS), Pal.MINT) { i ->
             app { it.countdownS = CountdownClock.CHOICES[i] }
         }
-        help(start, "Record counts down with a beep each second, then starts every device: time to put the phone down " +
-            "or step away. Tap Record (or the big number) to cancel.")
-        toggle(start, "Start and stop beeps", "One beep when every device records, two at Stop: an audible mark for notes and video.",
+        help(start, "Record counts down with a tick each second, then starts every device: time to put the phone down " +
+            "or step away. It goes on with the screen off. Cancel with the Cancel button or by tapping the big number; " +
+            "other touches do nothing, so a pocket cannot cancel it. A cancel vibrates twice.")
+        toggle(start, "Start and stop beeps", "A beep with each countdown tick, one when every device records, two at Stop: " +
+            "an audible mark for notes and video. Off: the phone only vibrates.",
             s.cues, Pal.MINT) { v -> app { it.cues = v } }
 
         val test = card(page, "Test and folder")
@@ -360,7 +362,8 @@ class SettingsActivity : Activity() {
         info.addView(infoCol, kit.lp(0, wrap, 1f))
         locked.addView(info)
         toggle(locked, "Show over the lock screen while recording",
-            "The charts, Mark and Stop show without unlocking, only while a recording runs.", s.showOnLock, Pal.MINT) { v ->
+            "The charts, Mark and Stop show without unlocking, from the start countdown until saving ends (also when " +
+            "the recording started with the screen off). Between recordings the lock screen stays.", s.showOnLock, Pal.MINT) { v ->
             app { it.showOnLock = v }
         }
         toggle(locked, "Lock the touch screen while recording",
@@ -386,7 +389,8 @@ class SettingsActivity : Activity() {
             //let the segment show the choice, then build the screen again in the new look
             ui.postDelayed({ if (!isFinishing && !isDestroyed) rebuildForTheme() }, 150)
         }
-        help(look, "Dark for night work and less glare; Light reads better in sunshine. \"Follow phone\" uses the phone's dark mode.")
+        help(look, "Dark (the default) for night work and less glare; Light reads better in sunshine. \"Follow phone\" uses " +
+            "the phone's dark mode.")
 
         page.addView(kit.linkRow(Glyph.Kind.INFO, "About and license", "Version, copyright, license terms, third-party notices") {
             startActivity(android.content.Intent(this, AboutActivity::class.java))

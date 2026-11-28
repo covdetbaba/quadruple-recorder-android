@@ -17,17 +17,25 @@ class NoticesTest {
 
     private fun app(r: File) = if (File(r, "app/src").isDirectory) File(r, "app") else r
 
+    /** A file's text with its line endings made LF (a Windows checkout may turn either copy into CRLF). */
+    private fun text(f: File): String = f.readText().replace("\r\n", "\n")
+
     @Test fun theAppShowsTheRepositoryTexts() {
         val r = root()
         //res/raw holds copies: change LICENSE or THIRD_PARTY_NOTICES.md, copy it again
-        //compared as text with line endings normalized (a Windows checkout may turn either file into CRLF)
-        fun text(f: File) = f.readText().replace("
-", "
-")
         assertEquals("res/raw/license.txt differs from LICENSE",
             text(File(r, "LICENSE")), text(File(app(r), "src/main/res/raw/license.txt")))
         assertEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",
             text(File(r, "THIRD_PARTY_NOTICES.md")), text(File(app(r), "src/main/res/raw/third_party_notices.md")))
+    }
+
+    @Test fun lineEndingsDoNotCount() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "notices_test_" + System.nanoTime()).apply { mkdirs() }
+        try {
+            val lf = File(dir, "lf.txt").apply { writeText("a\nb\n\nc\n") }
+            val crlf = File(dir, "crlf.txt").apply { writeText("a\r\nb\r\n\r\nc\r\n") }
+            assertEquals(text(lf), text(crlf))
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun theRealFilesRead() {

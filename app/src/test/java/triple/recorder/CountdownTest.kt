@@ -64,4 +64,27 @@ class CountdownTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun aZeroCountIsRefused() { CountdownClock(0, 0) }
+
+    @Test fun aTapRightAfterRecordDoesNotCancel() {
+        //the second tap of a double tap on Record (or a bouncing finger) lands within half a second: ignored
+        val c = CountdownClock(10, 5_000)
+        assertFalse(c.cancelAllowed(5_000))
+        assertFalse(c.cancelAllowed(5_120))
+        assertFalse(c.cancelAllowed(5_499))
+        assertTrue(c.cancelAllowed(5_500))
+        assertTrue(c.cancelAllowed(14_000))
+        assertEquals(500L, CountdownClock.CANCEL_GUARD_MS)
+        //the guard is the same for a 3 s count
+        assertFalse(CountdownClock(3, 0).cancelAllowed(499))
+        assertTrue(CountdownClock(3, 0).cancelAllowed(500))
+    }
+
+    @Test fun theWakeLockCoversTheCountAndTheStartButNotForever() {
+        assertEquals(10_000L + CountdownClock.WAKE_EXTRA_MS, CountdownClock.wakeMs(10))
+        assertEquals(3_000L + CountdownClock.WAKE_EXTRA_MS, CountdownClock.wakeMs(3))
+        //a stored value out of range is held for at most the longest count
+        assertEquals(60_000L + CountdownClock.WAKE_EXTRA_MS, CountdownClock.wakeMs(500))
+        assertTrue(CountdownClock.wakeMs(0) > 0)
+        for (s in CountdownClock.CHOICES.filter { it > 0 }) assertTrue(CountdownClock.wakeMs(s) > s * 1000L)
+    }
 }

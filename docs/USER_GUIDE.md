@@ -12,13 +12,15 @@
 5. Press **Connect**: every chosen device is checked and held. Wait until all chips show "ready"
    (about 20 s for 13 Yost sensors). The ring chip shows its battery; "on charger" means lift it off.
 6. Optional: tap **Test** at the top to name the test (e.g. `bridge1_walk`); the run number counts up by
-   itself after each recording.
+   itself after each recording. The same dialog takes a **note** (site, set-up, weather, who walks): it is
+   written into `session.txt` of every recording until you change it, and shows in one line under the test name.
 
 ## Recording
 
-Press **Record** once. In this order, automatically:
+Press **Record** once. With a start countdown set (below), the count runs first. Then, in this order,
+automatically:
 
-- the phone's sensors start at once (t = 0 is the press);
+- the phone's sensors start at once (t = 0 is this moment: the press, or the end of the countdown);
 - the 13 Yost sensors get their clocks set to the same time and start recording into their own memory
   (about 2 s); then 12 of them are let go and only the charted one stays connected;
 - the ring's 100 Hz stream starts (its Bluetooth link then has the radio almost to itself);
@@ -34,8 +36,77 @@ Yost sensors are reconnected one at a time, stopped and downloaded ("reconnectin
 afterwards, so the next Record starts just as fast. Do not switch the Yost sensors off before the
 download is done: their data are still on them.
 
-The result card says per device type whether every sample was kept ("lossless") or what was lost.
-**Share** sends the last session's files.
+The result card says per device type whether every sample was kept ("lossless") or what was lost. Its
+**Files** line gives the synchronized files ("synced: 6001 rows from t = 0 · 100 Hz", plus "· 2 problems" when
+something was found while they were written) or, in amber, why they were not written ("synced files: not
+written: ..."), and the number of marks. Tap the card for every detail. **Share** sends the last session (see
+*Sharing* below).
+
+### Start countdown
+
+Settings > General > Start > **Countdown after Record**: Off, 3, 5 or 10 s. Record then shows a big number
+that counts down with a tick each second (a beep too when *Start and stop beeps* is on, a vibration always),
+then starts every device: time to put the phone down or step away. The count goes on with the screen off or in
+a pocket (the app keeps the phone awake for it).
+
+Only a deliberate tap cancels it: the **Cancel** button or the big number (Back works too). Taps in the first
+half second after Record are ignored (a double tap on Record does not cancel its own start), and a touch
+anywhere else on the screen does nothing, so a pocket cannot cancel it. A cancel vibrates twice and the log says
+"Start cancelled: nothing recorded".
+
+### Mark
+
+While recording, the bar shows **Lock**, **Mark** and **Stop**. **Mark** writes the moment your finger touches
+it (not when it lets go) to `raw/markers.csv` (and, with its sample number, to `synced/markers.csv`): a hammer
+tap, the start or end of a walk. The count of marks shows beside "Mark" on the button. The narrow part on its
+right chooses the label of the next marks: mark, tap (hammer tap), walk start, walk end, or your own text (at
+most 32 characters; commas become spaces). The label is kept for the next recordings.
+
+### Touch lock
+
+**Lock** on the bar blocks every tap while the charts keep running, so nothing is stopped or marked by mistake
+in a pocket. Hold the lock button for 1.5 s to unlock. With Settings > General > *Lock the touch screen while
+recording* on, it comes on by itself once per recording (unlocking by hand is not undone). It always comes off
+at Stop.
+
+### Lock screen
+
+The recording never needs the screen: it goes on with the screen off or locked (the notification shows it).
+With Settings > General > *Show over the lock screen while recording* on (the default), the main screen shows
+without unlocking, with its charts, Mark and Stop, from the start countdown until saving ends: also when the
+count ended or the recording started with the screen off. Between recordings the lock screen protects the app
+as usual.
+
+### Beeps
+
+*Start and stop beeps* (Settings > General > Start, on by default): one beep when every device records, two at
+Stop, and a beep with each countdown tick, an audible mark for notes and video. Off: no beeps, the countdown
+only vibrates. *Beep and vibrate* (Screen and alerts) is separate: it calls you when a device needs you (ring on
+its charger, a link lost, a start that failed).
+
+## Recordings
+
+The list button at the top (left of the gear) opens **Recordings**: every recording made with the app, newest
+first, with its date, length, file count, each device type's verdict, the synchronized rows and the marks. A
+note in amber says why the synchronized files were not written, or what was found while they were. Tap a card
+for the details. **Share ZIP** and **Files** share that recording again (see below); **Forget** takes it off the
+list only, its files stay in Documents. A recording whose copy to Documents failed says so: its files wait inside
+the app and are copied to Documents as `..._recovered` the next time the app starts afresh.
+
+## Sharing
+
+**Share** (on the bar between recordings, in the result details, or per recording in Recordings) offers:
+
+- **One ZIP file**: the whole session packed into `<session>.zip` with its folders kept (`session.txt`,
+  `raw/yost/...`, `raw/ring/...`, `raw/phone/...`, `synced/...`), then the phone's share sheet. This is the way
+  to send a session by mail or chat or to a drive. The folders stay right even when the session folder was
+  renamed or moved in My Files. A dialog shows the packing; **Cancel** stops it at any moment and then nothing
+  is shared. If the screen is rebuilt meanwhile (dark mode switching, a font size change) or turned off, the
+  packing goes on and the share sheet opens when the app is in front again (within 10 minutes; later, tap
+  Share ZIP again).
+- **The files, each on its own**: every file of the session as a separate attachment (no folders).
+
+Files that are no longer in Documents (moved or deleted in My Files) are left out, and the app says how many.
 
 ## Files
 
@@ -93,8 +164,10 @@ reported, not counted as a loss: the accelerometer and gyroscope it is computed 
 
 Changes save as you make them. During a recording they apply to the next one.
 
-- **General:** which device types take part, duration (until Stop or a number of seconds), test name, run
-  number, folder, alerts (beep and vibrate), keep the screen on, chart width.
+- **General:** which device types take part, duration (until Stop or a number of seconds), the start
+  countdown and the start and stop beeps, test name, run number, folder and note, the synchronized files (on or
+  off, 50 / 100 / 200 Hz), show over the lock screen, the touch lock, alerts (beep and vibrate), keep the screen
+  on, chart width, the theme, and **About and license**.
 - **Yost:** logging rate, links held, channels (all sensors, or per sensor), live chart channel and reads
   per second, and every sensor setting the TSS-3 offers (range, sample rate, oversampling and smoothing
   per accelerometer / gyroscope / magnetometer, primary components, orientation filter, axis and Euler
@@ -107,6 +180,12 @@ Changes save as you make them. During a recording they apply to the next one.
 - **Phone:** which sensors, rate (50-500 Hz), uncalibrated accelerometer / gyroscope, orientation with or
   without the compass, what the phone chart shows, and the phone's sensor list.
 
+**Theme** (General > Theme): Dark (the default, for night work and less glare), Light (reads better in
+sunshine) or Follow phone (the phone's dark mode). The screens change at once.
+
+**About and license** (at the end of General) shows the version, the copyright, the license terms and the
+third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICES.md` in the repository).
+
 ## If something goes wrong
 
 - A Yost sensor that does not answer at Connect: move it closer or charge it, press Disconnect, then Connect (the button reads Disconnect while anything is held), or tap its chip to leave it out. A sensor Android refuses at first is tried once more by itself.
@@ -114,5 +193,11 @@ Changes save as you make them. During a recording they apply to the next one.
   reconnects by itself.
 - A Yost sensor that cannot be reached at Stop keeps its recording in its memory (`/DATA`); the app
   says so and stops that leftover recording the next time it sets the sensor up.
-- An unfinished session (app closed during saving) is copied to Documents as `..._recovered` the next
-  time the app opens.
+- An unfinished session (app closed during saving), or one whose copy to Documents failed, is copied to
+  Documents as `..._recovered` the next time the app starts afresh: after Disconnect, close it from the recent
+  apps (or restart the phone), then open it again. Opening the screen again while the app still runs in the
+  background is not enough.
+- The result card or Recordings says in amber that the synchronized files were not written: the raw files are
+  complete; the reason is in the card's details and in `log.txt`.
+- Only Cancel, the big number or Back cancel a start countdown, and each cancel vibrates twice: two short
+  buzzes in the pocket mean nothing is recording.

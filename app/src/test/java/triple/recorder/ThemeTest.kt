@@ -7,16 +7,24 @@ import org.junit.Test
 
 /** The theme choice and both palettes: every colour the screens use must stay readable on its background. */
 class ThemeTest {
-    @Test fun choiceFollowsThePhoneUnlessSet() {
+    @Test fun choiceFollowsThePhoneOnlyWhenAsked() {
         assertTrue(ThemeChoice.isDark("system", systemNight = true))
         assertFalse(ThemeChoice.isDark("system", systemNight = false))
         assertTrue(ThemeChoice.isDark("dark", systemNight = false))
         assertFalse(ThemeChoice.isDark("light", systemNight = true))
-        //unknown or missing values follow the phone
-        assertTrue(ThemeChoice.isDark("purple", systemNight = true))
-        assertFalse(ThemeChoice.isDark(null, systemNight = false))
-        assertEquals("system", ThemeChoice.normalize(""))
         assertEquals(ThemeChoice.VALUES.size, ThemeChoice.LABELS.size)
+    }
+
+    @Test fun theDefaultIsDark() {
+        //nothing chosen yet, or a value this version does not know: the dark look, whatever the phone uses
+        assertEquals("dark", ThemeChoice.DEFAULT)
+        assertEquals("dark", ThemeChoice.normalize(""))
+        assertEquals("dark", ThemeChoice.normalize(null))
+        assertEquals("dark", ThemeChoice.normalize("purple"))
+        assertTrue(ThemeChoice.isDark(null, systemNight = false))
+        assertTrue(ThemeChoice.isDark("purple", systemNight = false))
+        assertEquals("system", ThemeChoice.normalize("system"))
+        assertEquals("light", ThemeChoice.normalize("light"))
     }
 
     @Test fun paletteMatchesTheChoice() {
