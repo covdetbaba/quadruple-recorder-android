@@ -1,0 +1,88 @@
+# Modal Field: user guide
+
+## Before a field test
+
+1. Switch on the 13 Yost sensors and keep them within a few metres of the phone while connecting.
+2. Put the ring on (off its charger). Close the QRing app (it holds the ring) and the old Modal Ring and
+   TSS-3 Recorder apps.
+3. Open Modal Field. The ring is listed by itself (it is paired with the phone).
+4. Press **Scan** (8 s): the Yost sensors appear in the blue card.
+5. Press **Connect**: every chosen device is checked and held. Wait until all chips show "ready"
+   (about 20 s for 13 Yost sensors). The ring chip shows its battery; "on charger" means lift it off.
+6. Optional: tap **Test** at the top to name the test (e.g. `bridge1_walk`); the run number counts up by
+   itself after each recording.
+
+## Recording
+
+Press **Record** once. In this order, automatically:
+
+- the phone's sensors start at once (t = 0 is the press);
+- the 13 Yost sensors get their clocks set to the same time and start recording into their own memory
+  (about 2 s); then 12 of them are let go and only the charted one stays connected;
+- the ring's 100 Hz stream starts (its Bluetooth link then has the radio almost to itself);
+- the header shows "Recording" once every device records.
+
+The three charts show, live: one Yost sensor (hold a Yost chip before Record to choose which; tap a chart
+to remove its mean), the ring, and the phone. Chips: a red dot = recording; "recording (onboard)" = a Yost
+sensor recording into its memory without a link; a tick = the sensor confirmed it is still recording.
+
+Press **Stop** (or let the duration in Settings stop it). The ring and the phone stop first; then the
+Yost sensors are reconnected one at a time, stopped and downloaded ("reconnecting 5 / 12",
+"downloading 45 %"). Downloads take about one to two minutes per minute recorded. The links stay held
+afterwards, so the next Record starts just as fast. Do not switch the Yost sensors off before the
+download is done: their data are still on them.
+
+The result card says per device type whether every sample was kept ("lossless") or what was lost.
+**Share** sends the last session's files.
+
+## Files
+
+`Documents/Modal_Field/<date_time>[_<test>_runNN]/` on the phone (My Files, or over USB):
+
+| File | Content |
+|---|---|
+| `session.txt` | start time, when every device recorded, the stop, the verdict per device type, then each type's details |
+| `log.txt` | everything the app said during the session |
+| `yost/YL-TSS-07xx.csv` | `t_s` then the channels chosen in Settings (default: tared orientation quaternion, corrected accel in g, corrected gyro in rad/s), at the logging rate |
+| `yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
+| `ring/<ring>/accel.csv` | `t_s`, x/y/z in g (chip axes), `seq` (sample number), `rx_t_s` (arrival), ... |
+| `ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
+| `phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
+| `phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
+
+**Time:** every `t_s` counts seconds from the Record press on the phone's elapsed-time clock. Phone
+samples carry the sensor driver's own timestamps. Ring samples are evenly spaced at the chip's measured
+rate, fitted to their arrival times. Yost samples use the sensor's microsecond clock, set at Record and
+measured again at Stop; the drift between the two is corrected linearly. `yost/info.txt` gives each
+sensor's measurement round trip (the bound on its offset error).
+
+**Phone orientation** is Android's own sensor fusion (about 125 Hz); it sometimes skips an update. That is
+reported, not counted as a loss: the accelerometer and gyroscope it is computed from are complete.
+
+## Settings (gear at the top right)
+
+Changes save as you make them. During a recording they apply to the next one.
+
+- **General:** which device types take part, duration (until Stop or a number of seconds), test name, run
+  number, folder, alerts (beep and vibrate), keep the screen on, chart width.
+- **Yost:** logging rate, links held, channels (all sensors, or per sensor), live chart channel and reads
+  per second, and every sensor setting the TSS-3 offers (range, sample rate, oversampling and smoothing
+  per accelerometer / gyroscope / magnetometer, primary components, orientation filter, axis and Euler
+  order, power mode, LED), plus "Other settings" for anything else as `key=value;key=value`. Empty =
+  keep the sensor's own value. Nothing is saved to the sensors' flash; their own settings are put back at
+  Disconnect when "Restore after recording" is on. Tare at Record is optional.
+- **Ring:** rate (12.5 / 25 / 50 / 100 Hz), pause the ring's heart-rate log while recording (on: needed
+  for lossless 100 Hz), optional optical and packet files, watchdog, alerts, decoding.
+- **Phone:** which sensors, rate (50-500 Hz), uncalibrated accelerometer / gyroscope, orientation with or
+  without the compass, what the phone chart shows, and the phone's sensor list.
+
+## If something goes wrong
+
+- A Yost sensor that does not answer at Connect: move it closer or charge it, press Connect again, or tap
+  its chip to leave it out.
+- The ring "on charger": lift it off. "Not reachable": touch it to its charger for a moment; the app
+  reconnects by itself.
+- A Yost sensor that cannot be reached at Stop keeps its recording in its memory (`/DATA`); the app
+  says so and stops that leftover recording the next time it sets the sensor up.
+- An unfinished session (app closed during saving) is copied to Documents as `..._recovered` the next
+  time the app opens.
