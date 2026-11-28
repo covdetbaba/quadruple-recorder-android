@@ -1,12 +1,13 @@
 """
 Drive a real Triple Recorder recording on the phone over USB and check the result.
     python field_run.py [seconds] [--set="yost.hz=100;phone.rate=500"] [--no-install] [--no-scan]
-                        [--repeat=N] [--gap=S] [--wait-ready=S] [--lag] [--screen-off]
+                        [--repeat=N] [--gap=S] [--wait-ready=S] [--lag] [--screen-off] [--marks=10,20]
 
 Installs the debug APK, grants the permissions, closes the QRing app (it holds the ring), opens the
 app, scans, connects, waits until every taking-part device is ready, presses Record for [seconds]
 (run-only duration), follows the app log, waits for the save, pulls Documents/<folder>/<session> to
 ..\\phone_runs and runs check_session.py on it. --set writes settings first (saved in the app).
+--marks: press Mark at these seconds after every device records (see synced/markers.csv).
 """
 import os, re, subprocess, sys, threading, time
 
@@ -170,6 +171,13 @@ for run in range(1, repeat + 1):
         time.sleep(2)
         say("screen off")
         adb("shell", "input", "keyevent", "223", check=False)
+    marks = [float(x) for x in opt("marks", "").split(",") if x.strip()]
+    if marks:
+        every = wait_for(r"Every device is recording", 60, mark)
+        t_all = time.time()
+        for i, m_s in enumerate(sorted(marks)):
+            time.sleep(max(0.0, t_all + m_s - time.time()))
+            cmd("mark", label=f"test{i + 1}")
     saved = wait_for(r"Saved to Documents/(\S+)/(\S+) \(|Could not copy", seconds + 1800, mark)
     if not saved or "Saved" not in saved:
         raise SystemExit("not saved: " + str(saved))

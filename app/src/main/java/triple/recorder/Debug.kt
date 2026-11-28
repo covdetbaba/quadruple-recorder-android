@@ -38,6 +38,7 @@ object Debug {
                 }
             }
             "stop" -> Hub.stop(ctx)
+            "mark" -> Hub.mark(intent.getStringExtra("label") ?: "mark") ?: Hub.warning("Mark: nothing is recording")
             "choose" -> {
                 val id = intent.getStringExtra("id") ?: return
                 val on = intent.getStringExtra("on") != "0"
@@ -64,6 +65,10 @@ object Debug {
                 "app.phone" -> app.phoneOn = v == "1"
                 "app.test" -> app.testName = v
                 "app.run" -> app.runNumber = (v.toIntOrNull() ?: bad(k, v))
+                "app.sync" -> app.syncOn = v == "1"
+                "app.synchz" -> app.syncHz = (v.toDoubleOrNull() ?: bad(k, v))
+                "app.cues" -> app.cues = v == "1"
+                "app.note" -> app.note = v
                 "yost.hz" -> yost.hz = (v.toDoubleOrNull() ?: bad(k, v))
                 "yost.links" -> yost.maxLinks = (v.toIntOrNull() ?: bad(k, v))
                 "yost.live" -> yost.liveDuringRecording = v == "1"
