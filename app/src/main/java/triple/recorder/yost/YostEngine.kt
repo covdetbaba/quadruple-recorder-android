@@ -7,6 +7,9 @@ import triple.recorder.DeviceStatus
 import triple.recorder.EngineEvents
 import triple.recorder.EngineReport
 import triple.recorder.Kind
+import triple.recorder.ColMode
+import triple.recorder.ColSpec
+import triple.recorder.SyncSource
 import triple.recorder.LiveSource
 import triple.recorder.SessionContext
 import triple.recorder.Tone
@@ -1227,7 +1230,35 @@ class YostEngine internal constructor(
         try { File(dir, "info.txt").writeText(infoHeader(st) + "\n" + details) }
         catch (e: Exception) { events.warning("Yost: could not write info.txt (${e.message}).") }
         if (out.isNotEmpty()) events.info("Yost: wrote ${out.size} file(s): $summary.")
-        return EngineReport(kind, out.isNotEmpty(), lossless, summary, details)
+        return EngineReport(kind, out.isNotEmpty(), lossless, summary, details, out.map { syncSource(it.u, File(dir, it.file)) })
+    }
+
+    /**
+     * How the synchronizer reads one sensor's CSV: every recorded value except the sensor's own timestamp, by its
+     * position (column 0 is t_s). Quaternions are kept unit and sign-continuous, Euler angles unwrapped, whole-number
+     * channels (battery, button, date...) take the nearest sample, the corrected accelerometer goes into all_accel.csv.
+     */
+    internal fun syncSource(u: SensorUnit, f: File): SyncSource {
+        val cols = ArrayList<ColSpec>()
+        var at = 1
+        for ((si, slot) in u.slots.withIndex()) {
+            val fmt = Tss3.OUT_FORMATS[slot.cmd] ?: ""
+            for (j in fmt.indices) {
+                val idx = at++
+                if (slot.cmd == 94) continue
+                val name = u.labels.getOrElse(idx - 1) { "c$idx" }
+                val real = fmt[j] == 'f' || fmt[j] == 'd'
+                val mode = when {
+                    !real || slot.cmd == 17 -> ColMode.NEAREST
+                    slot.cmd in QUAT_CMDS -> ColMode.QUAT
+                    slot.cmd == 1 || slot.cmd == 7 -> ColMode.ANGLE_RAD
+                    else -> ColMode.SIGNAL
+                }
+                val accel = slot.cmd == 39 || slot.cmd == 55 || (slot.cmd == 37 && j in 3..5)
+                cols.add(ColSpec(name, mode, name, group = si, accel = accel, index = idx))
+            }
+        }
+        return SyncSource(Kind.YOST, "yost_" + Recorder.safeName(u.name), f, "t_s", cols)
     }
 
     /** The CSV: t_s on the session clock, then the sensor's own timestamp and values. Also counts gaps. */
@@ -1384,6 +1415,8 @@ class YostEngine internal constructor(
     }
 
     companion object {
+        /** Channels that are quaternions (tared, difference, untared orientation). */
+        val QUAT_CMDS = setOf(0, 5, 6)
         private val READY_STATES = setOf("ready", "checked", "checked (batch)", "saved", "downloaded")
         private const val STOPPED_BEFORE_START = "Stop was pressed before it started"
         private const val LOST_IDLE = "link lost, reconnecting"

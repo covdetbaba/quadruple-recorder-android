@@ -10,6 +10,9 @@ import triple.recorder.DeviceStatus
 import triple.recorder.EngineEvents
 import triple.recorder.EngineReport
 import triple.recorder.Kind
+import triple.recorder.ColMode
+import triple.recorder.ColSpec
+import triple.recorder.SyncSource
 import triple.recorder.LiveSource
 import triple.recorder.SessionContext
 import triple.recorder.Tone
@@ -411,7 +414,8 @@ class RingEngine internal constructor(
     }
 
     //------------------------------------------------------------------ finish
-    private class RingResult(val lossless: Boolean?, val summary: String, val details: String, val ok: Boolean)
+    private class RingResult(val lossless: Boolean?, val summary: String, val details: String, val ok: Boolean,
+                             val source: SyncSource? = null)
 
     override fun finish(s: SessionContext, progress: (String) -> Unit): EngineReport {
         val r = current ?: return EngineReport(Kind.RING, false, null, "no ring recording", "No ring recording was running.")
@@ -445,7 +449,8 @@ class RingEngine internal constructor(
                            " · watchdog ${RingSettings.fmt(st.watchdogS)} s")
                 for (x in results) appendLine(x.details.trimEnd())
             }
-            return EngineReport(Kind.RING, results.all { it.ok }, lossless, results.joinToString("; ") { it.summary }, details)
+            return EngineReport(Kind.RING, results.all { it.ok }, lossless, results.joinToString("; ") { it.summary }, details,
+                results.mapNotNull { it.source })
         } finally {
             current = null
             liveCache = null
@@ -456,7 +461,7 @@ class RingEngine internal constructor(
 
     private fun finishRing(r: Run, p: Planned, s: RingSession?): RingResult {
         try { p.files.close() } catch (_: Exception) {}
-        val where = "ring/${p.folder}/"
+        val where = "raw/ring/${p.folder}/"
         if (s == null) {
             val text = "${p.ref.name}: not recorded (Stop came before its stream started)."
             try { p.files.info("Triple Recorder: COLMI ring\nring: ${p.ref.name}\naddress: ${p.ref.address}\nsession: ${r.sc.name}\n$text\n") } catch (_: Exception) {}
@@ -495,7 +500,12 @@ class RingEngine internal constructor(
                 if (g.fitted) "(measured)" else "(too short to measure: nominal)"))
             if (paused) appendLine("  ring heart-rate log: paused during the recording, put back once the ring is held again")
         }
-        return RingResult(v.lossless, summary, details, accel.exists())
+        //the accelerometer in g goes onto the common grid (one file per ring: ring.csv, or ring_<name>.csv for several)
+        val source = if (accel.exists() && s.samples > 1) SyncSource(Kind.RING,
+            if (r.rings.size == 1) "ring" else "ring_" + p.ref.name, accel, "t_s",
+            listOf(ColSpec("x_g", ColMode.SIGNAL, accel = true), ColSpec("y_g", ColMode.SIGNAL, accel = true),
+                   ColSpec("z_g", ColMode.SIGNAL, accel = true), ColSpec("mag_g", ColMode.SIGNAL))) else null
+        return RingResult(v.lossless, summary, details, accel.exists(), source)
     }
 
     private fun infoText(r: Run, s: RingSession, segs: List<RingFiles.Segment>?, v: Verdict): String = buildString {

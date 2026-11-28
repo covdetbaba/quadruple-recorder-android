@@ -92,7 +92,9 @@ enum class ColMode {
 }
 
 /** One column to carry into the synchronized file: its header name, how to resample it, and the name it gets there. */
-class ColSpec(val name: String, val mode: ColMode, val outName: String = name, val group: Int = 0, val accel: Boolean = false)
+class ColSpec(val name: String, val mode: ColMode, val outName: String = name, val group: Int = 0, val accel: Boolean = false,
+              /** The column's position in the CSV (0 = first); -1 = find it by [name]. */
+              val index: Int = -1)
 
 /**
  * One recorded CSV the synchronizer puts on the common grid: [file] (under the session folder), the column with

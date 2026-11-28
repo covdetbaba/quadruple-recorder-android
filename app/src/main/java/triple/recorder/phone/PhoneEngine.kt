@@ -17,6 +17,9 @@ import triple.recorder.DeviceStatus
 import triple.recorder.EngineEvents
 import triple.recorder.EngineReport
 import triple.recorder.Kind
+import triple.recorder.ColMode
+import triple.recorder.ColSpec
+import triple.recorder.SyncSource
 import triple.recorder.LiveSource
 import triple.recorder.SessionContext
 import triple.recorder.Tone
@@ -474,6 +477,19 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         events.changed()
     }
 
+    /** How the synchronizer reads one phone file: quaternion kept unit, angles unwrapped, accelerometer into all_accel.csv. */
+    internal fun syncSource(dir: File, sp: StreamSpec): SyncSource {
+        val cols = sp.header.split(',').drop(1).map { name ->
+            when {
+                name in setOf("qw", "qx", "qy", "qz") -> ColSpec(name, ColMode.QUAT)
+                name.endsWith("_deg") && name != "heading_accuracy_deg" -> ColSpec(name, ColMode.ANGLE_DEG)
+                name == "heading_accuracy_deg" -> ColSpec(name, ColMode.NEAREST)
+                else -> ColSpec(name, ColMode.SIGNAL, accel = sp.stream == PhoneStream.ACCEL && name in setOf("x_g", "y_g", "z_g"))
+            }
+        }
+        return SyncSource(Kind.PHONE, "phone_" + sp.stream.key, File(dir, sp.stream.fileName), "t_s", cols)
+    }
+
     override fun finish(s: SessionContext, progress: (String) -> Unit): EngineReport {
         val r = rec ?: return EngineReport(kind, false, null, "not recording", "The phone sensors were not recording.")
         try {
@@ -516,7 +532,8 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
             }
             for (w in warnings) events.warning("Phone: $w")
             val ok = infoOk && failure == null && results.none { it.error != null }
-            return EngineReport(kind, ok, lossless, PhoneText.summary(results, failure), info)
+            val sources = results.filter { it.rows > 1 }.map { syncSource(dir, it.spec) }
+            return EngineReport(kind, ok, lossless, PhoneText.summary(results, failure), info, sources)
         } catch (e: Exception) {
             events.warning("Phone: finishing failed (${e.message ?: e.javaClass.simpleName}).")
             return EngineReport(kind, false, null, "failed: ${e.message}", "Phone sensors: finishing failed (${e.message ?: e.javaClass.simpleName}).")

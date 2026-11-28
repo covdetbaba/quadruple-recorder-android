@@ -153,7 +153,7 @@ class YostEngineTest {
         assertTrue(rep.summary, rep.ok)
         assertEquals(rep.details, true, rep.lossless)
         assertTrue(rep.summary, rep.summary.startsWith("3 sensors") && "no gaps" in rep.summary)
-        val dir = File(sc.dir, "yost")
+        val dir = File(sc.dir, "raw/yost")
         assertEquals(listOf("YL-TSS-H01.csv", "YL-TSS-H02.csv", "YL-TSS-H03.csv", "info.txt"), dir.listFiles()!!.map { it.name }.sorted())
         val rows = HashSet<Int>()
         for (s in sensors.values) {
@@ -182,7 +182,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep2 = eng.finish(sc2) {}
         assertEquals(rep2.details, true, rep2.lossless)
-        for (s in sensors.values) assertTrue(checkSessionTimes(File(sc2.dir, "yost"), s, sc2).size - 1 in 950..1500)
+        for (s in sensors.values) assertTrue(checkSessionTimes(File(sc2.dir, "raw/yost"), s, sc2).size - 1 in 950..1500)
         assertEquals(setUps, sensors.values.map { s -> s.writes.count { it.startsWith("log_slots") } })
 
         //Disconnect puts back everything the app changed and lets go
@@ -243,8 +243,8 @@ class YostEngineTest {
         assertEquals("one connection opened at a time", 1, f.maxOpening.get())
         assertEquals("held again after the recording", 13, open(sensors).size)
         assertTrue(eng.statuses().all { it.state == "saved" })
-        assertEquals(13, File(sc.dir, "yost").listFiles()!!.count { it.name.endsWith(".csv") })
-        assertTrue(File(sc.dir, "yost/info.txt").readText().contains("only YL-TSS-M01's link stayed open"))
+        assertEquals(13, File(sc.dir, "raw/yost").listFiles()!!.count { it.name.endsWith(".csv") })
+        assertTrue(File(sc.dir, "raw/yost/info.txt").readText().contains("only YL-TSS-M01's link stayed open"))
 
         //The next recording starts at once: nothing is set up again
         f.openDelayMs = 15
@@ -308,7 +308,7 @@ class YostEngineTest {
         val lastStop = sensors.values.maxOf { it.stoppedAtNs }
         val firstRead = sensors.values.filter { it.firstReadAtNs > 0 }.minOf { it.firstReadAtNs }
         assertTrue("every sensor is stopped before any download starts", lastStop < firstRead)
-        val dir = File(sc.dir, "yost")
+        val dir = File(sc.dir, "raw/yost")
         val rows = sensors.values.map { checkSessionTimes(dir, it, sc).size - 1 }.toSet()
         assertEquals("equal row counts $rows", 1, rows.size)
         assertTrue("20 s at 100 Hz: $rows", rows.first() in 1950..2500)
@@ -339,7 +339,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertEquals(rep.details, true, rep.lossless)
-        assertEquals(2, File(sc.dir, "yost").listFiles()!!.count { it.name.endsWith(".csv") })
+        assertEquals(2, File(sc.dir, "raw/yost").listFiles()!!.count { it.name.endsWith(".csv") })
         assertEquals(listOf<String>(), ev.unexpected())
         eng.disconnect(); waitFor("let go") { !eng.connected }
     }
@@ -366,8 +366,8 @@ class YostEngineTest {
         assertTrue(rep.ok)
         assertEquals(false, rep.lossless)
         assertTrue(rep.summary, "2 of 3 sensors" in rep.summary && "left out: YL-TSS-F02" in rep.summary)
-        assertEquals(listOf("YL-TSS-F01.csv", "YL-TSS-F03.csv", "info.txt"), File(sc.dir, "yost").listFiles()!!.map { it.name }.sorted())
-        assertTrue(File(sc.dir, "yost/info.txt").readText().contains("LEFT OUT"))
+        assertEquals(listOf("YL-TSS-F01.csv", "YL-TSS-F03.csv", "info.txt"), File(sc.dir, "raw/yost").listFiles()!!.map { it.name }.sorted())
+        assertTrue(File(sc.dir, "raw/yost/info.txt").readText().contains("LEFT OUT"))
         assertEquals("held again after the recording", listOf("id1", "id2", "id3"), open(sensors))
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals("46", sensors["id2"]!!.settings["header"])
@@ -416,7 +416,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertEquals(rep.details, true, rep.lossless)
-        val lines = checkSessionTimes(File(sc.dir, "yost"), s, sc)
+        val lines = checkSessionTimes(File(sc.dir, "raw/yost"), s, sc)
         assertEquals("t_s,time64,cAx,cAy,cAz", lines[0])
         assertTrue("5 s at 50 Hz: ${lines.size - 1}", lines.size - 1 in 240..400)
         eng.disconnect(); waitFor("let go") { !eng.connected }
@@ -457,7 +457,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertEquals(rep.details, true, rep.lossless)
-        checkSessionTimes(File(sc.dir, "yost"), s, sc)
+        checkSessionTimes(File(sc.dir, "raw/yost"), s, sc)
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals("46", s.settings["header"]); assertEquals("16", s.settings["range_accel7"]); assertEquals("94,0", s.settings["log_slots"])
     }
@@ -485,7 +485,7 @@ class YostEngineTest {
         val rep = eng.finish(sc) {}
         assertEquals("it recorded with the app's settings, not its own", "94,0,39,38", s.lastLoggedSlots)
         assertEquals(rep.details, true, rep.lossless)
-        checkSessionTimes(File(sc.dir, "yost"), s, sc)
+        checkSessionTimes(File(sc.dir, "raw/yost"), s, sc)
         eng.disconnect(); waitFor("let go") { !eng.connected }
     }
 
@@ -510,7 +510,7 @@ class YostEngineTest {
         assertTrue(rep.ok)
         assertEquals(false, rep.lossless)
         assertTrue(rep.summary, "ended early: YL-TSS-Q02" in rep.summary)
-        val dir = File(sc.dir, "yost")
+        val dir = File(sc.dir, "raw/yost")
         val q1 = checkSessionTimes(dir, sensors["id1"]!!, sc).size - 1
         val q2 = File(dir, "YL-TSS-Q02.csv").readLines().size - 1
         assertTrue("Q01 recorded 20 s: $q1", q1 in 1950..2600)
@@ -535,8 +535,8 @@ class YostEngineTest {
         assertTrue(rep.ok)
         assertEquals(rep.details, false, rep.lossless)
         assertTrue(rep.summary, "1 of 2 sensors" in rep.summary && "no data: YL-TSS-Z02" in rep.summary)
-        assertEquals(listOf("YL-TSS-Z01.csv", "info.txt"), File(sc.dir, "yost").listFiles()!!.map { it.name }.sorted())
-        val info = File(sc.dir, "yost/info.txt").readText()
+        assertEquals(listOf("YL-TSS-Z01.csv", "info.txt"), File(sc.dir, "raw/yost").listFiles()!!.map { it.name }.sorted())
+        val info = File(sc.dir, "raw/yost/info.txt").readText()
         assertTrue(info, info.contains("Yost: NOT lossless") && info.contains("NOT WRITTEN: no data in its file"))
         eng.disconnect(); waitFor("let go") { !eng.connected }
     }
@@ -563,7 +563,7 @@ class YostEngineTest {
         assertTrue(rep.summary, "2 of 3 sensors" in rep.summary && "not downloaded: YL-TSS-D03" in rep.summary)
         assertTrue(ev.warnings.any { "YL-TSS-D03 could not be reached at Stop" in it })
         assertTrue("its recording stays on it", d3.isRecording)
-        assertTrue(File(sc.dir, "yost/info.txt").readText().contains("not reachable at Stop"))
+        assertTrue(File(sc.dir, "raw/yost/info.txt").readText().contains("not reachable at Stop"))
         //Back in range: its keeper brings it back between recordings, and the next set-up stops its leftover recording
         d3.reachable = true
         waitFor("back") { d3.connected && eng.statuses().first { it.name == "YL-TSS-D03" }.state == "checked" }

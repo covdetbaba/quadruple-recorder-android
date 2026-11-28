@@ -42,7 +42,7 @@ class RingEngineTest {
 
     private fun status(e: RingEngine) = e.statuses().first { it.id == addr }
 
-    private fun ringDir(sc: SessionContext) = File(File(sc.dir, "ring"), "COLMI_Ring_2_5103")
+    private fun ringDir(sc: SessionContext) = File(File(sc.dir, "raw/ring"), "COLMI_Ring_2_5103")
 
     private fun connectReady(e: RingEngine) {
         assertTrue(e.offer(addr, name, -55))
@@ -186,7 +186,7 @@ class RingEngineTest {
         assertTrue(e.notReadyReason()!!.contains("Lift it off, then press Record"))
         val sc = session(ev)
         assertTrue(e.start(sc)!!.contains("charger"))
-        assertFalse(File(sc.dir, "ring").exists())
+        assertFalse(File(sc.dir, "raw/ring").exists())
         assertFalse(e.allRecording)
         assertNull(e.live())
         assertTrue(ring.written.none { it.startsWith("a104") })
@@ -203,7 +203,7 @@ class RingEngineTest {
         ring.charging = true
         val sc = session(ev)
         assertTrue(e.start(sc)!!.contains("charger"))                      //asked the ring at Record
-        assertFalse(File(sc.dir, "ring").exists())
+        assertFalse(File(sc.dir, "raw/ring").exists())
         assertEquals(Tone.WARN, status(e).tone)
         e.disconnect()
     }
