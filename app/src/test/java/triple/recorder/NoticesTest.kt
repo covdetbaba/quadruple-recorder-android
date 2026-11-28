@@ -1,6 +1,5 @@
 package triple.recorder
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,10 +20,14 @@ class NoticesTest {
     @Test fun theAppShowsTheRepositoryTexts() {
         val r = root()
         //res/raw holds copies: change LICENSE or THIRD_PARTY_NOTICES.md, copy it again
-        assertArrayEquals("res/raw/license.txt differs from LICENSE",
-            File(r, "LICENSE").readBytes(), File(app(r), "src/main/res/raw/license.txt").readBytes())
-        assertArrayEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",
-            File(r, "THIRD_PARTY_NOTICES.md").readBytes(), File(app(r), "src/main/res/raw/third_party_notices.md").readBytes())
+        //compared as text with line endings normalized (a Windows checkout may turn either file into CRLF)
+        fun text(f: File) = f.readText().replace("
+", "
+")
+        assertEquals("res/raw/license.txt differs from LICENSE",
+            text(File(r, "LICENSE")), text(File(app(r), "src/main/res/raw/license.txt")))
+        assertEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",
+            text(File(r, "THIRD_PARTY_NOTICES.md")), text(File(app(r), "src/main/res/raw/third_party_notices.md")))
     }
 
     @Test fun theRealFilesRead() {
