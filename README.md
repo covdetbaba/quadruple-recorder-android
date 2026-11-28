@@ -83,4 +83,12 @@ Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;
 `python tools/ring_lag.py <ring accel.csv>`.
 
-All rights reserved (no license is granted). Kotlin, no third-party libraries.
+Kotlin, no third-party libraries.
+
+## License
+
+Copyright (c) 2026 Jovdat Babazade. All rights reserved. Proprietary: see [LICENSE](LICENSE).
+No use, copying, modification, decompiling or distribution of the code or the APK without the author's written
+permission; access to this repository or to an APK is not a license. Data you record with a permitted copy belong
+to you; cite the app as "Triple Recorder, J. Babazade, 2026". Sources read for the device protocols:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
