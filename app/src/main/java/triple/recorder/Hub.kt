@@ -225,6 +225,9 @@ object Hub : EngineEvents {
             sessionFolder = AppSettings.cleanFolder(s.folder)
             sessionTest = AppSettings.cleanName(s.testName)
             sessionRun = s.runNumber
+            sessionNote = s.note.trim()
+            synchronized(marks) { marks.clear() }
+            lastSync = null
             val t0 = SystemClock.elapsedRealtimeNanos()
             val sc = SessionContext(name, dir, t0, System.currentTimeMillis(), this)
             session = sc
@@ -313,6 +316,7 @@ object Hub : EngineEvents {
             }
             if (marked) {
                 info(String.format(Locale.US, "Every device is recording (t = %.2f s).", (now - sc.t0Nanos) / 1e9))
+                cue(1)
                 changed()
             }
             if (!fgChecked && now - sc.t0Nanos > 1_500_000_000L) {
@@ -337,6 +341,38 @@ object Hub : EngineEvents {
 
     /** Stop every device, download, write and copy the session. Returns at once; saving runs on its own thread. */
     @Volatile private var stoppedByDuration = false
+    /** Marks of the current recording (Mark button / hammer taps): session time in ns and a label. */
+    private val marks = ArrayList<Pair<Long, String>>()
+    /** Marks made so far in the current recording. */
+    val markCount: Int get() = synchronized(marks) { marks.size }
+    /** The note and settings fixed at Record for session.txt. */
+    @Volatile private var sessionNote = ""
+    /** The synchronized files of the last session (null: none written). */
+    @Volatile var lastSync: Synchronizer.Result? = null; private set
+
+    /**
+     * Mark this moment (a hammer tap, the start of a walk...): written to markers.csv with its session time and, in the
+     * synchronized files, its sample number. Returns the session time in s, or null when nothing is recording.
+     */
+    fun mark(label: String = "mark"): Double? {
+        val sc = session ?: return null
+        if (phase != Phase.STARTING && phase != Phase.RECORDING) return null
+        val now = SystemClock.elapsedRealtimeNanos()
+        val n = synchronized(marks) { marks.add((now - sc.t0Nanos) to label.ifBlank { "mark" }); marks.size }
+        val t = (now - sc.t0Nanos) / 1e9
+        info(String.format(Locale.US, "Mark %d (%s) at t = %.3f s.", n, label.ifBlank { "mark" }, t))
+        changed()
+        return t
+    }
+
+    private fun cue(times: Int) {
+        if (app == null || !settings().cues) return
+        try {
+            if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+            tone?.startTone(if (times > 1) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, if (times > 1) 500 else 250)
+        } catch (_: Exception) {}
+    }
+
     /** The ring, while its stream waits for the other engines' Bluetooth start-up (null otherwise). */
     @Volatile private var pendingRing: DeviceEngine? = null
     @Volatile private var pendingSince = 0L
@@ -356,6 +392,7 @@ object Hub : EngineEvents {
         val stopNanos = SystemClock.elapsedRealtimeNanos()
         info(String.format(Locale.US, if (byDuration) "Stopped by the duration at t = %.2f s." else "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
         FieldService.update(a, "Saving ${sc.name}: stopping the devices")
+        cue(2)
         changed()
         thread(name = "stop") {
             //Stream-type devices (ring, phone) stop first; engines that reconnect at Stop (Yost) go after the
@@ -384,7 +421,21 @@ object Hub : EngineEvents {
             workers.forEach { it.join() }
             val done = reports.filterNotNull()
             for (r in done) info("${r.kind.label}: ${r.summary}")
-            try { File(sc.dir, "session.txt").writeText(sessionText(sc, done, stopNanos)) }
+            val markList = synchronized(marks) { marks.map { it.first / 1e9 to it.second } }
+            try {
+                if (markList.isNotEmpty()) File(sc.dir, "raw").also { it.mkdirs() }.let { d ->
+                    File(d, "markers.csv").writeText("mark,label,t_s\n" + markList.withIndex().joinToString("") { (i, m) ->
+                        String.format(Locale.US, "%d,%s,%.6f\n", i + 1, m.second.replace(',', ' '), m.first) })
+                }
+            } catch (x: Exception) { warning("Could not write markers.csv: ${x.message}") }
+            //every device on one grid starting at 0 (synced/), from the files as recorded (raw/)
+            val st = settings()
+            val sync = if (st.syncOn) try {
+                setProgress(Kind.PHONE, "synchronizing")
+                Synchronizer.run(sc, done, markList, st.syncHz) { info(it) }
+            } catch (x: Throwable) { warning("Could not write the synchronized files: ${x.message ?: x.javaClass.simpleName}"); null } else null
+            lastSync = sync
+            try { File(sc.dir, "session.txt").writeText(sessionText(sc, done, stopNanos, sync, markList)) }
             catch (x: Exception) { warning("Could not write session.txt: ${x.message}") }
             synchronized(logLines) { try { File(sc.dir, "log.txt").writeText(logLines.joinToString("\n") + "\n") } catch (_: Exception) {} }
             val folder = sessionFolder
@@ -400,6 +451,8 @@ object Hub : EngineEvents {
             lastReports = done
             lastFiles = files
             lastSaveOk = ok
+            try { History.add(a, History.Entry(sc.name, folder, sc.wallMsAtT0, (stopNanos - sc.t0Nanos) / 1e9, done.map { it.kind.label to it.lossless },
+                done.map { it.kind.label to it.summary }, files.map { it.toString() }, ok, sync?.rows ?: 0, markList.size)) } catch (_: Exception) {}
             session = null
             parts = emptyList()
             progress = emptyMap()
@@ -416,7 +469,8 @@ object Hub : EngineEvents {
         changed()
     }
 
-    private fun sessionText(sc: SessionContext, reports: List<EngineReport>, stopNanos: Long): String = buildString {
+    private fun sessionText(sc: SessionContext, reports: List<EngineReport>, stopNanos: Long, sync: Synchronizer.Result?,
+                            markList: List<Pair<Double, String>>): String = buildString {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
         appendLine("Triple Recorder session ${sc.name}")
         appendLine("started: ${fmt.format(Date(sc.wallMsAtT0))} (phone clock)")
@@ -427,6 +481,17 @@ object Hub : EngineEvents {
         appendLine("duration setting: " + if (durationS > 0) "${AppSettings.fmt(durationS)} s after every device recorded" else "until Stop")
         appendLine("(the 'every device recording' moment is checked every 0.2 s)")
         appendLine("app: Triple Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}); phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+        if (sessionNote.isNotEmpty()) appendLine("note: $sessionNote")
+        appendLine()
+        appendLine("SYNCHRONIZED FILES (synced/)")
+        if (sync == null) appendLine("  not written" + if (settings().syncOn) " (see log.txt)" else " (switched off in Settings)")
+        else appendLine(sync.lines.trimEnd().prependIndent("  "))
+        if (markList.isNotEmpty()) {
+            appendLine()
+            appendLine("MARKS (raw/markers.csv" + (if (sync != null) ", synced/markers.csv" else "") + ")")
+            for ((i, m) in markList.withIndex()) appendLine(String.format(Locale.US, "  %d %s: t = %.3f s", i + 1, m.second, m.first) +
+                (sync?.let { String.format(Locale.US, " -> synced sample %d (%.2f s)", Math.round((m.first - it.startS) * it.hz), m.first - it.startS) } ?: ""))
+        }
         appendLine()
         appendLine("RESULT")
         for (r in reports) appendLine("  ${r.kind.label}: " + when (r.lossless) { true -> "lossless"; false -> "SAMPLES LOST"; null -> "not checked" } + " - ${r.summary}")

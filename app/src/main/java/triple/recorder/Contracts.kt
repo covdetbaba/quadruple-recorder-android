@@ -67,7 +67,7 @@ interface EngineEvents {
 class SessionContext(
     /** Folder name of the session, e.g. "2026-11-27_16-05-12_bridge1_run03". */
     val name: String,
-    /** App-private folder of this session; an engine writes only into File(dir, kind.folder). */
+    /** App-private folder of this session; an engine writes only into folder(kind) (raw/<kind>). */
     val dir: File,
     /** SystemClock.elapsedRealtimeNanos() at Record: time zero of every t_s column. */
     val t0Nanos: Long,
@@ -75,8 +75,30 @@ class SessionContext(
     val wallMsAtT0: Long,
     val events: EngineEvents,
 ) {
-    fun folder(kind: Kind): File = File(dir, kind.folder).also { it.mkdirs() }
+    /** Where an engine writes its files as recorded: raw/<kind>. The synchronized files go to synced/. */
+    fun folder(kind: Kind): File = File(dir, "raw/" + kind.folder).also { it.mkdirs() }
 }
+
+/** How the synchronizer treats one column of a recorded CSV. */
+enum class ColMode {
+    /** A continuous signal: band-limited resampling. */
+    SIGNAL,
+    /** An angle in degrees or radians: unwrapped, resampled, wrapped back. */
+    ANGLE_DEG, ANGLE_RAD,
+    /** One of four quaternion parts (w, x, y, z in any order, grouped by [ColSpec.group]): sign-continuous, resampled, normalized. */
+    QUAT,
+    /** A count or state: the nearest sample. */
+    NEAREST,
+}
+
+/** One column to carry into the synchronized file: its header name, how to resample it, and the name it gets there. */
+class ColSpec(val name: String, val mode: ColMode, val outName: String = name, val group: Int = 0, val accel: Boolean = false)
+
+/**
+ * One recorded CSV the synchronizer puts on the common grid: [file] (under the session folder), the column with
+ * the session time in seconds ([timeColumn]), the columns to carry, and the [label] of the synchronized file.
+ */
+class SyncSource(val kind: Kind, val label: String, val file: java.io.File, val timeColumn: String, val columns: List<ColSpec>)
 
 /** What an engine reports after a recording. */
 class EngineReport(
@@ -89,6 +111,8 @@ class EngineReport(
     val summary: String,
     /** Lines for session.txt (settings used, per-device results, clock sync...). */
     val details: String,
+    /** The recorded files the synchronizer puts on the common grid (empty: none). */
+    val sources: List<SyncSource> = emptyList(),
 )
 
 interface DeviceEngine {

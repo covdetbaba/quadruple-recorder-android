@@ -1101,7 +1101,7 @@ class YostEngine internal constructor(
         val list = sessionUnits
         val st = sessionSettings
         val cap = maxLinks(st)
-        val dir = File(s.dir, Kind.YOST.folder)
+        val dir = s.folder(Kind.YOST)
         try {
             joinWorkers(progress)
             phase = Phase.FINISHING
