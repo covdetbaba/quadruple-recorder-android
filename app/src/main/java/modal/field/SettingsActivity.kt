@@ -733,7 +733,9 @@ class SettingsActivity : Activity() {
         val nearest = rates.indices.minByOrNull { abs(rates[it] - s.rateHz) } ?: 0
         seg(rate, rates.map { fmt(it) }, nearest, a) { i -> phone { it.rateHz = rates[i] } }
         help(rate, "Hz asked of Android for the accelerometer, gyroscope and magnetometer; the orientation sensor runs " +
-            "at its own top rate if that is lower. The measured rate is in the phone's info.txt." +
+            "at its own top rate if that is lower. Android gives the sensor's nearest rate at or above the one asked: " +
+            "the Galaxy A26 has no 100 Hz setting and gives 125 Hz for it (measured: 50 -> 50, 60 -> 62.5, 80-100 -> 125 Hz). " +
+            "Every sample keeps its own time on the shared clock; the measured rate is in the phone's info.txt." +
             (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " Saved now: ${fmt(s.rateHz)} Hz." else ""))
 
         val cal = card(page, "Calibration", a)

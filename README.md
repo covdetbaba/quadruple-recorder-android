@@ -14,20 +14,20 @@ does is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Tested on the phone (Galaxy A26, Android 16), 2026-11-27
 
-13 Yost sensors at 100 Hz + the ring at 100 Hz + the phone at 500 Hz, one Record press:
+13 Yost sensors + the ring (firmware 1.01.15) + the phone, one Record press, four recordings (2 x 120 s,
+2 x 60 s, each pair back to back on the held links), all lossless:
 
 | Device | Result |
 |---|---|
-| Yost, 13 sensors | 6423 rows each, no gaps, 100.00 Hz |
-| Ring | 6073 samples, 0 missed, one unbroken segment, link healthy (largest arrival delay 0.85 s) |
-| Phone | 31000 accelerometer and gyroscope rows at 498 Hz, no gaps (screen off too) |
-| Start | every device recording 2.3 s after Record |
+| Yost, 13 sensors | 12605 / 12545 / 6598 / 6515 rows each, no gaps, 100.00 Hz |
+| Ring | 12094 / 12116 / 6096 / 6098 samples, sample numbers 1..N without a jump, 0 missed, one segment, link at 15 ms throughout, longest arrival pause 0.13 s |
+| Phone | no gaps at 500 Hz and at the 100 Hz setting (which this phone runs at 125 Hz: its chip has no 100 Hz) |
+| Start | every device recording 3.4-4.0 s after Record (Yost start ~2 s, then the ring) |
 
-Two more 30 s recordings right after (on firmware 1.01.13) lost 10 ring samples each: about 15 s into its
-stream the ring asked for a slow (120 ms) link, Android sometimes took ~4 s to switch back, and the ring's
-sender could not send faster than it samples, so the backlog overflowed. Fixed in the ring's firmware
-**Stage H (1.01.15)**: no slow-link request while streaming, and a sender that catches up (up to ~135
-samples/s after a pause). See the ring results below.
+Earlier the same day, on ring firmware 1.01.13, two 30 s runs lost 10 ring samples each: about 15 s into
+its stream the ring asked for a slow (120 ms) link, Android sometimes took ~4 s to switch back, and the
+ring's sender could not send faster than it samples. Fixed in the ring's firmware **Stage H (1.01.15)**:
+no slow-link request while streaming, and a sender that catches up after a Bluetooth pause.
 
 ## Build
 
