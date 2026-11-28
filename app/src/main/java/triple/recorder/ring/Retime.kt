@@ -9,8 +9,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The re-timing of [RingFiles.retime] (same segments, same fit, same output, byte for byte), done in
- * two streaming passes. RingFiles.retime holds every row as split strings, about 1 kB per row: a
+ * The re-timing of [RingFiles.retime] (same segments, same fit, same output), done in two streaming
+ * passes, with t_s written to 1 us (6 decimals) instead of 1 ms: the times lie on the fitted timeline
+ * a + seq / rate, and the synchronizer resamples from them (1 ms steps would add up to +-0.5 ms of
+ * timing noise, -27 dB of the signal at 25 Hz). RingFiles.retime holds every row as split strings, about 1 kB per row: a
  * 30 min recording at 100 Hz (180 000 rows) would need more than the app's heap, and an
  * OutOfMemoryError while saving would end the whole app (and every other device's download).
  *
@@ -151,7 +153,7 @@ internal object Retime {
                         val t = g.a + seqs[j].toDouble() / g.rate
                         val unix = wallAtT0Ms + Math.round(t * 1000)
                         val row = c.toMutableList()
-                        row[iT] = String.format(Locale.US, "%.3f", t)
+                        row[iT] = String.format(Locale.US, "%.6f", t)
                         row[iU] = unix.toString()
                         row[iIso] = iso.format(Date(unix))
                         w.write(row.joinToString(","))

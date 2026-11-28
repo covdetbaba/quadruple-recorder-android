@@ -77,23 +77,48 @@ devices held together (`check_session.py --lag`) gives the actual cross-device o
 Engines write their files as recorded to `raw/<kind>/` and hand each CSV to the synchronizer as a
 `SyncSource` (file, time column, and per column a `ColMode`: SIGNAL, ANGLE_DEG / ANGLE_RAD, QUAT, NEAREST;
 `accel` marks the columns that go into `all_accel.csv`; Yost columns are taken by position because two
-channels can share a name). After every engine finished, `Synchronizer.run`:
+channels can share a name). After every engine finished, `Synchronizer.run(sc, reports, marks, hz, log, warn)`:
 
-1. reads each file's span (min and max `t_s`) and its own rate (1 / median interval);
-2. sets the grid: start = the latest first sample + 17 input samples of the slowest source (the kernel is
-   full there), end = the earliest last sample - the same margin; sample k at start + k / rate;
-3. per source, one at a time: windowed sinc (Blackman, +-16 input samples, cutoff 0.9 x the lower Nyquist
-   rate, weights normalized), evaluated over the real sample times, so uneven timing and different rates
-   are handled the same way. Angles are unwrapped first and wrapped back; the four quaternion parts are
-   made sign-continuous, resampled and normalized; NEAREST takes the closest sample; a window with no
-   sample (a gap) gives NaN;
+1. reads each file's times: rows, data span (min and max `t_s`) and its own rate (1 / median interval). A
+   source under 5 Hz (a ring on stock firmware streams about 1 Hz) or one with fewer than 2 readable rows is
+   left out with a warning;
+2. sets the grid from the sources that cover the run: start = the latest first sample + margin, end = the
+   earliest last sample - margin, margin = that source's kernel half-width + one of its intervals; sample k
+   at start + k / rate. A source that starts more than 15 s after the median first sample or ends more than
+   10 s before the median last sample is partial: it does not set the span, its file is NaN outside its data,
+   and a problem line names it with its span ("yost_YL-TSS-0715 ended 240.1 s early: NaN after sample 6012").
+   The normal stagger (the ring 3-4 s after the Yost sensors, phone and ring stopping about 2 s before them)
+   is not partial: sample 0 is the moment every device has data;
+3. per source, one at a time: read into arrays of its exact size (values as floats, what the devices
+   record; doubles for NEAREST columns, copied exactly, and for values written with more digits than a float
+   holds), resampled, and streamed row by row into its file. Kernel: Blackman-windowed sinc over +-16 samples
+   of min(source rate, grid rate), so the same 0.16 s at 100 Hz for a 100, 125 or 500 Hz source; cutoff 0.9 x
+   half of that rate; each sample weighted by its share of the time axis (half its two intervals), so uneven
+   spacing is integrated correctly. A row is computed only where the window is covered: a sample within 1.5
+   intervals of each window edge and no step over 1.5 intervals inside it. Otherwise SIGNAL, ANGLE and QUAT
+   values are NaN: a gap is never bridged. Angles are unwrapped inside the window and wrapped back; the four
+   quaternion parts are made sign-continuous inside the window, normalized, and kept sign-continuous from row
+   to row; NEAREST takes the nearest sample within the half-width, else NaN;
 4. writes `sample,t_s,...` (t_s from integers, so sample 100 at 100 Hz is exactly 1.00; values with a
-   hand-written fixed-decimal formatter), then `all_accel.csv` by reading the synced files back row by row
-   (memory stays at one source), `markers.csv` and `info.txt`.
+   hand-written fixed-decimal formatter), then `all_accel.csv` by reading the synced files back row by row,
+   `markers.csv` (`in_synced` = 0 for a mark before sample 0 or after the last row, with a problem line) and
+   `info.txt` (each source's measured rate, data span, cutoff and NaN count; which source set sample 0 and
+   which the last row; the problems);
+5. writes into `synced.incomplete/` and renames it to `synced/` only when everything is written. It never
+   throws: on any failure (also out of memory) it deletes both folders, calls `warn` with the reason and
+   returns null. Problems found while writing go to `warn` and to `Result.problems`. File names are unique per
+   source, without regard to case (two rings: `ring_<folder>`, the folder name carries the address digits).
 
-Response (100 Hz grid): 1.000 to 35 Hz, 0.96 at 40 Hz, 0.5 at 45 Hz, for 100 Hz and 125 Hz sources alike
-(`SynchronizerTest`). Checked on the 2026-11-27 20:38 recording (13 Yost + ring + phone, 45 s): 17 files,
-4528 rows each, sample 0 at session time 3.82 s, no NaN.
+The ring's `t_s` is written to 1 us (6 decimals) since this change: rounded to 1 ms it put up to +-0.5 ms of
+timing noise into the resampling (-27 dB of the signal at 25 Hz).
+
+Response (100 Hz grid, `SynchronizerTest`): 1.000 to 35 Hz, 0.96 at 40 Hz, 0.50 at 45 Hz, the same for 100,
+125 and 500 Hz sources; 60 Hz is removed from a source fast enough to carry it. A sine resampled across 1-,
+4- and 100-sample gaps is NaN wherever a missing sample lies in the window and within 1e-3 of its amplitude
+everywhere else. Memory and time: 13 Yost x 30 min at 100 Hz plus the phone at 500 Hz (263 MB of CSV) were
+synchronized in 6 s on the PC within a 48 MB heap (largest single source: the phone, 0.9 M rows). The
+earlier version was checked on the 2026-11-27 20:38 recording (13 Yost + ring + phone, 45 s: 17 files, 4528
+rows each, sample 0 at session time 3.82 s, no NaN); this version is not yet checked on a phone recording.
 
 ## Build notes
 

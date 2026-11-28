@@ -128,35 +128,54 @@ Files that are no longer in Documents (moved or deleted in My Files) are left ou
 ### Synchronized files (`synced/`)
 
 The devices do not start at the same instant (the phone at once, the Yost sensors after about 1 s, the
-ring after about 4 s) and they do not tick together (the Yost sensors and the ring run near 100 Hz on
-their own clocks, this phone's sensors at 125 Hz). The `synced/` folder puts all of them on ONE grid:
+ring after about 4 s) and they do not tick together (each runs on its own clock at its own rate; `info.txt`
+lists each device's measured rate). The `synced/` folder puts all of them on ONE grid:
 
 - every file starts at `sample` 0, `t_s` 0.00, and all files have the same number of rows;
-- sample 0 is the same instant in every file: the first moment every device had recorded;
+- sample 0 is the same instant in every file: the first moment every device had recorded (`info.txt` names
+  the device that set it, and the one that set the last row);
 - at 100 Hz, sample 100 is 1.00 s, sample 200 is 2.00 s, and so on (rate in Settings: 50, 100 or 200 Hz);
-- `yost_YL-TSS-07xx.csv`, `ring.csv`, `phone_accel.csv`, `phone_gyro.csv`, `phone_orientation.csv`:
-  each device's values on that grid (the Yost timestamp column is left out);
+- `yost_YL-TSS-07xx.csv`, `ring.csv` (with two rings: `ring_<its raw folder>.csv`), `phone_accel.csv`,
+  `phone_gyro.csv`, `phone_orientation.csv`: each device's values on that grid (the Yost timestamp column is
+  left out);
 - `all_accel.csv`: the acceleration of every device side by side in g (`yost_YL-TSS-0711_x`, ...,
   `ring_x`, ..., `phone_accel_x`, ...), ready for a cross-check or a hammer-tap alignment;
-- `markers.csv`: each mark's session time, synced time and sample number; `info.txt`: how it was made.
+- `markers.csv`: each mark's session time, synced time, sample number and `in_synced` (1 = that sample is in
+  the files; 0 = the mark was made before sample 0 or after the last row); `info.txt`: how it was made, each
+  device's rate, data span and empty values, and any problems.
 
 How: each column is resampled from its real sample times onto the grid with a band-limited
-(windowed-sinc) filter. It is flat up to about 35 Hz at 100 Hz, so modal content is not changed, and a
-faster source cannot alias. Quaternions stay unit length, angles are unwrapped, whole numbers take the
-nearest sample. A gap in a device's file (none so far) would be left empty (`NaN`), never filled in. The
-files in `raw/` are kept exactly as recorded and remain the reference.
+(windowed-sinc) filter of the same length in time for every device. It is flat up to 35 Hz at 100 Hz (0.96
+at 40 Hz), the same for a 100, 125 or 500 Hz device, so modal content is not changed, and a faster device
+cannot alias. Quaternions stay unit length, angles are unwrapped, whole numbers take the nearest sample. A
+value is computed only where the device's samples cover the filter's whole window (0.16 s each side at
+100 Hz). Around a gap in a device's file, and before or after its data, it is left empty (`NaN`), never
+filled in. A device slower than 5 Hz (a ring on stock firmware) is left out of `synced/`, and the app says
+so. The files in `raw/` are kept exactly as recorded and remain the reference.
+
+**A device that stops early or starts late** (a Yost battery that dies, a ring whose link is lost for good)
+does not shorten the others. If it started more than 15 s after the others or stopped more than 10 s before
+them, its file is `NaN` outside its data, and `info.txt` and session.txt name it with its span. The normal
+stagger (the ring a few seconds after the Yost sensors) is not such a case.
+
+If the synchronized files cannot be written (the devices recorded together for too short a time, or an
+error), there is no `synced/` folder at all, never a partial one, and the reason is in session.txt and
+log.txt; `raw/` is complete either way.
 
 **Hammer tap:** press **Mark** at the tap (or tap with the phone in view of the Yost sensors' charts):
-the mark's sample number in `synced/markers.csv` tells you where to look in every file.
+the mark's sample number in `synced/markers.csv` tells you where to look in every file. Check `in_synced`:
+a mark made while the devices were still starting is before sample 0 and in no synced file (its time is
+still in `raw/markers.csv`).
 
 **Time:** every raw `t_s` counts seconds from the Record press on the phone's elapsed-time clock. Phone
 samples carry the sensor driver's own timestamps. Ring samples are evenly spaced at the chip's measured
-rate, fitted to their arrival times. Yost samples use the sensor's microsecond clock, set at Record and
-measured again at Stop; the drift between the two is corrected linearly. `raw/yost/info.txt` gives each
-sensor's measurement round trip (the bound on its offset error).
+rate, fitted to their arrival times (written to 1 us). Yost samples use the sensor's microsecond clock, set
+at Record and measured again at Stop; the drift between the two is corrected linearly. `raw/yost/info.txt`
+gives each sensor's measurement round trip (the bound on its offset error).
 
 **Phone orientation** is Android's own sensor fusion (about 125 Hz); it sometimes skips an update. That is
-reported, not counted as a loss: the accelerometer and gyroscope it is computed from are complete.
+reported, not counted as a loss: the accelerometer and gyroscope it is computed from are complete. In
+`synced/phone_orientation.csv` each skip leaves about 0.3 s empty (`NaN`), and `info.txt` counts the rows.
 
 ## Settings (gear at the top right)
 
