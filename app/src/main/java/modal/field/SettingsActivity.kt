@@ -336,7 +336,9 @@ class SettingsActivity : Activity() {
             if (v != null) yost { it.maxLinks = v }
             why
         }
-        help(log, "More sensors than this are started in batches and let go while they record.")
+        help(log, "Between recordings the sensors stay connected, so Record starts them in a few seconds. While they " +
+            "record, only the charted sensor stays connected (the ring's 100 Hz stream needs the radio); the others " +
+            "are reconnected at Stop, one at a time, and downloaded. More sensors than this number are started in batches.")
 
         val ch = card(page, "Channels", a)
         help(ch, "Recorded by every sensor without its own list. The sensor's microsecond timestamp is always first: " +
