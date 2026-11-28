@@ -39,6 +39,7 @@ after saving (20-17-12, also right after: 3.4 s).
 | 20-21 .. 20-22 | phone rate asked 99 / 90 / 80 / 60 / 50 Hz | got 124.9 / 124.8 / 124.9 / 62.4 (gyro 124.8) / 50.0 Hz: the A26's chip has no 100 Hz; Android picks the nearest supported rate at or above the one asked |
 | 21-50-11 | synchronized output (build after 1.2), 30 s, two marks over adb 10 s apart | all lossless (13 x 3525 rows, ring 3088 samples 1..3088, phone 124.9 Hz no gaps); `synced/`: 18 files, 3039 rows each from sample 0 = 0.00 s (session 3.462 s), marks at samples 590 and 1590 |
 | 23-17-38 | 1.3 candidate after the review fixes, 60 s, marks at 5 s and 40 s | all lossless (13 x 6589 rows, ring 6096 samples 1..6096 with microsecond times, phone 124.8 Hz no gaps); `synced/`: 18 files, 6040 rows each from sample 0 (session 3.848 s, set by the ring), no empty values; marks at samples 580 and 4083 |
+| 23-44-37 | 1.3 (final code), 40 s, marks 20 s apart | all lossless (13 x 4548 rows, ring 4078 samples 1..4078, phone 124.8 Hz no gaps); `synced/`: 18 files, 4031 rows each from sample 0 (session 3.727 s, set by the ring), no empty values; marks at samples 565 and 2566 |
 
 ## What these runs established
 

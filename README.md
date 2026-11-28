@@ -12,8 +12,14 @@ motion):
 Every file as recorded (`raw/`) has a `t_s` column counting seconds from the start of the recording (the
 moment Record starts the devices, after the countdown when one is set), on the phone's clock, so the three
 devices line up without any manual sync. The synchronized files (`synced/`) put every device on one grid:
-sample k at t = k / rate from sample 0, the same instant in every file. Three live charts (one Yost sensor
-at a time, the ring, the phone) show that everything is running while the test is on.
+sample k at t = k / rate from sample 0, the same instant in every file (at 100 Hz: sample 100 = 1.00 s), all
+files the same length, a gap left empty rather than filled in. Three live charts (one Yost sensor at a time,
+the ring, the phone) show that everything is running while the test is on.
+
+Field-tool features: a **Mark** button (hammer taps, walk start / end: each mark gets its sample number in
+the synchronized files), a start **countdown**, a **touch lock** for the pocket, **recording with the screen
+locked** (and the screen shown over the lock screen), **light / dark theme**, a note per test, start and stop
+beeps, a **Recordings** list with **ZIP** sharing, and every device setting.
 
 <img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring and the phone connected"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: three live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
 
@@ -22,9 +28,14 @@ at a time, the ring, the phone) show that everything is running while the test i
 Get **`Triple_Recorder_<version>.apk`** from the [Releases](../../releases) page, open it on the phone and
 allow the install. Android 10 or later with Bluetooth LE.
 
-## Status (2026-11-27)
+## Status (2026-11-28, version 1.3)
 
-Tested on a Samsung Galaxy A26 (Android 16) with the full setup. Four full-setup recordings with ring firmware
+Version 1.3 on the Galaxy A26 with the full setup (13 Yost + ring + phone), 60 s with two marks: every device
+lossless (13 x 6589 rows, ring 6096 samples 1..6096, phone no gaps); `synced/` 18 files, 6040 rows each from
+sample 0 = 0.00 s, no empty values; both marks inside the files. Two independent review passes (39 and 9
+findings) were fixed before release; 218 unit tests.
+
+Earlier (1.1-1.2): four full-setup recordings with ring firmware
 1.01.15 (2 x 120 s and 2 x 60 s, each pair back to back) were all lossless, and so was a 45 s check of the
 renamed 1.2 build (start 4.2 s, 13 x 5059 rows, ring 4576 samples, 0 missed):
 
@@ -41,7 +52,8 @@ Every recording made while building it, with what each one taught, is in [docs/T
 
 1. Switch on the Yost sensors, put the ring on (off its charger), open the app.
 2. **Scan**, then **Connect**: all chips turn "ready" (about 20 s for 13 sensors).
-3. **Record**: the phone starts at once, the Yost sensors set their clocks and start (~2 s), then the ring.
+3. **Record** (optionally after a countdown): the phone starts at once, the Yost sensors set their clocks and
+   start (~2 s), then the ring. Press **Mark** at each hammer tap.
 4. **Stop**: the ring and the phone stop, the Yost sensors are reconnected one at a time and downloaded.
    The files go to `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` (`raw/`, `synced/`), with
    `session.txt` giving the verdict per device type.

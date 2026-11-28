@@ -86,6 +86,8 @@ its charger, a link lost, a start that failed).
 
 ## Recordings
 
+<img src="images/screen_recordings.png" width="220" alt="Recordings: share a recording again as one ZIP or as files"> <img src="images/screen_light.png" width="220" alt="The light theme">
+
 The list button at the top (left of the gear) opens **Recordings**: every recording made with the app, newest
 first, with its date, length, file count, each device type's verdict, the synchronized rows and the marks. A
 note in amber says why the synchronized files were not written, or what was found while they were. Tap a card
@@ -180,7 +182,7 @@ reported, not counted as a loss: the accelerometer and gyroscope it is computed 
 
 ## Settings (gear at the top right)
 
-<img src="images/settings_general.png" width="200" alt="General"> <img src="images/settings_yost.png" width="200" alt="Yost: rate and channels"> <img src="images/settings_yost_sensors.png" width="200" alt="Yost: live chart and sensor settings"> <img src="images/settings_ring.png" width="200" alt="Ring"> <img src="images/settings_phone.png" width="200" alt="Phone">
+<img src="images/settings_general.png" width="200" alt="General"> <img src="images/settings_yost.png" width="200" alt="Yost: rate and channels"> <img src="images/settings_yost_sensors.png" width="200" alt="Yost: live chart and sensor settings"> <img src="images/settings_ring.png" width="200" alt="Ring"> <img src="images/settings_phone.png" width="200" alt="Phone"> <img src="images/settings_sync_lock.png" width="200" alt="General: note, synchronized files, recording with the screen locked">
 
 Changes save as you make them. During a recording they apply to the next one.
 
@@ -202,6 +204,8 @@ Changes save as you make them. During a recording they apply to the next one.
 
 **Theme** (General > Theme): Dark (the default, for night work and less glare), Light (reads better in
 sunshine) or Follow phone (the phone's dark mode). The screens change at once.
+
+<img src="images/screen_about.png" width="200" alt="About and license">
 
 **About and license** (at the end of General) shows the version, the copyright, the license terms and the
 third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICES.md` in the repository).
