@@ -78,3 +78,14 @@ devices held together (`check_session.py --lag`) gives the actual cross-device o
   without a new default member: AbstractMethodError on the phone). Make release builds clean.
 - This PC's PATH has a stray quote that breaks Gradle's test JVM: strip it in the process (README).
 - Signing: `keystore.properties` + `keystore/modalfield.jks` (git-ignored); same key for debug and release.
+
+## Versions
+
+| Version | Date | What |
+|---|---|---|
+| 1.0 | 2026-11-27 | First build, named "Modal Field": one Record button for 13 Yost IMUs, the ring and the phone; three live charts; all settings |
+| 1.1 | 2026-11-27 | Yost links let go while the ring streams (only the charted one kept), ring started after the Yost start and stopped first; ring queue check; review fixes; phone 100 Hz default; ring accelerometer file only; one more connect round for a Yost sensor Android refused (status 133); Yost set up again in the background after saving |
+| 1.2 | 2026-11-27 | Renamed **Triple Recorder** (package `triple.recorder`, files in `Documents/Triple_Recorder`, log tag `TRIPLE`); a new app id, so it installs next to an old "Modal Field" (which can be removed) |
+
+Ring firmware used: Stage H `RT12CR2_1.01.15` (Modal Ring repo). Each ring sample keeps the arrival time of its
+own packet and the re-timing treats a Bluetooth pause as a gap only if the timeline shifts after it (1.1).

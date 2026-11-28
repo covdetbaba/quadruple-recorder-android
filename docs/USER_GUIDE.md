@@ -1,5 +1,7 @@
 # Triple Recorder: user guide
 
+<img src="images/screen_ready.png" width="220" alt="Ready"> <img src="images/screen_recording.png" width="220" alt="Recording"> <img src="images/screen_saved.png" width="220" alt="Saved">
+
 ## Before a field test
 
 1. Switch on the 13 Yost sensors and keep them within a few metres of the phone while connecting.
@@ -60,6 +62,8 @@ sensor's measurement round trip (the bound on its offset error).
 reported, not counted as a loss: the accelerometer and gyroscope it is computed from are complete.
 
 ## Settings (gear at the top right)
+
+<img src="images/settings_general.png" width="200" alt="General"> <img src="images/settings_yost.png" width="200" alt="Yost: rate and channels"> <img src="images/settings_yost_sensors.png" width="200" alt="Yost: live chart and sensor settings"> <img src="images/settings_ring.png" width="200" alt="Ring"> <img src="images/settings_phone.png" width="200" alt="Phone">
 
 Changes save as you make them. During a recording they apply to the next one.
 

@@ -1,0 +1,49 @@
+# Phone tests, 2026-11-27
+
+Every recording made while the app was built, on a Samsung Galaxy A26 (SM-A266M, Android 16) with
+13 Yost TSS-3 sensors (YL-TSS-0711 .. 071D), a COLMI Ring 2 and the phone's own sensors. Driven over
+USB with `tools/field_run.py`, checked with `tools/check_session.py` and `tools/ring_lag.py`. The numbers
+are copied from each session's `session.txt` (the app's own verdict). Times are seconds from the
+Record press. "Start" = when every device was recording.
+
+## The final setup (ring firmware 1.01.15, app as released)
+
+| Session | Length | Start | Yost (13) | Ring | Phone |
+|---|---|---|---|---|---|
+| 19-53-47 | 120 s | 3.4 s | 12605 rows each, no gaps | 12094 samples, 0 missed, one segment | 498 Hz, no gaps |
+| 19-59-44 (right after) | 120 s | 6.3 s | 12545 rows each, no gaps | 12116 samples, 0 missed, one segment | 498 Hz, no gaps |
+| 20-13-29 | 60 s | 4.0 s | 6598 rows each, no gaps | 6096 samples, 0 missed, one segment | 124.9 Hz (100 asked), no gaps |
+| 20-17-12 (right after) | 60 s | 3.4 s | 6515 rows each, no gaps | 6098 samples, 0 missed, one segment | 124.9 Hz, no gaps |
+
+Ring in these four: sample numbers 1..N with no jump, link at 15 ms all the time (no slow-link request),
+longest arrival pause 0.11-0.13 s, largest arrival delay 0.59-0.90 s. The 6.3 s start of 19-59-44 was the
+Yost sensors being set up again after the reconnect at Stop; the app now does that in the background
+after saving (20-17-12, also right after: 3.4 s).
+
+## How it got there
+
+| Session | What was tried | Result |
+|---|---|---|
+| 17-05-19, 17-09-24 | phone alone, 500 Hz, 30 s and 60 s (screen off) | accelerometer and gyroscope 497.8 Hz, no gaps; orientation (Android's fusion, ~125 Hz) skips a few updates: reported, not counted as a loss |
+| 17-12-27 | first full run: 13 Yost connected one by one at Record (batch mode), ring 1.01.13 | Yost no gaps; every device only at 34.6 s; ring backlog up to 4 s while the Yost sensors connected: not lossless |
+| 17-19-07, 17-24-42 | ring + phone, no Yost | ring lossless (6031, 6037 samples) |
+| 17-26-16 | (the app crashed when the first Yost chart appeared: a stale incremental build; release builds are clean builds since) | phone only |
+| 17-30-30 | 13 Yost links held during the recording (balanced) | Yost no gaps; ring starved and stalled: 20 missed, 11 segments |
+| 17-34-40 | ring + phone, 13 Yost switched on but not connected | ring lossless (6076) |
+| 17-40-42 | 13 Yost links held at low power | ring starved again; Yost clock round trip 240 ms |
+| 17-44-51 | ring + one Yost link read 10 times a second | ring lossless (6084), that Yost sensor 6161 rows no gaps |
+| 18-35-47 | new cycle: Yost started then let go except the charted one | all lossless (13 x 6423, ring 6073) |
+| 18-40-32, 18-43-02 | the same, back to back, 30 s | Yost and phone lossless; ring lost 10 each: ~15 s into its stream the ring asked for a 120 ms link and Android took ~4 s to switch back; the ring's sender could not catch up (firmware) |
+| 19-37-33 | ring firmware Stage H (1.01.15) | no slow-link request; the ring caught up after a 2.1 s Bluetooth pause; sample numbers 46..12104 without a jump and the timeline the same before and after the pause, so nothing was lost, but the app's re-timing split it into 3 segments (a catch-up burst had taken its first packet's time). Fixed in the app; the four runs above use the fix |
+| 20-21 .. 20-22 | phone rate asked 99 / 90 / 80 / 60 / 50 Hz | got 124.9 / 124.8 / 124.9 / 62.4 (gyro 124.8) / 50.0 Hz: the A26's chip has no 100 Hz; Android picks the nearest supported rate at or above the one asked |
+
+## What these runs established
+
+- Yost onboard recording was lossless in every run (13 sensors), also with one link read during logging.
+- The ring at 100 Hz is lossless only while no other Bluetooth link is busy or held in numbers: one
+  charted Yost link is fine, 13 held links or Yost connections during its stream are not. Hence the
+  order: Yost start (~2 s) and release, then the ring; at Stop the ring first, then the Yost reconnects.
+- The ring firmware had to change (Stage H): no slow-link request while streaming, and a sender that
+  does not wait 20 ms after each refused packet.
+- The phone's accelerometer and gyroscope have no hardware buffer: the app keeps the CPU awake while
+  recording; no gaps at 50-500 Hz, screen on or off.

@@ -14,28 +14,15 @@ keystore.properties
 *.jks
 *.keystore
 
-# Firmware images: the vendor's stock file and everything built from it stay local
-*.bin
-firmware/listing.txt
-firmware/refs_state.txt
-
-# Phone test output from tools/
+# Phone test output from tools/ (recordings stay on the PC)
 phone_runs/
 *.log
-test_run*.txt
-build_*.txt
 
 # Python
 __pycache__/
 *.pyc
 venv/
 .venv/
-
-# PC and third-party script output
-pc/recordings/
-third_party/edgeimpulse-colmi-r02/config.json
-third_party/edgeimpulse-colmi-r02/raw_data/
-third_party/edgeimpulse-colmi-r02/graphs/
 
 # agent worktrees
 .claude/

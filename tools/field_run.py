@@ -113,7 +113,7 @@ for perm in ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_
 adb("shell", "svc", "bluetooth", "enable", check=False)
 for p in adb("shell", "pm", "list", "packages").splitlines():
     name = p.replace("package:", "")
-    if re.search(r"qring|cq.ring", name, re.I) or name in ("colmi.recorder", "tss3.recorder"):
+    if re.search(r"qring|cq.ring", name, re.I) or name in ("colmi.recorder", "tss3.recorder", "modal.field"):
         say(f"closing {name} so it lets go of its devices")
         adb("shell", "am", "force-stop", name, check=False)
 
