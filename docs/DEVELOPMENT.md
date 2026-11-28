@@ -6,7 +6,9 @@ Kotlin, no third-party libraries, minSdk 29, targetSdk 34, programmatic UI. Pack
 
 | Path | What |
 |---|---|
-| `Contracts.kt` | `DeviceEngine` (what every device type offers), `DeviceStatus`, `LiveSource`, `SessionContext`, `EngineReport` |
+| `Contracts.kt` | `DeviceEngine` (what every device type offers), `DeviceStatus`, `LiveSource`, `SessionContext`, `EngineReport`, and what an engine hands the synchronizer (`SyncSource`, `ColSpec`, `ColMode`) |
+| `Synchronizer.kt` | after the save: every engine's files onto one grid from sample 0 (`synced/`) |
+| `History.kt` | the list of past recordings (Recordings screen) |
 | `Hub.kt` | the one coordinator: scan, connect, record, the start order, auto-stop, stop order, session.txt, export to Documents |
 | `Radio.kt` | the app-wide Bluetooth connect lock (Android fails parallel connects with status 133) |
 | `FieldService.kt` | foreground service (connectedDevice, or health without the Bluetooth permission) and the wake lock |
@@ -69,6 +71,29 @@ are corrected linearly between the two. The TSS-3's command round trip over Blue
 at high priority (the sensor's own relay), so the stated bound is +-42 ms; the offsets measured at start
 and stop of a 64 s run agreed within -8..+3 ms, so the real scatter is a few ms. A tap test with the
 devices held together (`check_session.py --lag`) gives the actual cross-device offset.
+
+## Synchronized output
+
+Engines write their files as recorded to `raw/<kind>/` and hand each CSV to the synchronizer as a
+`SyncSource` (file, time column, and per column a `ColMode`: SIGNAL, ANGLE_DEG / ANGLE_RAD, QUAT, NEAREST;
+`accel` marks the columns that go into `all_accel.csv`; Yost columns are taken by position because two
+channels can share a name). After every engine finished, `Synchronizer.run`:
+
+1. reads each file's span (min and max `t_s`) and its own rate (1 / median interval);
+2. sets the grid: start = the latest first sample + 17 input samples of the slowest source (the kernel is
+   full there), end = the earliest last sample - the same margin; sample k at start + k / rate;
+3. per source, one at a time: windowed sinc (Blackman, +-16 input samples, cutoff 0.9 x the lower Nyquist
+   rate, weights normalized), evaluated over the real sample times, so uneven timing and different rates
+   are handled the same way. Angles are unwrapped first and wrapped back; the four quaternion parts are
+   made sign-continuous, resampled and normalized; NEAREST takes the closest sample; a window with no
+   sample (a gap) gives NaN;
+4. writes `sample,t_s,...` (t_s from integers, so sample 100 at 100 Hz is exactly 1.00; values with a
+   hand-written fixed-decimal formatter), then `all_accel.csv` by reading the synced files back row by row
+   (memory stays at one source), `markers.csv` and `info.txt`.
+
+Response (100 Hz grid): 1.000 to 35 Hz, 0.96 at 40 Hz, 0.5 at 45 Hz, for 100 Hz and 125 Hz sources alike
+(`SynchronizerTest`). Checked on the 2026-11-27 20:38 recording (13 Yost + ring + phone, 45 s): 17 files,
+4528 rows each, sample 0 at session time 3.82 s, no NaN.
 
 ## Build notes
 

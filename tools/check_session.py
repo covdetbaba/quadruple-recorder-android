@@ -54,6 +54,42 @@ def magnitude(head, rows, names):
     return np.sqrt(sum(c * c for c in cols))
 
 
+def check_synced(root):
+    """synced/: every file starts at sample 0 / t 0, counts 0, 1, 2 ..., t = sample / rate, same rows, no NaN."""
+    d = os.path.join(root, "synced")
+    files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")) if os.path.basename(f) != "markers.csv")
+    if not files:
+        print("  synced| no synchronized files")
+        return True
+    ok = True
+    counts = set()
+    rate = None
+    for f in files:
+        head, rows = read(f)
+        name = os.path.basename(f)
+        if not rows or head[:2] != ["sample", "t_s"]:
+            print(f"  [BAD] synced {name}: no rows or no sample,t_s header"); ok = False; continue
+        k = np.array([float(r[0]) for r in rows])
+        t = np.array([float(r[1]) for r in rows])
+        if rate is None and len(t) > 1:
+            rate = 1.0 / (t[1] - t[0])
+        nan = sum(1 for r in rows for v in r[2:] if v.lower() == "nan")
+        good = k[0] == 0 and t[0] == 0 and np.all(np.diff(k) == 1) and rate is not None and np.allclose(t, k / rate, atol=1e-6) and nan == 0
+        counts.add(len(rows))
+        if not good:
+            print(f"  [BAD] synced {name}: first sample {k[0]:.0f} at {t[0]} s, NaN {nan}"); ok = False
+    if len(counts) > 1:
+        print(f"  [BAD] synced files differ in rows: {sorted(counts)}"); ok = False
+    n = max(counts) if counts else 0
+    print(f"  synced| {len(files)} files, {n} rows each, sample 0 = 0.00 s, {rate:.0f} Hz, {(n - 1) / rate:.2f} s" if ok and rate
+          else "  synced| see BAD lines")
+    m = os.path.join(d, "markers.csv")
+    if os.path.exists(m):
+        for line in open(m, encoding="utf-8").read().splitlines()[1:]:
+            print("  synced| mark " + line)
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
@@ -64,12 +100,14 @@ def main():
     mags = {}
     print(f"session {os.path.basename(os.path.normpath(root))}")
     st = os.path.join(root, "session.txt")
+    # files as recorded: raw/<kind> since 1.3 (the session root before)
+    raw = os.path.join(root, "raw") if os.path.isdir(os.path.join(root, "raw")) else root
     if os.path.exists(st):
         for line in open(st, encoding="utf-8"):
             if re.search(r"(?i)lossless|lost|not checked|every device|Stop pressed", line):
                 print("  session| " + line.rstrip())
 
-    for f in sorted(glob.glob(os.path.join(root, "yost", "*.csv"))):
+    for f in sorted(glob.glob(os.path.join(raw, "yost", "*.csv"))):
         head, rows = read(f)
         if not rows:
             print(f"  [GAP] yost {os.path.basename(f)}: no rows"); ok = False; continue
@@ -81,7 +119,7 @@ def main():
         if len(acc) == 3:
             mags["yost " + os.path.basename(f)] = (t, magnitude(head, rows, acc))
 
-    for f in sorted(glob.glob(os.path.join(root, "ring", "*", "accel.csv"))):
+    for f in sorted(glob.glob(os.path.join(raw, "ring", "*", "accel.csv"))):
         head, rows = read(f)
         name = os.path.basename(os.path.dirname(f))
         if not rows:
@@ -98,7 +136,7 @@ def main():
             ok &= jumps == 0
 
     for name in ("accel", "gyro", "orientation", "mag"):
-        f = os.path.join(root, "phone", name + ".csv")
+        f = os.path.join(raw, "phone", name + ".csv")
         if not os.path.exists(f):
             continue
         head, rows = read(f)
@@ -119,6 +157,8 @@ def main():
         a = max(s[0] for s in spans.values())
         b = min(s[1] for s in spans.values())
         print(f"  common window of all files: {a:.3f} .. {b:.3f} s ({b - a:.2f} s)")
+
+    ok &= check_synced(root)
 
     if "--lag" in sys.argv and len(mags) >= 2:
         print("  time offsets from |a| cross-correlation (positive = this device's events appear later):")

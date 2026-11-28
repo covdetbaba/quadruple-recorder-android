@@ -43,19 +43,45 @@ The result card says per device type whether every sample was kept ("lossless") 
 
 | File | Content |
 |---|---|
-| `session.txt` | start time, when every device recorded, the stop, the verdict per device type, then each type's details |
+| `synced/` | **start here**: every device on one grid (see below) |
+| `session.txt` | start time, when every device recorded, the stop, the verdict per device type, the synchronized files, the marks, then each type's details |
 | `log.txt` | everything the app said during the session |
-| `yost/YL-TSS-07xx.csv` | `t_s`, the sensor's own timestamp in microseconds (`time64`), then the channels chosen in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected accel in g `cAx,cAy,cAz`, corrected gyro in rad/s `cGx,cGy,cGz`), at the logging rate |
-| `yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
-| `ring/<ring>/accel.csv` | `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival of its packet) |
-| `ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
-| `phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
-| `phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
+| `raw/yost/YL-TSS-07xx.csv` | as recorded: `t_s`, the sensor's own timestamp in microseconds (`time64`), then the channels chosen in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected accel in g `cAx,cAy,cAz`, corrected gyro in rad/s `cGx,cGy,cGz`), at the logging rate |
+| `raw/yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
+| `raw/ring/<ring>/accel.csv` | as recorded: `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival of its packet) |
+| `raw/ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
+| `raw/phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | as recorded: `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
+| `raw/phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
+| `raw/markers.csv` | the marks made during the recording (Mark button): number, label, `t_s` |
 
-**Time:** every `t_s` counts seconds from the Record press on the phone's elapsed-time clock. Phone
+### Synchronized files (`synced/`)
+
+The devices do not start at the same instant (the phone at once, the Yost sensors after about 1 s, the
+ring after about 4 s) and they do not tick together (the Yost sensors and the ring run near 100 Hz on
+their own clocks, this phone's sensors at 125 Hz). The `synced/` folder puts all of them on ONE grid:
+
+- every file starts at `sample` 0, `t_s` 0.00, and all files have the same number of rows;
+- sample 0 is the same instant in every file: the first moment every device had recorded;
+- at 100 Hz, sample 100 is 1.00 s, sample 200 is 2.00 s, and so on (rate in Settings: 50, 100 or 200 Hz);
+- `yost_YL-TSS-07xx.csv`, `ring.csv`, `phone_accel.csv`, `phone_gyro.csv`, `phone_orientation.csv`:
+  each device's values on that grid (the Yost timestamp column is left out);
+- `all_accel.csv`: the acceleration of every device side by side in g (`yost_YL-TSS-0711_x`, ...,
+  `ring_x`, ..., `phone_accel_x`, ...), ready for a cross-check or a hammer-tap alignment;
+- `markers.csv`: each mark's session time, synced time and sample number; `info.txt`: how it was made.
+
+How: each column is resampled from its real sample times onto the grid with a band-limited
+(windowed-sinc) filter. It is flat up to about 35 Hz at 100 Hz, so modal content is not changed, and a
+faster source cannot alias. Quaternions stay unit length, angles are unwrapped, whole numbers take the
+nearest sample. A gap in a device's file (none so far) would be left empty (`NaN`), never filled in. The
+files in `raw/` are kept exactly as recorded and remain the reference.
+
+**Hammer tap:** press **Mark** at the tap (or tap with the phone in view of the Yost sensors' charts):
+the mark's sample number in `synced/markers.csv` tells you where to look in every file.
+
+**Time:** every raw `t_s` counts seconds from the Record press on the phone's elapsed-time clock. Phone
 samples carry the sensor driver's own timestamps. Ring samples are evenly spaced at the chip's measured
 rate, fitted to their arrival times. Yost samples use the sensor's microsecond clock, set at Record and
-measured again at Stop; the drift between the two is corrected linearly. `yost/info.txt` gives each
+measured again at Stop; the drift between the two is corrected linearly. `raw/yost/info.txt` gives each
 sensor's measurement round trip (the bound on its offset error).
 
 **Phone orientation** is Android's own sensor fusion (about 125 Hz); it sometimes skips an update. That is
