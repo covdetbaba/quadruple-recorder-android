@@ -253,18 +253,10 @@ class YostEngine internal constructor(
 
     override fun setPreview(on: Boolean) {
         preview = on
-        if (!on || phase != Phase.IDLE || !holding || jobRunning) return
+        if (!on) return
         //Back from the Settings screen: set the held sensors up again now if the settings changed,
         //so Record does not have to
-        val st = try { store.load() } catch (_: Exception) { return }
-        lastSettings = st
-        //Only linked ones: a lost link is brought back by its keeper, and Record sets it up then
-        val stale = all().filter { it.held && it.chosen && it.link?.connected == true && !it.armedFor(st.fingerprint(it.name)) }
-        if (stale.isEmpty()) return
-        runJob("arm") {
-            val s2 = store.load()
-            pool(stale, maxLinks(s2)) { armHeld(it, s2) }
-        }
+        rearmStale()
     }
 
     override fun statuses(): List<DeviceStatus> = all().sortedBy { it.name }.map { u ->
@@ -1129,6 +1121,23 @@ class YostEngine internal constructor(
             rec.spoolDir = null
             synchronized(this) { session = null; sessionShown = null; stopping = false; phase = Phase.IDLE }
             changed()
+            //The links were reopened at Stop, so their set-up counts as stale: set them up again now, in the
+            //background, so the next Record starts as fast as the first (measured: 6.3 s instead of 3.4 s)
+            spawn("yost-rearm") { try { Thread.sleep(500); rearmStale() } catch (_: Throwable) {} }
+        }
+    }
+
+    /** Set up again every held, linked sensor whose set-up is stale (settings changed, link reopened). */
+    private fun rearmStale() {
+        if (phase != Phase.IDLE || !holding || jobRunning) return
+        val st = try { store.load() } catch (_: Exception) { return }
+        lastSettings = st
+        //Only linked ones: a lost link is brought back by its keeper, and Record sets it up then
+        val stale = all().filter { it.held && it.chosen && it.link?.connected == true && !it.armedFor(st.fingerprint(it.name)) }
+        if (stale.isEmpty()) return
+        runJob("arm") {
+            val s2 = store.load()
+            pool(stale, maxLinks(s2)) { armHeld(it, s2) }
         }
     }
 

@@ -10,7 +10,7 @@ class PhoneSettings {
     var orientation = true               //rotation vector -> orientation.csv
     var magnetometer = false             //magnetometer -> mag.csv (off: steel decks bend it)
     /** Requested rate for accelerometer, gyroscope and magnetometer (Hz). The orientation sensor runs at its own top rate if lower. */
-    var rateHz = 200.0
+    var rateHz = 100.0                   //the same 100 Hz as the Yost sensors and the ring (user, 2026-11-27)
     /** Uncalibrated accelerometer / gyroscope (no bias removal by Android; the bias is written in extra columns). */
     var accelUncal = false
     var gyroUncal = false
