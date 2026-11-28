@@ -13,49 +13,28 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** About and license: version, copyright, the license in short and in full, third-party notices, links. */
+/**
+ * About and license: version, copyright, the license in short and in full (the repository's LICENSE, copied to
+ * res/raw), the third-party notices (THIRD_PARTY_NOTICES.md, likewise), links.
+ */
 class AboutActivity : Activity() {
     companion object {
         const val REPO = "https://github.com/covdetbaba/triple-recorder-android"
+        const val OWNER = "https://github.com/covdetbaba"
         const val COPYRIGHT = "© 2026 Jovdat Babazade. All rights reserved."
         const val LICENSE_SHORT = "Proprietary software. No use, copying, modification or distribution without the " +
             "author's written permission. Data you record belong to you."
-
-        /** The terms in full, in plain words. */
-        val TERMS = """
-            Triple Recorder
-            Copyright © 2026 Jovdat Babazade. All rights reserved.
-
-            1. Ownership. The app, its source code, its documents and its look belong to the author. Having a copy of the app or of its code grants no license.
-
-            2. Use. Using, copying, changing, publishing or passing on the app or its code needs the author's written permission. A permission covers only what it names.
-
-            3. Your data. The recordings you make belong to you. The app keeps them on this phone and sends nothing anywhere: it has no internet access. You decide whom you share them with.
-
-            4. No warranty. The app is provided "as is", without warranty of any kind. Check your recordings before you rely on them. As far as the law allows, the author is not liable for any loss or damage that comes from using the app.
-
-            5. Third-party parts. The Yost Labs 3-Space API is used under the MIT License (see its notice). Yost Labs, 3-Space and COLMI are names of their owners; this app is not made or endorsed by them.
-
-            6. Contact. Ask the author for permission through the GitHub repository.
-        """.trimIndent()
-
-        /** The notice the MIT License asks to keep with the Yost Labs 3-Space API (yostlabs 2026.10.27). */
-        val MIT_YOST = """
-            MIT License
-
-            Copyright (c) 2025 Yost Labs Inc.
-
-            Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-            The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-            THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-        """.trimIndent()
+        /** How LICENSE section 4 asks results to be cited. */
+        const val CITE = "Triple Recorder, J. Babazade, 2026"
     }
 
     private lateinit var kit: Kit
     private lateinit var snack: Snack
+    private lateinit var sourcesBox: LinearLayout
     private var appliedDark = true
+    /** The texts from res/raw, read off the main thread. */
+    @Volatile private var licenseText = ""
+    @Volatile private var noticesText = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedDark = Themes.apply(this)
@@ -95,7 +74,12 @@ class AboutActivity : Activity() {
         val lic = section(page, "License", Pal.MINT)
         lic.addView(kit.text(14.5f, Pal.TEXT, Faces.TITLE).apply { text = COPYRIGHT; setPadding(0, px(12), 0, 0) })
         lic.addView(kit.text(13.5f, Pal.TEXT2).apply { text = LICENSE_SHORT; setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f) })
-        lic.addView(kit.pill("Read the full terms", Pal.MINT) { longText("License terms", TERMS) }, kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(14) })
+        lic.addView(kit.text(13f, Pal.TEXT2).apply {
+            text = "Results published with it are cited as: \"$CITE\". Permission requests go to the author through GitHub."
+            setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f)
+        })
+        lic.addView(kit.pill("Read the full license", Pal.MINT) { longText("License", licenseText) },
+            kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(14) })
 
         //data
         val data = section(page, "Your data", Pal.PHONE)
@@ -105,22 +89,27 @@ class AboutActivity : Activity() {
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
 
-        //third-party notices
+        //third-party notices: the rows of THIRD_PARTY_NOTICES.md
         val third = section(page, "Third-party notices", Pal.YOST)
-        third.addView(kit.text(14.5f, Pal.TEXT, Faces.TITLE).apply { text = "Yost Labs 3-Space API · MIT License"; setPadding(0, px(12), 0, 0) })
         third.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "Used as the protocol reference for the TSS-3 sensors: commands, settings and data formats. Copyright (c) 2025 Yost Labs Inc."
-            setPadding(0, px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f)
+            text = "No third-party libraries: Kotlin on the Android SDK only. These sources were read to learn how the devices talk; no third-party code is copied."
+            setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
-        third.addView(kit.pill("MIT License text", Pal.YOST) { longText("Yost Labs 3-Space API", MIT_YOST) }, kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(12) })
-        third.addView(kit.help("Yost Labs, 3-Space and COLMI are names of their owners. This app is not made or endorsed by them. " +
-            "No other third-party code or library is used.").apply { setPadding(0, px(12), 0, 0) })
+        sourcesBox = kit.column()
+        third.addView(sourcesBox)
+        third.addView(kit.pill("Full notices and the MIT License text", Pal.YOST) { longText("Third-party notices", noticesText) },
+            kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(14) })
 
         //links
         page.addView(kit.linkRow(Glyph.Kind.SHARE, "Source code (private repository)", "github.com/covdetbaba/triple-recorder-android · hold to copy") {
             open(REPO)
         }.apply {
             setOnLongClickListener { copy(REPO); true }
+        }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
+        page.addView(kit.linkRow(Glyph.Kind.INFO, "Ask for permission", "github.com/covdetbaba · hold to copy") {
+            open(OWNER)
+        }.apply {
+            setOnLongClickListener { copy(OWNER); true }
         }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {
@@ -131,6 +120,36 @@ class AboutActivity : Activity() {
         snack = Snack(kit, root, 20)
         setContentView(root)
         Themes.bars(this)
+        loadTexts()
+    }
+
+    /** The license and the notices from res/raw, off the main thread; then the list of sources. */
+    private fun loadTexts() {
+        val res = resources
+        kotlin.concurrent.thread(name = "about") {
+            fun raw(id: Int) = try { res.openRawResource(id).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
+            val license = raw(R.raw.license)
+            val notices = raw(R.raw.third_party_notices)
+            licenseText = Notices.unwrap(license).ifEmpty { "$COPYRIGHT\n\n$LICENSE_SHORT" }
+            noticesText = Notices.plain(notices).ifEmpty { "See THIRD_PARTY_NOTICES.md in the repository." }
+            val sources = Notices.sources(notices)
+            runOnUiThread { if (!isDestroyed) showSources(sources) }
+        }
+    }
+
+    private fun showSources(list: List<Notices.Source>) {
+        sourcesBox.removeAllViews()
+        for (s in list) {
+            val row = kit.column().apply { setPadding(0, kit.px(12), 0, 0) }
+            val head = kit.row()
+            head.addView(kit.text(14f, Pal.TEXT, Faces.TITLE).apply { text = s.name.substringBefore(" (http") }, kit.lp(0, kit.wrap, 1f))
+            head.addView(kit.chip(s.license, Pal.YOST), kit.lp(kit.wrap, kit.wrap).apply { marginStart = kit.px(8) })
+            row.addView(head)
+            if (s.usedFor.isNotEmpty()) row.addView(kit.text(12.5f, Pal.MUTED).apply {
+                text = s.usedFor; setPadding(0, kit.px(4), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
+            })
+            sourcesBox.addView(row)
+        }
     }
 
     override fun onResume() {
@@ -149,6 +168,7 @@ class AboutActivity : Activity() {
     }
 
     private fun longText(title: String, body: String) {
+        if (body.isEmpty()) { snack.show("Still reading the text; try again in a moment.", Pal.TEXT2); return }
         val t = kit.text(13f, Pal.TEXT2).apply { text = body; setLineSpacing(kit.pxf(3), 1f); setTextIsSelectable(true); setPadding(0, kit.px(4), 0, kit.px(8)) }
         kit.dialog(title, t).setPositiveButton("OK", null).show()
     }

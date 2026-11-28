@@ -151,15 +151,16 @@ object SessionZip {
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp), 1 shl 16)).use { z ->
                 z.setComment("Triple Recorder session $session")
-                for ((i, it) in items.withIndex()) {
+                for ((i, item) in items.withIndex()) {
                     if (cancelled.get()) throw Cancelled()
                     progress("packing", i, items.size, names[i])
-                    val input = try { ctx.contentResolver.openInputStream(it.uri) } catch (_: SecurityException) { noAccess++; null }
+                    var denied = false
+                    val input = try { ctx.contentResolver.openInputStream(item.uri) } catch (_: SecurityException) { denied = true; null }
                                 catch (_: Exception) { null }
-                    if (input == null) { missing++; continue }
+                    if (input == null) { if (denied) noAccess++ else missing++; continue }
                     input.use { ins ->
                         val e = ZipEntry(names[i])
-                        if (it.modifiedMs > 0) e.time = it.modifiedMs
+                        if (item.modifiedMs > 0) e.time = item.modifiedMs
                         z.putNextEntry(e)
                         ins.copyTo(z, 1 shl 16)
                         z.closeEntry()

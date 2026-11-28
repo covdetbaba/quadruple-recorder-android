@@ -1,0 +1,69 @@
+Copyright (c) 2026 Jovdat Babazade. All rights reserved.
+
+TRIPLE RECORDER - PROPRIETARY LICENSE
+
+1. Ownership
+
+Triple Recorder and everything in this repository, including the Android
+application, its source code, design, user interface, recording and
+synchronization methods as implemented, firmware notes, tools, test records,
+screenshots and documentation (together, the "Software"), are the original
+work and intellectual property of Jovdat Babazade (the "Owner"). The Software
+is protected by copyright law and international treaties. Every right in the
+Software remains with the Owner.
+
+2. No license is granted
+
+Nothing in this repository grants any right to anyone other than the Owner.
+Without the Owner's prior written permission, no person may:
+
+  a. use, install or run the Software or any build of it;
+  b. copy, reproduce or download the Software, in whole or in part, except
+     as a person the Owner has invited to this repository for the purpose
+     the Owner stated;
+  c. modify, translate, adapt, decompile, disassemble or reverse engineer the
+     Software or any build of it, or create works derived from it;
+  d. publish, distribute, share, sublicense, rent, lend or sell the Software,
+     any build (APK) of it or any part of it;
+  e. use the Software, or any method, design or idea taken from it, in a
+     product, service, publication or other software;
+  f. remove, alter or hide the Owner's name, this notice or this license.
+
+Access to this repository, a copy of the APK, or a demonstration of the
+Software is not a license.
+
+3. Permission requests
+
+Requests for any use must be made to the Owner through
+https://github.com/covdetbaba. Permission is valid only when given in writing
+by the Owner, only for the person named in it, and only within the scope and
+period stated in it. Any permission ends when its conditions are broken.
+
+4. Data you record
+
+Measurement data recorded with a copy of the Software that the Owner has
+permitted you to use belong to you. This license makes no claim on them. When
+you publish results obtained with the Software, cite it as:
+"Triple Recorder, J. Babazade, 2026".
+
+5. Third-party material
+
+Parts of the Software rely on information from third parties, listed in
+THIRD_PARTY_NOTICES.md. Those parties' own licenses apply to their material;
+this license does not change them.
+
+6. Enforcement
+
+Any use of the Software without the Owner's written permission infringes the
+Owner's rights. The Owner reserves all rights and remedies available under
+applicable copyright and intellectual property law, including claims for
+damages and injunctive relief.
+
+7. No warranty
+
+The Software is provided "as is", without warranty of any kind, express or
+implied, including fitness for a particular purpose, the completeness of any
+recording, and the safety of connected devices or their firmware. In no event
+shall the Owner be liable for any claim, damages or other liability arising
+from the Software or its use, including lost or damaged data and damaged
+devices.

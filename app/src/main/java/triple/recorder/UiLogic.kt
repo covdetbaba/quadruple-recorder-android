@@ -29,6 +29,83 @@ object TouchLockRule {
     fun stays(locked: Boolean, recording: Boolean): Boolean = locked && recording
 }
 
+/**
+ * The repository's LICENSE and THIRD_PARTY_NOTICES.md (copied into res/raw) as text for a phone screen: the
+ * hard-wrapped lines joined into paragraphs, list items kept on their own lines, the notices table read as rows. Pure.
+ */
+object Notices {
+    /** One row of the notices table: source, license, what it was used for. */
+    class Source(val name: String, val license: String, val usedFor: String)
+
+    private val LIST_ITEM = Regex("^\\s*([a-z]\\.|\\d+\\.|[-*•])\\s+.*")
+    private val TABLE_RULE = Regex(":?-{2,}:?")
+
+    private fun inline(s: String) = s.replace("**", "").replace("`", "")
+
+    /** Plain text: paragraphs joined, list items on their own lines (indented), blank lines kept between blocks. */
+    fun unwrap(text: String): String {
+        val out = ArrayList<String>()
+        for (block in text.replace("\r\n", "\n").split(Regex("\n\\s*\n"))) {
+            val lines = ArrayList<String>()
+            for (raw in block.split('\n')) {
+                if (raw.isBlank()) continue
+                val t = raw.trim()
+                val indentedItem = raw.startsWith(" ") && LIST_ITEM.matches(raw)
+                if (lines.isEmpty() || indentedItem) lines.add(if (indentedItem) "  $t" else t)
+                else lines[lines.size - 1] = lines.last() + " " + t
+            }
+            if (lines.isNotEmpty()) out.add(lines.joinToString("\n"))
+        }
+        return out.joinToString("\n\n")
+    }
+
+    /** The rows of the first table in a Markdown notices file (header and rule skipped). */
+    fun sources(md: String): List<Source> {
+        val rows = ArrayList<Source>()
+        var inTable = false
+        var header = true
+        for (raw in md.replace("\r\n", "\n").split('\n')) {
+            val t = raw.trim()
+            if (!t.startsWith("|")) { if (inTable) break else continue }
+            inTable = true
+            val cells = t.trim('|').split('|').map { inline(it.trim()) }
+            if (cells.all { TABLE_RULE.matches(it) }) continue
+            if (header) { header = false; continue }
+            rows.add(Source(cells.getOrElse(0) { "" }, cells.getOrElse(1) { "" }, cells.getOrElse(2) { "" }))
+        }
+        return rows
+    }
+
+    /** A Markdown notices file as plain text: headings as lines, each table row as "• source" with its license and use. */
+    fun plain(md: String): String {
+        val text = md.replace("\r\n", "\n")
+        val out = StringBuilder()
+        var header: List<String>? = null
+        val para = StringBuilder()
+        fun flush() { if (para.isNotEmpty()) { out.append(para).append("\n\n"); para.setLength(0) } }
+        for (raw in text.split('\n')) {
+            val t = raw.trim()
+            when {
+                t.startsWith("|") -> {
+                    flush()
+                    val cells = t.trim('|').split('|').map { inline(it.trim()) }
+                    if (cells.all { TABLE_RULE.matches(it) }) continue
+                    val h = header
+                    if (h == null) { header = cells; continue }
+                    out.append("• ").append(cells.getOrElse(0) { "" }).append('\n')
+                    for (i in 1 until cells.size) out.append("   ").append(h.getOrElse(i) { "" }).append(": ").append(cells[i]).append('\n')
+                    out.append('\n')
+                }
+                t.isEmpty() -> { header = null; flush() }
+                t.startsWith("#") -> { header = null; flush(); out.append(inline(t.trimStart('#').trim())).append("\n\n") }
+                else -> { header = null; if (para.isNotEmpty()) para.append(' '); para.append(inline(t)) }
+            }
+        }
+        flush()
+        return out.toString().replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+}
+
 /** Words and numbers on the screens. Pure. */
 object Fmt {
     /** "0:45", "12:03", "1:02:03" (seconds rounded down; nothing negative). */
