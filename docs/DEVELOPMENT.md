@@ -37,11 +37,18 @@ their clocks and start (~2 s, high priority), then every Yost link except the ch
 only then does the ring stream start (`DeviceEngine.radioQuiet`). At Stop the ring and the phone stop and
 finish first; the Yost sensors are then reconnected one at a time, stopped and downloaded, and held again.
 
-Still open (ring firmware): about 15 s into its stream the ring asks for a 120 ms / latency 4 link. The app
-asks for 15 ms again at once, but the switch takes 0.5-4 s. The ring's sender manages only ~50 packets/s
-(one retry every 20 ms), barely more than it produces, so a backlog never drains: two later 30 s runs lost
-10 samples each ("queue overflowed"); the 60 s run before them did not. A firmware change (no slow-link
-request, faster sender) would remove it.
+Ring firmware Stage H (1.01.15, 2026-11-27; builder and notes in the Modal Ring repo, docs/FIRMWARE.md): with
+1.01.13 the ring asked for a 120 ms / latency 4 link after 15 s without a phone command (its idle timer), and its
+sender blocked 20 ms after every refused packet, so it never sent faster than it sampled and a backlog never
+drained (two 30 s runs lost 10 samples each). Stage H skips the link request while streaming and drops that
+blocking wait: the link stays at 15 ms and the ring catches up after a Bluetooth pause.
+
+Ring timing in the app: each sample keeps the arrival time of its own packet (a catch-up burst once got its
+first packet's time). At Stop the samples are re-timed on one straight line per segment (the chip's clock,
+fitted to the least-delayed packets). A segment ends where the sample numbers jump, or at an arrival pause
+after which the timeline is shifted later by over 0.25 s (samples lost at the source), or at a pause that
+cannot be judged (under 5 s of data after it); a Bluetooth pause with the samples queued and sent afterwards
+is not a gap.
 
 Yost onboard recording was lossless in every run (13 sensors x ~6400 rows, no gaps), also with one link
 polled during logging.

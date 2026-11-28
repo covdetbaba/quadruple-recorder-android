@@ -45,7 +45,7 @@ The result card says per device type whether every sample was kept ("lossless") 
 | `log.txt` | everything the app said during the session |
 | `yost/YL-TSS-07xx.csv` | `t_s` then the channels chosen in Settings (default: tared orientation quaternion, corrected accel in g, corrected gyro in rad/s), at the logging rate |
 | `yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
-| `ring/<ring>/accel.csv` | `t_s`, x/y/z in g (chip axes), `seq` (sample number), `rx_t_s` (arrival), ... |
+| `ring/<ring>/accel.csv` | `t_s`, x/y/z in g (chip axes), `seq` (sample number), `rx_t_s` (arrival of its packet), ... |
 | `ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
 | `phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
 | `phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
@@ -72,7 +72,8 @@ Changes save as you make them. During a recording they apply to the next one.
   keep the sensor's own value. Nothing is saved to the sensors' flash; their own settings are put back at
   Disconnect when "Restore after recording" is on. Tare at Record is optional.
 - **Ring:** rate (12.5 / 25 / 50 / 100 Hz), pause the ring's heart-rate log while recording (on: needed
-  for lossless 100 Hz), optional optical and packet files, watchdog, alerts, decoding.
+  for lossless 100 Hz), watchdog, alerts, decoding. Only accel.csv is written by default; the optical
+  (PPG / SpO2) and packet files can be switched on for checks.
 - **Phone:** which sensors, rate (50-500 Hz), uncalibrated accelerometer / gyroscope, orientation with or
   without the compass, what the phone chart shows, and the phone's sensor list.
 
