@@ -998,31 +998,3 @@ object SessionText {
         return Parsed(devices, wall, stop, !status && verdicts.isNotEmpty(), syncOn, pending, if (pending) 0 else rows, syncNote, verdicts, summaries)
     }
 }
-
-//------------------------------------------------------------------ Synchronizer contract bridge
-/*
- * The shared contract gives Synchronizer.run a warn callback (it never throws: on any Throwable it deletes synced/,
- * warns and returns null) and Synchronizer.Result a list of problems; that Synchronizer comes from another branch.
- * Until it is merged, these two stand in for it on the older one. Once it is, its members shadow both (the compiler
- * says "extension is shadowed by a member") and this block is to be deleted.
- */
-internal fun Synchronizer.run(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>>, hz: Double,
-                              log: (String) -> Unit, warn: (String) -> Unit): Synchronizer.Result? {
-    val older = Synchronizer::class.java.methods.firstOrNull { it.name == "run" && it.parameterTypes.size == 5 }
-    if (older == null) { warn("the synchronizer could not be called"); return null }
-    var warned = false
-    //the older one logs its reasons for leaving a file out or giving up with everything else
-    val relay: (String) -> Unit = { m -> if (m.contains("left out") || m.contains("too short")) { warned = true; warn(m) } else log(m) }
-    return try {
-        val r = older.invoke(this, sc, reports, marks, hz, relay) as Synchronizer.Result?
-        if (r == null && !warned) warn(if (reports.all { it.sources.isEmpty() }) "no device recorded a file to put on the grid" else "nothing could be put on the grid")
-        r
-    } catch (x: Throwable) {
-        val cause = (x as? java.lang.reflect.InvocationTargetException)?.targetException ?: x
-        try { File(sc.dir, "synced").deleteRecursively() } catch (_: Throwable) {}
-        warn("Could not write the synchronized files: ${cause.message ?: cause.javaClass.simpleName}")
-        null
-    }
-}
-
-internal val Synchronizer.Result.problems: List<String> get() = emptyList()

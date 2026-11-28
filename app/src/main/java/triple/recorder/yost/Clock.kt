@@ -9,7 +9,7 @@ import java.util.Locale
  * tries the one with the shortest round trip is kept.
  *
  * @param offsetUs sensor clock minus session time, microseconds
- * @param atUs     session time of the measurement, microseconds (0 = Record pressed)
+ * @param atUs     session time of the measurement, microseconds (0 = start of the recording)
  * @param rttUs    round trip of the kept try, microseconds
  * @param samples  tries that got an answer
  */

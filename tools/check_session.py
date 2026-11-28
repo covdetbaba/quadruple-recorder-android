@@ -54,16 +54,41 @@ def magnitude(head, rows, names):
     return np.sqrt(sum(c * c for c in cols))
 
 
-def check_synced(root):
-    """synced/: every file starts at sample 0 / t 0, counts 0, 1, 2 ..., t = sample / rate, same rows, no NaN."""
+def sync_section(root):
+    """The SYNCHRONIZED FILES section of session.txt: (switched on?, its lines)."""
+    st = os.path.join(root, "session.txt")
+    if not os.path.exists(st):
+        return None, []
+    text = open(st, encoding="utf-8").read()
+    on = None
+    m = re.search(r"^synchronized files: (on|off)", text, re.M)
+    if m:
+        on = m.group(1) == "on"
+    sec = re.search(r"^SYNCHRONIZED FILES.*?\n(.*?)(?:\n\S|\Z)", text, re.M | re.S)
+    return on, (sec.group(1).splitlines() if sec else [])
+
+
+def check_synced(root, raw_ok):
+    """synced/: every file starts at sample 0 / t 0, counts 0, 1, 2 ..., t = sample / rate, same rows.
+    NaN is honest (a gap in a raw file, or a device that started late / ended early); it is accepted only
+    when the raw files had a gap or session.txt names a problem."""
     d = os.path.join(root, "synced")
+    on, lines = sync_section(root)
+    problems = [l.strip() for l in lines if l.strip().startswith("problem:")]
+    for l in problems:
+        print("  synced| " + l)
     files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")) if os.path.basename(f) != "markers.csv")
     if not files:
-        print("  synced| no synchronized files")
+        note = next((l.strip() for l in lines if "not written" in l), "")
+        if on:
+            print("  [BAD] synced: switched on but no synchronized files" + (f" ({note})" if note else ""))
+            return False
+        print("  synced| no synchronized files" + (f" ({note})" if note else ""))
         return True
     ok = True
     counts = set()
     rate = None
+    nan_files = {}
     for f in files:
         head, rows = read(f)
         name = os.path.basename(f)
@@ -74,19 +99,31 @@ def check_synced(root):
         if rate is None and len(t) > 1:
             rate = 1.0 / (t[1] - t[0])
         nan = sum(1 for r in rows for v in r[2:] if v.lower() == "nan")
-        good = k[0] == 0 and t[0] == 0 and np.all(np.diff(k) == 1) and rate is not None and np.allclose(t, k / rate, atol=1e-6) and nan == 0
+        good = k[0] == 0 and t[0] == 0 and np.all(np.diff(k) == 1) and rate is not None and np.allclose(t, k / rate, atol=1e-6)
         counts.add(len(rows))
         if not good:
-            print(f"  [BAD] synced {name}: first sample {k[0]:.0f} at {t[0]} s, NaN {nan}"); ok = False
+            print(f"  [BAD] synced {name}: first sample {k[0]:.0f} at {t[0]} s, or samples not k / rate"); ok = False
+        if nan:
+            nan_files[name] = nan
     if len(counts) > 1:
         print(f"  [BAD] synced files differ in rows: {sorted(counts)}"); ok = False
+    for name, nan in sorted(nan_files.items()):
+        expected = (not raw_ok) or bool(problems)
+        print(f"  {'[NaN]' if expected else '[BAD]'} synced {name}: {nan} empty value(s)" +
+              ("" if expected else " although every raw file is complete and no problem is named"))
+        ok &= expected
     n = max(counts) if counts else 0
-    print(f"  synced| {len(files)} files, {n} rows each, sample 0 = 0.00 s, {rate:.0f} Hz, {(n - 1) / rate:.2f} s" if ok and rate
-          else "  synced| see BAD lines")
+    if ok and rate:
+        print(f"  synced| {len(files)} files, {n} rows each, sample 0 = 0.00 s, {rate:.0f} Hz, {(n - 1) / rate:.2f} s" +
+              (", no empty values" if not nan_files else ""))
     m = os.path.join(d, "markers.csv")
     if os.path.exists(m):
-        for line in open(m, encoding="utf-8").read().splitlines()[1:]:
-            print("  synced| mark " + line)
+        mh, mrows = read(m)
+        for r in mrows:
+            row = dict(zip(mh, r))
+            inside = row.get("in_synced", "1") == "1"
+            print(f"  synced| mark {row.get('mark')} ({row.get('label')}): session {float(row.get('t_s_session', 'nan')):.3f} s -> "
+                  f"sample {row.get('sample')}" + ("" if inside else " (outside the synced files)"))
     return ok
 
 
@@ -158,7 +195,7 @@ def main():
         b = min(s[1] for s in spans.values())
         print(f"  common window of all files: {a:.3f} .. {b:.3f} s ({b - a:.2f} s)")
 
-    ok &= check_synced(root)
+    ok &= check_synced(root, ok)
 
     if "--lag" in sys.argv and len(mags) >= 2:
         print("  time offsets from |a| cross-correlation (positive = this device's events appear later):")

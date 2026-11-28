@@ -65,7 +65,7 @@ polled during logging.
 
 ## Clock
 
-One clock: `SystemClock.elapsedRealtimeNanos()`; t = 0 is the Record press. Yost clocks are set to session
+One clock: `SystemClock.elapsedRealtimeNanos()`; t = 0 is the start of the recording (the Record press, or the end of the countdown). Yost clocks are set to session
 time at Record and measured NTP-style (best of 5 round trips) after the start and before the stop; times
 are corrected linearly between the two. The TSS-3's command round trip over Bluetooth is about 84 ms even
 at high priority (the sensor's own relay), so the stated bound is +-42 ms; the offsets measured at start

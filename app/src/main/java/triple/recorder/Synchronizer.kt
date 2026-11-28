@@ -54,10 +54,6 @@ object Synchronizer {
     /** A float holds 9 significant decimal digits; a value written with more came from a double. */
     private const val FLOAT_DIGITS = 9
 
-    /** The same, with problems and failures reported through [log] too (the Hub before it passed a warn). */
-    fun run(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>>, hz: Double,
-            log: (String) -> Unit): Result? = run(sc, reports, marks, hz, log, log)
-
     /**
      * Writes synced/ for [reports]' sources. Never throws: on any failure (also out of memory) it removes what it
      * wrote, calls [warn] with the reason and returns null; when it cannot write (no sources, too short) it calls
@@ -758,7 +754,7 @@ object Synchronizer {
         |moment at which every device had recorded data, so every file starts at 0 and all have the same number of rows.
         |
         |How: each device records on its own clock at its own rate (each one's measured rate is listed below), and
-        |every raw file is timed on the session clock (t_s from the Record press). Each column is resampled from its
+        |every raw file is timed on the session clock (t_s from the start of the recording). Each column is resampled from its
         |real sample times onto the grid with a band-limited (windowed-sinc) kernel of the same length in time for
         |every device at least as fast as the grid, so all of them get the same response (flat to about 35 % of the
         |grid rate) and a faster device cannot alias. A value is computed only where the device's samples cover the

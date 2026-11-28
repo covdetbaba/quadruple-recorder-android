@@ -519,7 +519,7 @@ class RingEngine internal constructor(
         appendLine("accelerometer packing: ${s.layout.label}, ${s.countsPerG} counts per g")
         appendLine("session: ${r.sc.name}")
         appendLine("session start (t = 0): ${fmt.format(Date(r.sc.wallMsAtT0))} (phone clock)")
-        appendLine("  t = 0 is the moment Record was pressed; every device of the session counts from it, on the")
+        appendLine("  t = 0 is the start of the recording (Record, or the end of its countdown); every device of the session counts from it, on the")
         appendLine("  phone's elapsed-time clock (SystemClock.elapsedRealtimeNanos), so all files line up.")
         appendLine("rate asked: ${RingSettings.fmt(r.settings.rateHz)} Hz" +
                    (if (Protocol.rateSelectable(s.firmware)) "" else " (this firmware ignores it and keeps its own rate)"))

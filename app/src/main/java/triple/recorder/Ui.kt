@@ -417,14 +417,3 @@ fun shortName(k: Kind, name: String): String = when (k) {
     Kind.YOST -> name.substringAfterLast('-').ifEmpty { name }.take(10)
     else -> if (name.length > 16) name.take(15) + "…" else name
 }
-
-//---- Stand-ins for members of the shared sync contract that the Hub (Hub.lastSyncNote, History.Entry.syncNote) and
-//---- the synchronizer (Synchronizer.Result.problems) gain in their own changes. Until those are merged the screens
-//---- read these empty values; afterwards the real members win over these extensions (Kotlin warns that each one is
-//---- shadowed by a member) and these lines can be deleted.
-/** Stand-in: why the last recording's synchronized files were not written (null: written, or switched off). */
-val Hub.lastSyncNote: String? get() = null
-/** Stand-in: problems found while the synchronized files were written. */
-val Synchronizer.Result.problems: List<String> get() = emptyList()
-/** Stand-in: the recording's note about its synchronized files ("" = nothing to say). */
-val History.Entry.syncNote: String get() = ""

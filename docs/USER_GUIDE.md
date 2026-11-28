@@ -167,7 +167,7 @@ the mark's sample number in `synced/markers.csv` tells you where to look in ever
 a mark made while the devices were still starting is before sample 0 and in no synced file (its time is
 still in `raw/markers.csv`).
 
-**Time:** every raw `t_s` counts seconds from the Record press on the phone's elapsed-time clock. Phone
+**Time:** every raw `t_s` counts seconds from the start of the recording (Record, or the end of its countdown) on the phone's elapsed-time clock. Phone
 samples carry the sensor driver's own timestamps. Ring samples are evenly spaced at the chip's measured
 rate, fitted to their arrival times (written to 1 us). Yost samples use the sensor's microsecond clock, set
 at Record and measured again at Stop; the drift between the two is corrected linearly. `raw/yost/info.txt`
