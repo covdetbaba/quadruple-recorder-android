@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark "field night" look; the colours match Pal in Ui.kt -->
+    <!-- Dark "field night" look; the colours match Palettes.DARK in Theme.kt -->
     <style name="FieldTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">#FF0B0E13</item>
         <item name="android:colorPrimaryDark">#FF0B0E13</item>
@@ -12,6 +12,7 @@
         <item name="android:statusBarColor">#FF0B0E13</item>
         <item name="android:navigationBarColor">#FF0B0E13</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:textColorPrimary">#FFE9EDF3</item>
         <item name="android:textColorSecondary">#FFA4AEBC</item>
         <item name="android:textColorHint">#FF6B7586</item>
@@ -28,4 +29,38 @@
         <item name="android:textColorAlertDialogListItem">#FFE9EDF3</item>
         <item name="android:textColorHint">#FF6B7586</item>
     </style>
+
+    <!-- Light look for bright daylight; the colours match Palettes.LIGHT in Theme.kt -->
+    <style name="FieldTheme.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#FFF3F5F9</item>
+        <item name="android:colorPrimaryDark">#FFF3F5F9</item>
+        <item name="android:colorAccent">#FF0A8466</item>
+        <item name="android:colorControlNormal">#FF687386</item>
+        <item name="android:colorControlActivated">#FF0A8466</item>
+        <item name="android:colorBackground">#FFF3F5F9</item>
+        <item name="android:windowBackground">@drawable/window_background_light</item>
+        <item name="android:statusBarColor">#FFF3F5F9</item>
+        <item name="android:navigationBarColor">#FFF3F5F9</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:textColorPrimary">#FF121821</item>
+        <item name="android:textColorSecondary">#FF4A5466</item>
+        <item name="android:textColorHint">#FF687386</item>
+        <item name="android:textCursorDrawable">@null</item>
+        <item name="android:alertDialogTheme">@style/FieldDialog.Light</item>
+    </style>
+
+    <style name="FieldDialog.Light" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#FF0A8466</item>
+        <item name="android:colorControlActivated">#FF0A8466</item>
+        <item name="android:colorBackground">#FFFFFFFF</item>
+        <item name="android:textColorPrimary">#FF121821</item>
+        <item name="android:textColorSecondary">#FF4A5466</item>
+        <item name="android:textColorAlertDialogListItem">#FF121821</item>
+        <item name="android:textColorHint">#FF687386</item>
+    </style>
+
+    <!-- The launch window follows the phone (light here, dark in values-night); each screen then applies
+         the theme chosen in Settings before it is built (Themes.apply). -->
+    <style name="FieldTheme.Auto" parent="FieldTheme.Light" />
 </resources>

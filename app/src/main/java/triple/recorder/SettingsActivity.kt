@@ -42,9 +42,13 @@ class SettingsActivity : Activity() {
         const val EXTRA_TAB = "tab"
         /** The tab shown last (while the app runs). */
         @Volatile private var lastTab = 0
+        /** Where the General page was scrolled when a theme change rebuilt the screen (0 = none). */
+        private var restoreScroll = 0
     }
 
     private lateinit var kit: Kit
+    /** The look this screen was built with. */
+    private var appliedDark = true
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var tabs: Segmented
     private val pages = ArrayList<ScrollView>()
@@ -67,6 +71,7 @@ class SettingsActivity : Activity() {
 
     //================================================================= layout
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedDark = Themes.apply(this)
         super.onCreate(savedInstanceState)
         Hub.init(this)
         kit = Kit(this)
@@ -90,7 +95,7 @@ class SettingsActivity : Activity() {
 
         val first = intent.getIntExtra(EXTRA_TAB, -1).takeIf { it in 0..3 } ?: lastTab
         tabs = Segmented(this, kit, listOf("General", "Yost", "Ring", "Phone"), first,
-            listOf(0xFFDDE3EA.toInt(), Pal.YOST, Pal.RING, Pal.PHONE)) { showTab(it) }
+            listOf(Pal.NEUTRAL, Pal.YOST, Pal.RING, Pal.PHONE)) { showTab(it) }
         root.addView(tabs, kit.lp(match, wrap).apply { topMargin = px(14); bottomMargin = px(12) })
 
         val frame = FrameLayout(this)
@@ -105,7 +110,26 @@ class SettingsActivity : Activity() {
         }
         root.addView(frame, kit.lp(match, 0, 1f))
         setContentView(root)
+        Themes.bars(this)
         showTab(first)
+        if (restoreScroll > 0 && pages.isNotEmpty()) {
+            val y = restoreScroll
+            restoreScroll = 0
+            pages[0].post { pages[0].scrollTo(0, y) }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        //the phone's dark mode changed while another screen was open
+        if (Themes.wantDark(this) != appliedDark) rebuildForTheme()
+    }
+
+    /** The theme changed: build this screen again in the new look, at the same place. */
+    private fun rebuildForTheme() {
+        if (Themes.wantDark(this) == appliedDark) return
+        restoreScroll = pages.getOrNull(0)?.scrollY ?: 0
+        recreate()
     }
 
     private fun showTab(i: Int) {
@@ -271,6 +295,16 @@ class SettingsActivity : Activity() {
         mark(s.durationS)
         help(dur, "Counted from the moment every device records. 0 records until you press Stop.")
 
+        val start = card(page, "Start")
+        start.addView(kit.text(14.5f, Pal.TEXT2).apply { text = "Countdown after Record"; setPadding(0, kit.px(14), 0, 0) })
+        seg(start, CountdownClock.LABELS, CountdownClock.choiceIndex(s.countdownS), Pal.MINT) { i ->
+            app { it.countdownS = CountdownClock.CHOICES[i] }
+        }
+        help(start, "Record counts down with a beep each second, then starts every device: time to put the phone down " +
+            "or step away. Tap Record (or the big number) to cancel.")
+        toggle(start, "Start and stop beeps", "One beep when every device records, two at Stop: an audible mark for notes and video.",
+            s.cues, Pal.MINT) { v -> app { it.cues = v } }
+
         val test = card(page, "Test and folder")
         val preview = kit.text(12f, Pal.MUTED, Faces.MONO).apply { setPadding(0, kit.px(10), 0, 0) }
         fun showPreview() {
@@ -293,6 +327,45 @@ class SettingsActivity : Activity() {
         test.addView(preview)
         showPreview()
         help(test, "An empty test name names the folder by date and time only. Letters, digits, - and _ are kept.")
+        test.addView(kit.text(14.5f, Pal.TEXT2).apply { text = "Note"; setPadding(0, kit.px(16), 0, 0) })
+        val note = kit.multiline(s.note, "site, set-up, weather, who walks…")
+        test.addView(note, kit.lp(match, wrap).apply { topMargin = kit.px(8) })
+        autosave(note, flushers) { t -> app { it.note = t } }
+        help(test, "Written into session.txt of every recording until you change it.")
+
+        val sync = card(page, "Synchronized files")
+        lateinit var rateSeg: Segmented
+        toggle(sync, "Write synchronized files", "After each recording, into synced/ next to raw/.", s.syncOn, Pal.MINT) { v ->
+            app { it.syncOn = v }
+            rateSeg.alpha = if (v) 1f else 0.4f
+        }
+        val rates = listOf(50.0, 100.0, 200.0)
+        val nearestRate = rates.indices.minByOrNull { abs(rates[it] - s.syncHz) } ?: 1
+        rateSeg = seg(sync, rates.map { "${fmt(it)} Hz" }, nearestRate, Pal.MINT) { i -> app { it.syncHz = rates[i] } }
+        rateSeg.alpha = if (s.syncOn) 1f else 0.4f
+        help(sync, "Every device is put on one grid: sample 0 is the moment all devices record, sample k is at k/rate " +
+            "seconds. The files as recorded stay in raw/." +
+            (if (rates.none { abs(it - s.syncHz) < 1e-9 }) " Saved now: ${fmt(s.syncHz)} Hz." else ""))
+
+        val locked = card(page, "Recording with the screen locked")
+        val info = kit.row().apply { setPadding(0, kit.px(14), 0, 0); gravity = Gravity.TOP }
+        info.addView(Glyph(this, kit, Glyph.Kind.LOCK, Pal.MINT), kit.lp(kit.px(22), kit.px(22)).apply { marginEnd = kit.px(10) })
+        val infoCol = kit.column()
+        infoCol.addView(kit.text(15f, Pal.TEXT).apply { text = "Recording continues with the screen off or locked" })
+        infoCol.addView(kit.text(12.5f, Pal.MUTED).apply {
+            text = "The app keeps running in the background (its notification shows it) and holds the processor awake " +
+                "until saving ends. No setting is needed for this."
+            setPadding(0, kit.px(4), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
+        })
+        info.addView(infoCol, kit.lp(0, wrap, 1f))
+        locked.addView(info)
+        toggle(locked, "Show over the lock screen while recording",
+            "The charts, Mark and Stop show without unlocking, only while a recording runs.", s.showOnLock, Pal.MINT) { v ->
+            app { it.showOnLock = v }
+        }
+        toggle(locked, "Lock the touch screen while recording",
+            "Taps are blocked, so nothing is stopped by mistake in a pocket; the charts keep running. Hold the lock " +
+            "for 1.5 s to unlock. The lock button on the bar locks by hand.", s.touchLock, Pal.MINT) { v -> app { it.touchLock = v } }
 
         val screen = card(page, "Screen and alerts")
         toggle(screen, "Beep and vibrate", "When a device needs you: ring on its charger, a link lost.", s.alerts, Pal.MINT) { v -> app { it.alerts = v } }
@@ -306,6 +379,18 @@ class SettingsActivity : Activity() {
         }
         markChart = presets(screen, chartField, Pal.MINT, listOf(2.0 to "2 s", 5.0 to "5 s", 10.0 to "10 s", 20.0 to "20 s", 30.0 to "30 s"))
         markChart(s.chartSeconds)
+
+        val look = card(page, "Theme")
+        seg(look, ThemeChoice.LABELS, ThemeChoice.VALUES.indexOf(ThemeChoice.normalize(s.theme)).coerceAtLeast(0), Pal.NEUTRAL) { i ->
+            app { it.theme = ThemeChoice.VALUES[i] }
+            //let the segment show the choice, then build the screen again in the new look
+            ui.postDelayed({ if (!isFinishing && !isDestroyed) rebuildForTheme() }, 150)
+        }
+        help(look, "Dark for night work and less glare; Light reads better in sunshine. \"Follow phone\" uses the phone's dark mode.")
+
+        page.addView(kit.linkRow(Glyph.Kind.INFO, "About and license", "Version, copyright, license terms, third-party notices") {
+            startActivity(android.content.Intent(this, AboutActivity::class.java))
+        }, kit.lp(match, wrap).apply { bottomMargin = kit.px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {
             text = "Triple Recorder ${BuildConfig.VERSION_NAME} · changes are saved as you make them."
@@ -401,7 +486,7 @@ class SettingsActivity : Activity() {
         val have = YostSettings.load(this).perSensor.keys
         val names = (try { Hub.yost.statuses().map { it.name } } catch (_: Exception) { emptyList() }).filter { it !in have }.distinct()
         val items = (names + "Type a name…").toTypedArray()
-        AlertDialog.Builder(this, R.style.FieldDialog).setTitle("Which sensor?")
+        kit.builder().setTitle("Which sensor?")
             .setItems(items) { _, i ->
                 if (i < names.size) editOwn(names[i], YostSettings.load(this).general)
                 else typeText("Sensor name", "YL-TSS-0716") { n ->
@@ -496,7 +581,7 @@ class SettingsActivity : Activity() {
         }
 
         sensorBox.addView(kit.pill("Keep every sensor setting (clear all)") {
-            AlertDialog.Builder(this, R.style.FieldDialog).setTitle("Clear all sensor settings?")
+            kit.builder().setTitle("Clear all sensor settings?")
                 .setMessage("Every option goes back to \"keep\" and the other settings are emptied. The sensors keep their own values.")
                 .setPositiveButton("Clear") { _, _ -> yost { it.options.clear(); it.extra = "" }; buildSensorSettings() }
                 .setNegativeButton("Cancel", null).show()
@@ -540,7 +625,7 @@ class SettingsActivity : Activity() {
                 val cur = YostSettings.load(this).options[key]?.takeIf { it.isNotBlank() }
                 val items = (listOf("keep (the sensor's own value)") + choices.map { it.second }).toTypedArray()
                 val checked = if (cur == null) 0 else choices.indexOfFirst { it.first == cur } + 1
-                AlertDialog.Builder(this, R.style.FieldDialog).setTitle(label)
+                kit.builder().setTitle(label)
                     .setSingleChoiceItems(items, checked.coerceAtLeast(0)) { d, i ->
                         val v = if (i == 0) null else choices[i - 1].first
                         yost { if (v == null) it.options.remove(key) else it.options[key] = v }
@@ -643,7 +728,7 @@ class SettingsActivity : Activity() {
         private fun add() {
             val all = Channels.ALL
             val items = all.map { ch -> if (ch.idKind == null && slots.any { it.cmd == ch.cmd }) "${ch.name}  ✓" else ch.name + (ch.idKind?.let { "  (by $it id)" } ?: "") }.toTypedArray()
-            AlertDialog.Builder(this@SettingsActivity, R.style.FieldDialog).setTitle("Add a channel")
+            kit.builder().setTitle("Add a channel")
                 .setItems(items) { _, k ->
                     val ch = all[k]
                     if (ch.idKind == null && slots.any { it.cmd == ch.cmd }) { flashSaved(false); return@setItems }
@@ -665,7 +750,7 @@ class SettingsActivity : Activity() {
             }
             if (ids.isEmpty()) { typed(); return }
             val items = (ids.map { "$kind $it" } + "Type an id…").toTypedArray()
-            AlertDialog.Builder(this@SettingsActivity, R.style.FieldDialog).setTitle("Which $kind?")
+            kit.builder().setTitle("Which $kind?")
                 .setItems(items) { _, k -> if (k < ids.size) ids[k].toIntOrNull()?.let { setId(it) } else typed() }
                 .setNegativeButton("Cancel", null).show()
         }

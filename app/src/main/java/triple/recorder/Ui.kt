@@ -23,32 +23,43 @@ import android.widget.Switch
 import android.widget.TextView
 
 /**
- * The app's colours. Dark "field night" look: one accent per device kind (Yost blue, ring mint,
- * phone violet) so a glance tells which card, chart or setting belongs to which device, and one
- * colour per state (ready mint, busy blue, warn amber, error and recording red).
+ * The app's colours, from the palette in use (Settings > General > Theme; [Themes.apply] picks it before
+ * a screen is built). Dark "field night" look or a light one: one accent per device kind (Yost blue,
+ * ring mint, phone violet) so a glance tells which card, chart or setting belongs to which device, and
+ * one colour per state (ready mint, busy blue, warn amber, error and recording red).
  */
 object Pal {
-    const val BG = 0xFF0B0E13.toInt()
-    const val SURFACE = 0xFF131822.toInt()
-    const val SURFACE2 = 0xFF1A202B.toInt()
-    const val SURFACE3 = 0xFF222937.toInt()
-    const val OUTLINE = 0xFF262E3B.toInt()
-    const val GRID = 0xFF1F2632.toInt()
-    const val TEXT = 0xFFE9EDF3.toInt()
-    const val TEXT2 = 0xFFA4AEBC.toInt()
-    const val MUTED = 0xFF6B7586.toInt()
+    @Volatile private var p: Palette = Palettes.DARK
 
-    const val YOST = 0xFF5AA9FF.toInt()
-    const val RING = 0xFF3DDBB4.toInt()
-    const val PHONE = 0xFFB79CFF.toInt()
+    fun use(palette: Palette) { p = palette }
 
-    const val MINT = 0xFF3DDBB4.toInt()       //ready
-    const val BLUE = 0xFF5AA9FF.toInt()       //busy: connecting, starting, saving
-    const val AMBER = 0xFFF5B544.toInt()      //needs a look
-    const val RED = 0xFFFF4D5E.toInt()        //error, recording
+    val dark: Boolean get() = p.dark
 
-    /** Trace colours x, y, z, 4th: the usual x red, y green, z blue, softened for a dark screen. */
-    val TRACES = intArrayOf(0xFFFF6F80.toInt(), 0xFF7FE0A0.toInt(), 0xFF6AB8FF.toInt(), 0xFFF2C86B.toInt())
+    val BG: Int get() = p.bg
+    val SURFACE: Int get() = p.surface
+    val SURFACE2: Int get() = p.surface2
+    val SURFACE3: Int get() = p.surface3
+    val OUTLINE: Int get() = p.outline
+    val GRID: Int get() = p.grid
+    val TEXT: Int get() = p.text
+    val TEXT2: Int get() = p.text2
+    val MUTED: Int get() = p.muted
+
+    val YOST: Int get() = p.yost
+    val RING: Int get() = p.ring
+    val PHONE: Int get() = p.phone
+
+    val MINT: Int get() = p.mint        //ready
+    val BLUE: Int get() = p.blue        //busy: connecting, starting, saving
+    val AMBER: Int get() = p.amber      //needs a look
+    val RED: Int get() = p.red          //error, recording
+    val NEUTRAL: Int get() = p.neutral  //choices that belong to no device
+    val ON_ACCENT: Int get() = p.onAccent
+    val THUMB_OFF: Int get() = p.thumbOff
+    val TRACK_OFF: Int get() = p.trackOff
+
+    /** Trace colours x, y, z, 4th: the usual x red, y green, z blue, tuned for the screen's look. */
+    val TRACES: IntArray get() = p.traces
 
     fun alpha(c: Int, a: Int) = (c and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
 
@@ -126,18 +137,23 @@ class Kit(val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = px(12) }
     }
 
-    /** A rounded text button. Filled = solid colour with dark text; otherwise outlined. */
+    /** A rounded text button. Filled = solid colour with contrasting text; otherwise outlined. */
     fun pill(label: String, color: Int = Pal.TEXT, filled: Boolean = false, onClick: () -> Unit): TextView =
-        text(14.5f, if (filled) Pal.BG else color, Faces.TITLE).apply {
+        text(14.5f, if (filled) Pal.ON_ACCENT else color, Faces.TITLE).apply {
             text = label
             gravity = Gravity.CENTER
             minHeight = px(44)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(px(16), px(10), px(16), px(10))
             background = pressable(if (filled) rounded(color, 22) else rounded(Pal.SURFACE2, 22, Pal.OUTLINE, 1), 22)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
         }
+
+    /** Shows a pill as usable or not (dimmed; a tap still runs, so it can say why). */
+    fun dim(v: View, usable: Boolean) { v.alpha = if (usable) 1f else 0.4f }
 
     /** A small coloured label, e.g. READY. */
     fun chip(label: String, color: Int): TextView = text(11.5f, color, Faces.TITLE).apply {
@@ -190,12 +206,29 @@ class Kit(val ctx: Context) {
         setPadding(px(12), px(10), px(12), px(10))
     }
 
+    /** A text box of several lines (the test note), growing up to [maxLines]. */
+    fun multiline(value: String, hintText: String = "", minLines: Int = 2, maxLines: Int = 6): EditText = EditText(ctx).apply {
+        setText(value)
+        setTextColor(Pal.TEXT)
+        setHintTextColor(Pal.MUTED)
+        hint = hintText
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        isSingleLine = false
+        setMinLines(minLines)
+        setMaxLines(maxLines)
+        gravity = Gravity.TOP or Gravity.START
+        isVerticalScrollBarEnabled = true
+        background = rounded(Pal.SURFACE2, 12, Pal.OUTLINE, 1)
+        setPadding(px(12), px(10), px(12), px(10))
+    }
+
     /** A switch in an accent colour. */
     fun switch(on: Boolean, accent: Int): Switch = Switch(ctx).apply {
         isChecked = on
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        thumbTintList = ColorStateList(states, intArrayOf(accent, 0xFFB8C0CC.toInt()))
-        trackTintList = ColorStateList(states, intArrayOf(Pal.alpha(accent, 120), Pal.OUTLINE))
+        thumbTintList = ColorStateList(states, intArrayOf(accent, Pal.THUMB_OFF))
+        trackTintList = ColorStateList(states, intArrayOf(Pal.alpha(accent, 120), Pal.TRACK_OFF))
     }
 
     fun gap(dp: Int, vertical: Boolean = true): View = View(ctx).apply {
@@ -213,14 +246,37 @@ class Kit(val ctx: Context) {
 
     fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
 
+    /** The dialog style of the look in use (dark or light). */
+    val dialogTheme: Int get() = Themes.dialogStyle()
+
+    /** A plain dialog builder in the app's look (lists, choices). */
+    fun builder(): AlertDialog.Builder = AlertDialog.Builder(ctx, dialogTheme)
+
     /** A dialog in the app's look, with [content] scrolled when it is tall. */
     fun dialog(title: String, content: View): AlertDialog.Builder {
         val box = FrameLayout(ctx).apply { setPadding(px(20), px(6), px(20), 0) }
         box.addView(content)
-        return AlertDialog.Builder(ctx, R.style.FieldDialog)
+        return builder()
             .setTitle(title)
             .setView(ScrollView(ctx).apply { addView(box) })
     }
+
+    /** A tappable settings-style row: icon, title, a line of detail, chevron. */
+    fun linkRow(glyph: Glyph.Kind, title: String, detail: String, accent: Int = Pal.TEXT2, onClick: () -> Unit): LinearLayout =
+        row().apply {
+            setPadding(px(14), px(12), px(10), px(12))
+            background = pressable(rounded(Pal.SURFACE, 16, Pal.OUTLINE, 1), 16)
+            isClickable = true
+            isFocusable = true
+            contentDescription = title
+            addView(Glyph(ctx, this@Kit, glyph, accent), lp(px(24), px(24)).apply { marginEnd = px(12) })
+            val col = column()
+            col.addView(text(15f, Pal.TEXT, Faces.TITLE).apply { text = title })
+            if (detail.isNotEmpty()) col.addView(text(12.5f, Pal.MUTED).apply { text = detail; setPadding(0, px(4), 0, 0) })
+            addView(col, lp(0, wrap, 1f))
+            addView(Glyph(ctx, this@Kit, Glyph.Kind.CHEVRON_RIGHT, Pal.MUTED), lp(px(22), px(22)))
+            setOnClickListener { onClick() }
+        }
 }
 
 /** A row of choices, one selected (sampling rate, packing, settings tab). */
@@ -258,7 +314,9 @@ class Segmented(ctx: Context, private val kit: Kit, labels: List<String>, select
         selected = i
         for ((k, t) in items.withIndex()) {
             val on = k == i
-            t.setTextColor(if (on) Pal.BG else Pal.TEXT2)
+            t.setTextColor(if (on) Pal.ON_ACCENT else Pal.TEXT2)
+            t.isSelected = on
+            t.contentDescription = t.text.toString() + if (on) ", chosen" else ""
             t.background = if (on) kit.rounded(accents[k], 11) else kit.pressable(kit.rounded(0x00000000, 11), 11)
         }
     }

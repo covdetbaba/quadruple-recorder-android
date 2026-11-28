@@ -27,7 +27,8 @@ import kotlin.math.sin
 
 /** Small line icons drawn in code (no image files), in one stroke weight. */
 class Glyph(ctx: Context, private val kit: Kit, kind: Kind, color: Int = Pal.TEXT) : View(ctx) {
-    enum class Kind { GEAR, BACK, SCAN, LINK, UNLINK, SHARE, CLOSE, PLUS, UP, DOWN, CHEVRON_UP, CHEVRON_DOWN, CHECK, EDIT, WARN }
+    enum class Kind { GEAR, BACK, SCAN, LINK, UNLINK, SHARE, CLOSE, PLUS, UP, DOWN, CHEVRON_UP, CHEVRON_DOWN, CHECK, EDIT, WARN,
+        LOCK, UNLOCK, LIST, FLAG, INFO, CHEVRON_RIGHT, ZIP, FILES, SUN }
 
     var kind = kind
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -116,7 +117,177 @@ class Glyph(ctx: Context, private val kit: Kit, kind: Kind, color: Int = Pal.TEX
                 p.style = Paint.Style.FILL
                 c.drawCircle(x(12f), y(16.8f), 1.1f * u, p)
             }
+            Kind.LOCK, Kind.UNLOCK -> {
+                box.set(x(5f), y(10.5f), x(19f), y(20.5f)); c.drawRoundRect(box, 2.2f * u, 2.2f * u, p)
+                //the shackle: closed, or swung open to the left
+                val sx = if (kind == Kind.UNLOCK) -5f else 0f
+                box.set(x(8f + sx), y(3.5f), x(16f + sx), y(11.5f)); c.drawArc(box, 180f, 180f, false, p)
+                c.drawLine(x(16f + sx), y(7.5f), x(16f + sx), y(10.5f), p)
+                if (kind == Kind.LOCK) c.drawLine(x(8f), y(7.5f), x(8f), y(10.5f), p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(x(12f), y(15.5f), 1.3f * u, p)
+            }
+            Kind.LIST -> {
+                for (yy in floatArrayOf(7f, 12f, 17f)) c.drawLine(x(9.5f), y(yy), x(19.5f), y(yy), p)
+                p.style = Paint.Style.FILL
+                for (yy in floatArrayOf(7f, 12f, 17f)) c.drawCircle(x(5.5f), y(yy), 1.25f * u, p)
+            }
+            Kind.FLAG -> {
+                c.drawLine(x(6f), y(3.5f), x(6f), y(20.5f), p)
+                path.rewind()
+                path.moveTo(x(6f), y(4.5f)); path.lineTo(x(18.5f), y(4.5f)); path.lineTo(x(15f), y(8.75f))
+                path.lineTo(x(18.5f), y(13f)); path.lineTo(x(6f), y(13f)); path.close()
+                c.drawPath(path, p)
+            }
+            Kind.INFO -> {
+                c.drawCircle(x(12f), y(12f), 9f * u, p)
+                c.drawLine(x(12f), y(11f), x(12f), y(16.5f), p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(x(12f), y(7.8f), 1.15f * u, p)
+            }
+            Kind.CHEVRON_RIGHT -> { c.drawLine(x(9.5f), y(7f), x(14.5f), y(12f), p); c.drawLine(x(14.5f), y(12f), x(9.5f), y(17f), p) }
+            Kind.ZIP -> {
+                //a folder with a zipper down its middle
+                path.rewind()
+                path.moveTo(x(3.5f), y(6.5f)); path.lineTo(x(9.5f), y(6.5f)); path.lineTo(x(11.5f), y(8.5f))
+                path.lineTo(x(20.5f), y(8.5f)); path.lineTo(x(20.5f), y(19f)); path.lineTo(x(3.5f), y(19f)); path.close()
+                c.drawPath(path, p)
+                for (k in 0 until 4) {
+                    val yy = 10.5f + k * 2f
+                    c.drawLine(x(if (k % 2 == 0) 11f else 12f), y(yy), x(if (k % 2 == 0) 12f else 13f), y(yy), p)
+                }
+            }
+            Kind.FILES -> {
+                box.set(x(7f), y(3.5f), x(19f), y(17.5f)); c.drawRoundRect(box, 1.8f * u, 1.8f * u, p)
+                path.rewind()
+                path.moveTo(x(4.5f), y(7f)); path.lineTo(x(4.5f), y(20.5f)); path.lineTo(x(15.5f), y(20.5f))
+                c.drawPath(path, p)
+            }
+            Kind.SUN -> {
+                c.drawCircle(x(12f), y(12f), 4f * u, p)
+                for (k in 0 until 8) {
+                    val a = k * PI / 4
+                    c.drawLine(x(12f + 6.5f * cos(a).toFloat()), y(12f + 6.5f * sin(a).toFloat()),
+                        x(12f + 8.8f * cos(a).toFloat()), y(12f + 8.8f * sin(a).toFloat()), p)
+                }
+            }
         }
+    }
+}
+
+/**
+ * The lock button over a locked screen: a short tap only shows how to unlock ([onShort]); holding it for
+ * [holdMs] fills a ring and then unlocks ([onDone]). A screen reader's double tap unlocks at once.
+ */
+@SuppressLint("ViewConstructor")
+class HoldButton(ctx: Context, private val kit: Kit, private val accent: Int, private val holdMs: Long = 1500,
+                 private val onShort: () -> Unit, private val onDone: () -> Unit) : View(ctx) {
+    private val glyph = Glyph(ctx, kit, Glyph.Kind.LOCK, accent)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val box = RectF()
+    private var downAt = 0L
+    private var fired = false
+
+    init {
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Screen locked. Hold for ${holdMs / 1000.0} seconds to unlock."
+    }
+
+    /** 0..1 of the hold so far. */
+    private fun progress(): Float = if (downAt == 0L) 0f else ((SystemClock.uptimeMillis() - downAt).toFloat() / holdMs).coerceIn(0f, 1f)
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downAt = SystemClock.uptimeMillis(); fired = false; isPressed = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                postInvalidateOnAnimation()
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                val wasShort = !fired && downAt != 0L
+                downAt = 0L; isPressed = false
+                invalidate()
+                if (wasShort && e.actionMasked == android.view.MotionEvent.ACTION_UP) onShort()
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        //only a screen reader's double tap arrives here (touches are handled above): unlock
+        onDone()
+        return true
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = min(width, height).toFloat()
+        val cx = width / 2f; val cy = height / 2f
+        val r = s / 2f - kit.pxf(3)
+        p.style = Paint.Style.FILL
+        p.color = Pal.SURFACE3
+        c.drawCircle(cx, cy, r, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = kit.pxf(3)
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = Pal.alpha(accent, 60)
+        c.drawCircle(cx, cy, r, p)
+        val f = progress()
+        if (f > 0f) {
+            p.color = accent
+            box.set(cx - r, cy - r, cx + r, cy + r)
+            c.drawArc(box, -90f, 360f * f, false, p)
+        }
+        //the glyph is drawn by its own view's code, into this canvas
+        val g = (s * 0.42f).toInt()
+        glyph.kind = if (f >= 1f) Glyph.Kind.UNLOCK else Glyph.Kind.LOCK
+        glyph.layout(0, 0, g, g)
+        c.save()
+        c.translate(cx - g / 2f, cy - g / 2f)
+        glyph.draw(c)
+        c.restore()
+        if (downAt != 0L && !fired) {
+            if (f >= 1f) {
+                fired = true
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                post { onDone() }
+            } else postInvalidateOnAnimation()
+        }
+    }
+}
+
+/**
+ * The big number before a recording starts: the seconds left in a ring that empties once a second.
+ * Draws itself from [clock] while it is shown.
+ */
+class CountdownView(ctx: Context, private val kit: Kit) : View(ctx) {
+    var clock: CountdownClock? = null
+        set(v) { field = v; invalidate() }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Faces.LIGHT }
+    private val box = RectF()
+    private val chars = CharArray(4)
+
+    override fun onDraw(c: Canvas) {
+        val ck = clock ?: return
+        val now = SystemClock.uptimeMillis()
+        val left = ck.remaining(now)
+        val s = min(width, height).toFloat()
+        val cx = width / 2f; val cy = height / 2f
+        val r = s / 2f - kit.pxf(8)
+        ring.strokeWidth = kit.pxf(6)
+        ring.color = Pal.alpha(Pal.RED, 45)
+        c.drawCircle(cx, cy, r, ring)
+        ring.color = Pal.RED
+        box.set(cx - r, cy - r, cx + r, cy + r)
+        c.drawArc(box, -90f, 360f * ck.fractionOfSecond(now), false, ring)
+        num.color = Pal.TEXT
+        num.textSize = s * 0.46f
+        val len = Num.format(chars, left.toFloat(), 0, sign = false)
+        c.drawText(chars, 0, len, cx, cy + num.textSize * 0.35f, num)
+        if (isShown && !ck.done(now)) postInvalidateOnAnimation()
     }
 }
 
@@ -509,10 +680,12 @@ class LiveChart(ctx: Context, private val kit: Kit, private val accent: Int) : V
  * a stop square with the time while recording, a spinner while saving.
  */
 class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
-    enum class Mode { NOT_READY, READY, STARTING, RECORDING, SAVING }
+    enum class Mode { NOT_READY, READY, COUNTDOWN, STARTING, RECORDING, SAVING }
 
     private var mode = Mode.NOT_READY
     private var label = "Record"
+    /** The start countdown shown in [Mode.COUNTDOWN] (its arc follows the real second). */
+    var clock: CountdownClock? = null
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Faces.TITLE; textSize = kit.pxf(17) }
     private val box = RectF()
@@ -549,10 +722,11 @@ class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
                 p.style = Paint.Style.STROKE; p.strokeWidth = kit.pxf(1); p.color = Pal.OUTLINE
                 c.drawRoundRect(box, r, r, p)
             }
-            Mode.STARTING, Mode.SAVING -> {
-                p.style = Paint.Style.FILL; p.color = Pal.alpha(Pal.BLUE, 30)
+            Mode.STARTING, Mode.SAVING, Mode.COUNTDOWN -> {
+                val col = if (mode == Mode.COUNTDOWN) Pal.RED else Pal.BLUE
+                p.style = Paint.Style.FILL; p.color = Pal.alpha(col, 30)
                 c.drawRoundRect(box, r, r, p)
-                p.style = Paint.Style.STROKE; p.strokeWidth = kit.pxf(1.2f); p.color = Pal.alpha(Pal.BLUE, 150)
+                p.style = Paint.Style.STROKE; p.strokeWidth = kit.pxf(1.2f); p.color = Pal.alpha(col, 150)
                 p.pathEffect = dash
                 c.drawRoundRect(box, r, r, p)
                 p.pathEffect = null
@@ -567,7 +741,9 @@ class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
         }
         //mark + text, centred together; the text shrinks when it would not fit (narrow phone, large font)
         val markW = h * 0.36f
-        txt.color = when (mode) { Mode.READY -> 0xFFFFFFFF.toInt(); Mode.NOT_READY -> Pal.TEXT2; Mode.RECORDING -> Pal.TEXT; else -> Pal.BLUE }
+        txt.color = when (mode) {
+            Mode.READY -> 0xFFFFFFFF.toInt(); Mode.NOT_READY -> Pal.TEXT2; Mode.RECORDING -> Pal.TEXT; Mode.COUNTDOWN -> Pal.RED; else -> Pal.BLUE
+        }
         txt.textSize = kit.pxf(17) * resources.configuration.fontScale.coerceIn(0.85f, 1.3f)
         var tw = txt.measureText(label)
         val room = w - h * 0.6f - markW - kit.pxf(10)
@@ -593,6 +769,13 @@ class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
                 val s = markW * 0.4f
                 box.set(x0 + markW / 2f - s, cy - s, x0 + markW / 2f + s, cy + s)
                 c.drawArc(box, (t % 1000) * 0.36f, 260f, false, p)
+            }
+            Mode.COUNTDOWN -> {
+                //the second running out, as a shrinking arc
+                p.style = Paint.Style.STROKE; p.strokeWidth = kit.pxf(2.2f); p.strokeCap = Paint.Cap.ROUND; p.color = Pal.RED
+                val s = markW * 0.4f
+                box.set(x0 + markW / 2f - s, cy - s, x0 + markW / 2f + s, cy + s)
+                c.drawArc(box, -90f, 360f * (clock?.fractionOfSecond(t) ?: (1f - (t % 1000) / 1000f)), false, p)
             }
         }
         c.drawText(label, x0 + markW + kit.pxf(10), cy + txt.textSize * 0.35f, txt)
