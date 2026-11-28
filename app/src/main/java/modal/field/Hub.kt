@@ -240,7 +240,8 @@ object Hub : EngineEvents {
             //waits until every other engine's Bluetooth start-up is over (radioQuiet): measured on the
             //Galaxy A26, a streaming ring loses samples while other links are busy.
             val started = ArrayList<DeviceEngine>()
-            val ringWaits = list.any { it.kind == Kind.RING } && list.any { it.kind != Kind.RING && !it.radioQuiet }
+            //decided before anything starts: engines report radioQuiet = true until their start begins
+            val ringWaits = list.any { it.kind == Kind.RING } && list.any { it.kind == Kind.YOST }
             pendingRing = if (ringWaits) list.first { it.kind == Kind.RING } else null
             pendingSince = t0
             if (ringWaits) info("Ring: its stream starts once the Yost sensors are started.")
