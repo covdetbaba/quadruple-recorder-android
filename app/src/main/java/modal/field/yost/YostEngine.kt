@@ -325,8 +325,8 @@ class YostEngine internal constructor(
                 "(${chart?.name} stays connected for the chart).")
         for (u in chosen) { u.state = "checking"; u.error = null; u.checked = false }
         changed()
-        pool(chosen, cap) { u ->
-            if (cancelJob) { u.state = "found"; return@pool }
+        fun checkOne(u: SensorUnit) {
+            if (cancelJob) { u.state = "found"; return }
             u.io.withLock {
                 try {
                     u.within(keeperReconnectMs) { rec.checkSensor(u, checkAttempts) { ids -> YostOptions.readableKeys(ids) } }
@@ -351,6 +351,15 @@ class YostEngine internal constructor(
                 }
             }
             changed()
+        }
+        pool(chosen, cap) { checkOne(it) }
+        //Android now and then refuses a connection (status 133) even to a near, charged sensor: one more round
+        //for those after a short pause, so a field test does not need a second Connect (seen with 13 sensors)
+        val again = chosen.filter { !it.checked && !cancelJob }
+        if (again.isNotEmpty()) {
+            events.info("Yost: trying ${again.joinToString { it.name }} once more.")
+            Thread.sleep(2000)
+            pool(again, cap) { checkOne(it) }
         }
         val ok = chosen.filter { it.checked }
         try { mergeIntoSettings(ok) } catch (e: Exception) { events.warning("Yost: could not save what the sensors reported (${e.message}).") }
