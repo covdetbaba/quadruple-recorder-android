@@ -9,7 +9,10 @@ import java.nio.file.Files
 import java.util.Locale
 import java.util.Random
 
-/** The streaming re-timing must give exactly what RingFiles.retime (the proven one) gives. */
+/**
+ * The streaming re-timing must give what RingFiles.retime (the proven one) gives: the same segments and the same
+ * rows, except t_s, which it writes to 1 us instead of 1 ms (the same time, rounded less).
+ */
 class RetimeTest {
     private val header = "time_iso,unix_ms,t_s,x_g,y_g,z_g,mag_g,roll_deg,pitch_deg,still,x_counts,y_counts,z_counts,link,seq,slot,rx_t_s"
 
@@ -53,8 +56,35 @@ class RetimeTest {
         val segsOld = old.retime(nominalHz)
         val segsNew = Retime.run(File(b, "accel.csv"), wall, nominalHz)
         assertEquals(segsOld, segsNew)
-        assertEquals(File(a, "accel.csv").readText(), File(b, "accel.csv").readText())
+        sameExceptTime(File(a, "accel.csv").readLines(), File(b, "accel.csv").readLines())
         assertFalse(File(b, "accel.csv.retime").exists())
+    }
+
+    /** Every column equal; t_s (column 2) of a buffered row with 6 decimals, within 0.5 ms of the 3-decimal one. */
+    private fun sameExceptTime(old: List<String>, new: List<String>) {
+        assertEquals(old.size, new.size)
+        assertEquals(old[0], new[0])
+        for (i in 1 until old.size) {
+            val o = old[i].split(','); val n = new[i].split(',')
+            assertEquals(o.size, n.size)
+            for (k in o.indices) if (k != 2) assertEquals("row $i column $k", o[k], n[k])
+            if (o[15].toInt() < 0) { assertEquals(o[2], n[2]); continue }       //stock row: kept as is
+            assertEquals("row $i: ${n[2]}", 6, n[2].substringAfter('.').length)
+            assertEquals("row $i", o[2].toDouble(), n[2].toDouble(), 0.0005 + 1e-9)
+        }
+    }
+
+    @Test fun ringTimesKeepMicroseconds() {
+        //99.7 Hz: with 1 ms rounding the steps would be 10 and 11 ms; with 1 us they are all 1 / rate
+        val f = File(Files.createTempDirectory("retimeE").toFile(), "accel.csv")
+        f.writeText(synthetic(3L, 99.7, 100.0))
+        val segs = Retime.run(f, 0L, 100.0)
+        val first = segs[0]
+        assertTrue(first.fitted)
+        val rows = f.readLines().drop(1).map { it.split(',') }.filter { it[15].toInt() >= 0 }.take(first.samples)
+        val t = rows.map { it[2].toDouble() }
+        for (i in 1 until t.size) assertEquals(1.0 / first.rateHz, t[i] - t[i - 1], 2e-6)
+        assertEquals(first.startS, t[0], 1e-6)
     }
 
     @Test fun sameAsRingFilesAt100Hz() {

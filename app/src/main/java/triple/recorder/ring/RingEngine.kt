@@ -500,9 +500,10 @@ class RingEngine internal constructor(
                 if (g.fitted) "(measured)" else "(too short to measure: nominal)"))
             if (paused) appendLine("  ring heart-rate log: paused during the recording, put back once the ring is held again")
         }
-        //the accelerometer in g goes onto the common grid (one file per ring: ring.csv, or ring_<name>.csv for several)
+        //the accelerometer in g goes onto the common grid (one file per ring: ring.csv, or ring_<folder>.csv for
+        //several: the folder name carries the address digits, rings of one model advertise the same name)
         val source = if (accel.exists() && s.samples > 1) SyncSource(Kind.RING,
-            if (r.rings.size == 1) "ring" else "ring_" + p.ref.name, accel, "t_s",
+            if (r.rings.size == 1) "ring" else "ring_" + p.folder, accel, "t_s",
             listOf(ColSpec("x_g", ColMode.SIGNAL, accel = true), ColSpec("y_g", ColMode.SIGNAL, accel = true),
                    ColSpec("z_g", ColMode.SIGNAL, accel = true), ColSpec("mag_g", ColMode.SIGNAL))) else null
         return RingResult(v.lossless, summary, details, accel.exists(), source)
