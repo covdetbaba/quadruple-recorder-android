@@ -30,7 +30,7 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val TAG = "TSS3"
         /** Interval asked of a held idle link (see Transport.idle); the Yost engine sets it from the settings. */
-        @Volatile var idlePriority = BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER
+        @Volatile var idlePriority = BluetoothGatt.CONNECTION_PRIORITY_BALANCED
     }
 
     override val rx = RxBuffer()
@@ -55,8 +55,8 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (gatt != null && g !== gatt) return
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                //Balanced, not high: links are held for minutes next to the ring's 100 Hz stream,
-                //which needs the radio time. Downloads ask for high priority themselves (fast()).
+                //Balanced, not high: links are held for minutes. The start and stop steps and the
+                //downloads ask for high priority themselves (fast()).
                 try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) } catch (_: Exception) {}
                 if (!g.discoverServices()) failSetup(g, "service discovery did not start")
             } else {
@@ -144,21 +144,9 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         Log.i(TAG, "$name connected in ${System.currentTimeMillis() - t0} ms, mtu $mtu")
     }
 
+    /** One attempt (see Transport.reconnect): the caller holds the connect lock only for this. */
     override fun reconnect(timeoutMs: Long) {
-        val t0 = System.currentTimeMillis()
-        var attempt = 0
-        var last: Exception? = null
-        while (System.currentTimeMillis() - t0 < timeoutMs) {
-            attempt++
-            try {
-                open(minOf(30_000L, maxOf(5_000L, timeoutMs - (System.currentTimeMillis() - t0))))
-                return
-            } catch (e: LinkLostException) {
-                last = e
-                Thread.sleep(minOf(2000L * attempt, 10_000L))
-            }
-        }
-        throw LinkLostException(last?.message ?: "$name: could not reconnect")
+        open(timeoutMs.coerceIn(1_000L, 30_000L))
     }
 
     override fun idle() {
@@ -172,7 +160,7 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         }
     }
 
-    /** High priority only while a download runs; a weak link that misses the change drops and is reconnected. */
+    /** High priority for the start and stop steps and downloads; a weak link that misses the change drops and is reconnected. */
     override fun fast(on: Boolean) {
         val g = gatt ?: return
         if (!connected) return

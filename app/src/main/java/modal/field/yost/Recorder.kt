@@ -73,10 +73,28 @@ class SensorUnit(val ref: SensorRef) {
     @Volatile var checked = false
     /** The engine holds this sensor's link between recordings; a keeper looks after it. */
     @Volatile var held = false
-    /** Set by a reconnect that found the sensor had been switched off and on. */
+    /** Set by a reconnect that found the sensor had been switched off and on (for the warnings; [epoch] decides). */
     @Volatile var restarted = false
-    /** How long a dropped link may take to come back during the step running now. */
+    /**
+     * Restarts (switched off and on) noticed on this sensor. A set-up counts only in the epoch it
+     * was made in ([armedFor]), and a start whose epoch changed under it is set up again first.
+     */
+    @Volatile var epoch = 0
+    @Volatile var armedEpoch = -1
+    /** The app's reply header is on the sensor (set, not put back): a new link that finds another one means it restarted. */
+    @Volatile var appHeaderOnSensor = false
+    /** How long a dropped link may take to come back during the step running now (change it with [within]). */
     @Volatile var reconnectLimitMs = Recorder.RECONNECT_MS
+
+    /** Run a step with its own reconnect limit, holding [io] so no other thread can change the limit meanwhile. */
+    inline fun <T> within(limitMs: Long, f: () -> T): T = io.withLock {
+        val before = reconnectLimitMs
+        reconnectLimitMs = limitMs
+        try { f() } finally { reconnectLimitMs = before }
+    }
+
+    /** Set up for these settings ([YostSettings.fingerprint]) and not switched off and on since. */
+    fun armedFor(fp: String?): Boolean = ready && fp != null && armedFp == fp && armedEpoch == epoch
     /** The sensor's own value of every setting the app writes for the user, read once before the first write. */
     val originals = LinkedHashMap<String, String>()
     /** Settings the app wrote and has not put back: key -> value. */
@@ -123,6 +141,10 @@ class SensorUnit(val ref: SensorRef) {
     @Volatile var endedEarly = false
     /** What was put back on the sensor after the recording, in words. */
     @Volatile var restoredText = ""
+    /** The app closed this sensor's link while it records (the ring stream keeps the radio); opened again at Stop. */
+    @Volatile var letGo = false
+    /** Not reachable at Stop within the time allowed: not stopped, not downloaded; its recording stays on it. */
+    @Volatile var unreachable = false
     val count get() = records.count
     fun ts(i: Int) = records.ts(i)
 
@@ -133,7 +155,7 @@ class SensorUnit(val ref: SensorRef) {
         try { records.close() } catch (_: Exception) {}
         records = MemRecords.EMPTY; first = 0; last = -1; windowStart = 0L
         downloaded = 0L; total = 0L; downloadOk = false; stats = null; downloadSecs = 0.0
-        endedEarly = false; restoredText = ""
+        endedEarly = false; restoredText = ""; letGo = false; unreachable = false
         if (note?.startsWith("NOT") == true || note?.startsWith("restarted") == true) note = null
     }
 }
@@ -159,6 +181,21 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
         const val ROW_EVEN_MAX_DIFF = 5
         /** Tries of the clock measurement; the shortest round trip wins. */
         const val CLOCK_SAMPLES = 5
+        /** Slack of the clock tries' agreement (rounding, drift over the tries). */
+        const val CLOCK_SLACK_US = 1000L
+
+        /**
+         * The clock tries ([offset, at, rtt], microseconds) a late reply cannot have produced. A true
+         * try lies within half its round trip of the true offset; a late one lies below it by about
+         * the reply timeout. So the highest offset is a true one, and a try further below it than
+         * their two half round trips is late. A single answered try has nothing to be compared with:
+         * with [expectUs] it is kept only within [tolUs] (plus half its round trip) of it.
+         */
+        internal fun plausibleClockTries(got: List<LongArray>, expectUs: Long? = null, tolUs: Long = 0L): List<LongArray> {
+            if (got.size < 2) return if (expectUs == null) got else got.filter { Math.abs(it[0] - expectUs) <= tolUs + it[2] / 2 }
+            val top = got.maxByOrNull { it[0] } ?: return got
+            return got.filter { top[0] - it[0] <= (top[2] + it[2]) / 2 + CLOCK_SLACK_US }
+        }
         /** Settings read per request (a long reply line is more likely to be cut). */
         const val READ_GROUP = 6
         const val UNSYNCED_US = 60_000_000L
@@ -198,28 +235,79 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
      */
     private val connectLock = modal.field.Radio.connectLock
 
-    fun connect(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS) {
+    /**
+     * One connection attempt. The shared connect lock is held only while this one link opens,
+     * never across pauses or further tries: a sensor that is off must not keep the ring (or the
+     * other sensors) from connecting.
+     */
+    private fun openOnce(u: SensorUnit, timeoutMs: Long): Transport =
+        synchronized(connectLock) { factory.open(u.ref.id, u.name, timeoutMs) }
+
+    /**
+     * Open a new link: up to [attempts] tries, all within [limitMs], each waiting at most [openMs].
+     * The link is not trusted yet: the first exchange ([ensureLinked]) checks the reply header,
+     * which tells whether the sensor kept its set-up or was switched off and on.
+     */
+    fun connect(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS, limitMs: Long = Long.MAX_VALUE, openMs: Long = CONNECT_TIMEOUT_MS) {
         u.io.withLock {
             u.state = "connecting"; ev.unitChanged(u)
+            val t0 = System.currentTimeMillis()
             var lastError: Exception? = null
-            for (attempt in 1..attempts) {
+            var attempt = 0
+            while (attempt < attempts) {
+                attempt++
+                val left = limitMs - (System.currentTimeMillis() - t0)
+                if (attempt > 1 && left <= 0) break
                 try {
-                    val link = synchronized(connectLock) { factory.open(u.ref.id, u.name, CONNECT_TIMEOUT_MS) }
+                    val link = openOnce(u, minOf(openMs, maxOf(1000L, left)))
                     u.link = link
                     u.sensor = Tss3Sensor(link, u.io).also { it.replyTimeoutMs = replyTimeoutMs; it.retryQuietMs = retryQuietMs }
-                    //A new connection cannot trust an earlier set-up: the sensor may have been switched off meanwhile
-                    u.ready = false
-                    u.armedFp = null
                     if (attempt > 1) ev.info("${u.name} connected on try $attempt.")
                     return
+                } catch (e: InterruptedException) {
+                    throw e
                 } catch (e: Exception) {
                     lastError = e
-                    if (attempt == 1) ev.info("${u.name} did not connect on the first try (${e.message}); trying again")
-                    if (attempt < attempts) Thread.sleep(retryPauseMs * attempt)
+                    if (attempt == 1 && attempts > 1) ev.info("${u.name} did not connect on the first try (${e.message}); trying again")
+                    if (attempt < attempts) {
+                        val pause = minOf(retryPauseMs * attempt, limitMs - (System.currentTimeMillis() - t0))
+                        if (pause > 0) Thread.sleep(pause)
+                    }
                 }
             }
-            throw LinkLostException("${u.name} did not connect after $attempts tries (${lastError?.message ?: "no answer"})")
+            throw LinkLostException("${u.name} did not connect after $attempt ${if (attempt == 1) "try" else "tries"} (${lastError?.message ?: "no answer"})")
         }
+    }
+
+    /**
+     * The first exchange on a new link: [h] is the reply header the sensor had. If the app's header
+     * is still on it, it kept its set-up (nothing is saved to flash, so a sensor switched off and on
+     * comes back with its own); if its own came back, it restarted. Otherwise nothing is known and
+     * it is set up again before it records.
+     */
+    private fun adopt(u: SensorUnit, h: Int) {
+        if (u.originalHeader == null) u.originalHeader = h
+        val telling = u.appHeaderOnSensor && u.originalHeader != Tss3.APP_HEADER
+        when {
+            telling && h == Tss3.APP_HEADER -> {}
+            telling -> restartSeen(u)
+            else -> { u.ready = false; u.armedFp = null }
+        }
+        u.appHeaderOnSensor = true
+    }
+
+    private fun restartSeen(u: SensorUnit) {
+        u.epoch++
+        u.restarted = true
+        u.ready = false
+        ev.warning("${u.name} had been switched off and on: its settings were back to its own and any onboard recording had ended.")
+    }
+
+    /** After a link came back: check the header (a usable sensor object) or take the first exchange (a new one). */
+    private fun resyncOrAdopt(u: SensorUnit) {
+        val s = u.sensor ?: throw LinkLostException("${u.name} is not connected")
+        if (s.header.usable) { if (s.resync()) restartSeen(u) }
+        else adopt(u, s.init())
     }
 
     fun disconnect(u: SensorUnit) {
@@ -233,26 +321,34 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
     private fun linkError(e: Exception, u: SensorUnit) =
         e is LinkLostException || u.link?.connected != true
 
-    /** Re-establish a dropped link and check the sensor kept its settings (sets [SensorUnit.restarted] if not). */
-    fun reconnect(u: SensorUnit, limitMs: Long = u.reconnectLimitMs) {
+    /**
+     * Re-establish a dropped link and check the sensor kept its settings (a restart moves
+     * [SensorUnit.epoch] on). Up to [attempts] tries within [limitMs], each waiting at most [openMs];
+     * each try holds the shared connect lock only for its own open, the pauses are outside it.
+     */
+    fun reconnect(u: SensorUnit, limitMs: Long = u.reconnectLimitMs, openMs: Long = CONNECT_TIMEOUT_MS, attempts: Int = Int.MAX_VALUE) {
         u.io.withLock {
             val t0 = System.currentTimeMillis()
+            var tries = 0
             //The link can drop again straight after coming back: keep trying until it holds or the limit passes
             while (true) {
+                tries++
                 try {
                     val link = u.link
-                    if (link == null) connect(u)
-                    else synchronized(connectLock) { link.reconnect(minOf(CONNECT_TIMEOUT_MS, maxOf(1000L, limitMs - (System.currentTimeMillis() - t0)))) }
-                    if (u.sensor!!.resync()) {
-                        u.restarted = true
-                        ev.warning("${u.name} had been switched off and on: its settings were back to its own and any onboard recording had ended.")
-                    }
+                    val left = maxOf(1000L, limitMs - (System.currentTimeMillis() - t0))
+                    if (link == null) connect(u, 1, left, openMs)
+                    else synchronized(connectLock) { link.reconnect(minOf(openMs, left)) }
+                    resyncOrAdopt(u)
                     break
+                } catch (e: InterruptedException) {
+                    throw e
                 } catch (e: Exception) {
                     if (!linkError(e, u) && e !is LinkLostException) throw e
-                    if (System.currentTimeMillis() - t0 > limitMs)
-                        throw LinkLostException("${u.name}: lost the Bluetooth link and could not reconnect within ${limitMs / 1000}s")
-                    Thread.sleep(500)
+                    val spent = System.currentTimeMillis() - t0
+                    if (tries >= attempts || spent > limitMs)
+                        throw LinkLostException("${u.name}: lost the Bluetooth link and could not reconnect" +
+                            if (tries >= attempts && spent <= limitMs) " (${e.message})" else " within ${limitMs / 1000}s")
+                    Thread.sleep(minOf(500L, maxOf(1L, limitMs - spent)))
                 }
             }
             u.reconnects++
@@ -295,14 +391,17 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
         return true
     }
 
-    /** The link is up and the sensor answers with the app's reply header (connects or reconnects as needed). */
-    fun ensureLinked(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS) {
+    /**
+     * The link is up and the sensor answers with the app's reply header (connects or reconnects as
+     * needed, within [connectLimitMs] for a new link and the unit's reconnect limit for a dropped one).
+     */
+    fun ensureLinked(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS, connectLimitMs: Long = u.reconnectLimitMs) {
         u.io.withLock {
             val link = u.link
-            if (link == null) connect(u, attempts) else if (!link.connected) reconnect(u)
+            if (link == null) connect(u, attempts, connectLimitMs) else if (!link.connected) reconnect(u)
             if (u.sensor?.header?.usable != true) {
                 val h = call(u) { it.init() }
-                if (u.originalHeader == null) u.originalHeader = h
+                adopt(u, h)
             }
         }
     }
@@ -325,9 +424,10 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
      * Connect (or keep the held link), take the sensor's header, and read its battery, component
      * ids, channels, firmware and the current values of [readable] settings. Keeps the link open.
      */
-    fun checkSensor(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS, readable: (Map<String, String>) -> List<String> = { emptyList() }) {
+    fun checkSensor(u: SensorUnit, attempts: Int = CONNECT_ATTEMPTS, connectLimitMs: Long = Long.MAX_VALUE,
+                    readable: (Map<String, String>) -> List<String> = { emptyList() }) {
         u.io.withLock {
-            ensureLinked(u, attempts)
+            ensureLinked(u, attempts, connectLimitMs)
             u.battery = call(u) { it.batteryPercent() }
             stopLeftover(u)
             fun good(r: Map<String, String>, k: String) = r[k]?.trim()?.takeIf { it.isNotEmpty() && it != Tss3Sensor.KEY_ERROR }
@@ -394,9 +494,28 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
      * the recording settings (onboard binary log of [slots] at [hz]) and the user's sensor
      * settings [writes] are written, the channel labels read and /DATA listed. Throws if the
      * sensor refuses the recording settings; a refused user setting is reported and the sensor
-     * records with its own value.
+     * records with its own value. A sensor switched off and on during the set-up (its epoch moved)
+     * is set up once more; a second restart throws.
      */
     fun arm(u: SensorUnit, hz: Double, slots: List<Slot>, writes: List<Pair<String, String>>, fingerprint: String?) {
+        u.io.withLock {
+            var again = 0
+            while (true) {
+                val e0 = armOnce(u, hz, slots, writes)
+                if (u.epoch == e0) {
+                    u.armedFp = fingerprint
+                    u.armedEpoch = e0
+                    u.ready = true
+                    return
+                }
+                if (++again >= 2) throw CommandFailedException("${u.name} was switched off and on again while it was being set up")
+                ev.info("${u.name} was switched off and on while it was being set up; setting it up again.")
+            }
+        }
+    }
+
+    /** One set-up pass; returns the epoch it began in (the set-up holds only if it is still the sensor's epoch). */
+    private fun armOnce(u: SensorUnit, hz: Double, slots: List<Slot>, writes: List<Pair<String, String>>): Int {
         u.io.withLock {
             u.ready = false
             ensureLinked(u)
@@ -405,6 +524,9 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
             u.intervalUs = Math.round(1e6 / hz)
             u.recordSize = u.slots.sumOf { Tss3.formatSize(Tss3.OUT_FORMATS[it.cmd] ?: throw IllegalArgumentException("channel ${it.cmd} cannot be recorded")) }
             stopLeftover(u)
+            //A restart seen so far is dealt with by this set-up; one seen from here on undoes it
+            u.restarted = false
+            val e0 = u.epoch
             if (u.originalLog == null) u.originalLog = call(u) { it.readSettings(*LOG_KEYS.toTypedArray()) }
             val want = LinkedHashMap<String, String>()
             for ((k, v) in writes) want[k] = v
@@ -432,9 +554,7 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
             u.labels = readLabels(u)
             u.foldersBefore = call(u) { dataFolders(it) }
             u.battery = try { call(u) { it.batteryPercent() } } catch (e: Exception) { if (linkError(e, u)) throw e; u.battery }
-            u.restarted = false
-            u.armedFp = fingerprint
-            u.ready = true
+            return e0
         }
     }
 
@@ -469,44 +589,56 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
     }
 
     /**
-     * Measure the sensor's clock against the session clock ([ClockSync]). Each try is sent once
-     * and any late bytes are cleared before the next, so an old reply is never taken for a new one.
-     * Returns null if no try got an answer.
+     * Measure the sensor's clock against the session clock ([ClockSync]). Each try is sent once,
+     * after the line has gone quiet, and a reply that came too late is waited out before the next
+     * try. A late reply can still arrive together with the next one and be taken for it: the
+     * sensor read that clock BEFORE the new request went out, so such a try's offset comes out too
+     * low (by about the reply timeout), never too high. [plausibleClockTries] drops those; a lone
+     * answer is checked against [expectUs] (the clock was just set: the offset is known within [tolUs]).
+     * Returns null if no try is left.
      */
-    fun measureClock(u: SensorUnit, tries: Int = CLOCK_SAMPLES): ClockSync? {
+    fun measureClock(u: SensorUnit, tries: Int = CLOCK_SAMPLES, expectUs: Long? = null, tolUs: Long = 0L): ClockSync? {
         u.io.withLock {
-            var best: LongArray? = null        //offset, at, rtt
-            var n = 0
+            val got = ArrayList<LongArray>()        //offset, at, rtt
             repeat(tries) {
                 try {
                     val r = call(u, lateRetries = 0) { s ->
-                        if (s.link.rx.length > 0) s.drain(50, 1000)
+                        s.drain(minOf(retryQuietMs, 50L), 1000)
                         val t1 = nowUs()
                         val ts = s.timestamp(tries = 1)
                         longArrayOf(t1, ts, nowUs())
                     }
-                    n++
-                    val rtt = r[2] - r[0]
                     val mid = (r[0] + r[2]) / 2 - syncRef
-                    val cur = best
-                    if (cur == null || rtt < cur[2]) best = longArrayOf(r[1] - mid, mid, rtt)
+                    got.add(longArrayOf(r[1] - mid, mid, r[2] - r[0]))
+                } catch (e: InterruptedException) {
+                    throw e
                 } catch (e: Exception) {
                     if (linkError(e, u)) throw e
-                    try { u.sensor?.drain(retryQuietMs, 2000) } catch (_: Exception) {}
+                    //As call() does: let a late reply arrive and go before the next try
+                    try { u.sensor?.drain(retryQuietMs * 5, 20_000) } catch (_: Exception) {}
                 }
             }
-            val b = best ?: return null
-            return ClockSync(b[0], b[1], b[2], n)
+            val ok = plausibleClockTries(got, expectUs, tolUs)
+            if (ok.size < got.size)
+                ev.info("${u.name}: ${got.size - ok.size} of ${got.size} clock readings did not fit (a late reply) and were not used.")
+            val b = ok.minByOrNull { it[2] } ?: return null
+            return ClockSync(b[0], b[1], b[2], ok.size)
         }
     }
 
     fun tare(u: SensorUnit) { call(u) { it.tare() } }
 
-    /** Start logging, never twice: a start whose reply was lost is checked, not sent again. */
-    fun begin(u: SensorUnit) {
+    /**
+     * Start logging, never twice: a start whose reply was lost is checked, not sent again. With
+     * [epoch], a sensor found switched off and on (its epoch moved: its recording settings are gone)
+     * is not started: SensorRestartedException, so the caller sets it up again first.
+     */
+    fun begin(u: SensorUnit, epoch: Int? = null) {
         u.io.withLock {
             var sent = false
             call(u) { s ->
+                if (epoch != null && u.epoch != epoch)
+                    throw SensorRestartedException("${u.name} was switched off and on before it started")
                 //If an earlier try's reply was late or the link dropped after sending, the sensor may
                 //already be recording: never start a second recording.
                 if (sent && s.loggingStatus() != 0) return@call
@@ -614,14 +746,16 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
      * Download the newest recording of one sensor (stopping it first if it still records).
      * High connection priority while it runs, balanced afterwards. With [release] the sensor's
      * settings are put back ([restoreSettings]: also the log and user settings; the reply header
-     * always) and the link closed. Returns true if the data arrived.
+     * always) and the link closed. [firstLinkMs] bounds getting the link before the download
+     * starts (a sensor that cannot be reached must not hold the session for minutes); a link that
+     * drops during it may take the unit's reconnect limit. Returns true if the data arrived.
      */
-    fun download(u: SensorUnit, release: Boolean = true, restoreSettings: Boolean = true): Boolean {
+    fun download(u: SensorUnit, release: Boolean = true, restoreSettings: Boolean = true, firstLinkMs: Long = u.reconnectLimitMs): Boolean {
         val t0 = System.currentTimeMillis()
         u.io.lock()
         try {
             u.downloadOk = false
-            ensureLinked(u)
+            u.within(firstLinkMs) { ensureLinked(u, connectLimitMs = firstLinkMs) }
             u.state = "downloading"; u.downloaded = 0L; u.total = 0L; ev.unitChanged(u)
             if (u.recording) halt(u)
             try { u.link?.fast(true) } catch (_: Exception) {}
@@ -714,8 +848,8 @@ class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents)
             if (header) u.originalHeader?.let { h ->
                 if (h != Tss3.APP_HEADER) {
                     val (e, _) = call(u) { it.writeSettings(listOf("header" to h.toString())) }
-                    if (e == 0) back.add("reply header") else failed.add("reply header (error $e)")
-                }
+                    if (e == 0) { back.add("reply header"); u.appHeaderOnSensor = false } else failed.add("reply header (error $e)")
+                } else u.appHeaderOnSensor = false
             }
             if (settings && header && failed.isEmpty()) {
                 u.originals.clear(); u.originalLog = null; u.originalHeader = null; u.notRestorable.clear()
