@@ -14,15 +14,15 @@ val keyProps = Properties().apply {
 val hasKey = keyProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
 
 android {
-    namespace = "modal.field"
+    namespace = "triple.recorder"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "modal.field"
+        applicationId = "triple.recorder"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {

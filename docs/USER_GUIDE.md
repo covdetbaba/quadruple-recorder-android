@@ -1,11 +1,11 @@
-# Modal Field: user guide
+# Triple Recorder: user guide
 
 ## Before a field test
 
 1. Switch on the 13 Yost sensors and keep them within a few metres of the phone while connecting.
 2. Put the ring on (off its charger). Close the QRing app (it holds the ring) and the old Modal Ring and
    TSS-3 Recorder apps.
-3. Open Modal Field. The ring is listed by itself (it is paired with the phone).
+3. Open Triple Recorder. The ring is listed by itself (it is paired with the phone).
 4. Press **Scan** (8 s): the Yost sensors appear in the blue card.
 5. Press **Connect**: every chosen device is checked and held. Wait until all chips show "ready"
    (about 20 s for 13 Yost sensors). The ring chip shows its battery; "on charger" means lift it off.
@@ -37,7 +37,7 @@ The result card says per device type whether every sample was kept ("lossless") 
 
 ## Files
 
-`Documents/Modal_Field/<date_time>[_<test>_runNN]/` on the phone (My Files, or over USB):
+`Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` on the phone (My Files, or over USB):
 
 | File | Content |
 |---|---|

@@ -1,5 +1,5 @@
 """
-Check a Modal Field session folder (pulled from the phone) for completeness and timing.
+Check a Triple Recorder session folder (pulled from the phone) for completeness and timing.
     python check_session.py <session folder> [--lag]
 
 For every CSV: rows, time span, median step, measured rate, gaps (steps over 1.5x the median for

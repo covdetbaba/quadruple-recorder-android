@@ -1,4 +1,4 @@
-# Modal Field
+# Triple Recorder
 
 One Android app that records, with one Record button and on one clock:
 

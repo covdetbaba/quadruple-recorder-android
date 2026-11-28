@@ -1,5 +1,5 @@
 """
-Drive a real Modal Field recording on the phone over USB and check the result.
+Drive a real Triple Recorder recording on the phone over USB and check the result.
     python field_run.py [seconds] [--set="yost.hz=100;phone.rate=500"] [--no-install] [--no-scan]
                         [--repeat=N] [--gap=S] [--wait-ready=S] [--lag] [--screen-off]
 
@@ -13,7 +13,7 @@ import os, re, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 APK = os.path.join(HERE, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
 OUT = os.path.join(HERE, "..", "phone_runs")
-PKG = "modal.field"
+PKG = "triple.recorder"
 ACT = PKG + "/.MainActivity"
 os.environ["MSYS_NO_PATHCONV"] = "1"
 
@@ -63,7 +63,7 @@ def say(m):
 def follow():
     since = []
     while True:
-        p = subprocess.Popen([ADB, "logcat", "-v", "brief", *since, "FIELD:I", "RING:I", "TSS3:I", "AndroidRuntime:E", "*:S"],
+        p = subprocess.Popen([ADB, "logcat", "-v", "brief", *since, "TRIPLE:I", "RING:I", "TSS3:I", "AndroidRuntime:E", "*:S"],
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
         for line in p.stdout:
             line = line.rstrip()

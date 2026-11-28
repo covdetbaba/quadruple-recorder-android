@@ -1,6 +1,6 @@
-# Modal Field: how it is built and why
+# Triple Recorder: how it is built and why
 
-Kotlin, no third-party libraries, minSdk 29, targetSdk 34, programmatic UI. Package `modal.field`.
+Kotlin, no third-party libraries, minSdk 29, targetSdk 34, programmatic UI. Package `triple.recorder`.
 
 ## Layout
 
@@ -17,7 +17,7 @@ Kotlin, no third-party libraries, minSdk 29, targetSdk 34, programmatic UI. Pack
 | `tools/` | `field_run.py` (drives a recording over adb and checks it), `check_session.py`, `ring_lag.py` |
 
 Debug builds take commands over adb (`Debug.kt`), e.g.
-`adb shell am start -n modal.field/.MainActivity --es cmd record --es duration 60`; logcat tag `FIELD`.
+`adb shell am start -n triple.recorder/.MainActivity --es cmd record --es duration 60`; logcat tag `TRIPLE`.
 
 ## The start and stop order, and why (measured 2026-11-27 on the Galaxy A26)
 
