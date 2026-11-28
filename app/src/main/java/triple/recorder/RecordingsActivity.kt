@@ -27,12 +27,12 @@ import kotlin.concurrent.thread
 class RecordingsActivity : Activity(), HubListener {
     companion object {
         /**
-         * A recording whose copy to Documents failed at saving. The app copies such a leftover out only when it
-         * starts afresh (Hub.init in a new process, recoverLeftovers), not when a screen opens again.
+         * A recording whose copy to Documents failed at saving. Hub.init copies such a leftover out when a screen
+         * opens or comes back to the front between recordings (retryLeftovers, at most every 20 s) and at app start.
          */
         const val NOT_IN_DOCUMENTS = "Not in Documents: the copy failed at saving (see the log). The files wait inside the app " +
-            "and are copied to Documents as ..._recovered the next time the app starts afresh: after Disconnect, close it " +
-            "from the recent apps (or restart the phone), then open it again."
+            "and are copied to Documents as ..._recovered when one of the app's screens opens or comes back to the front " +
+            "between recordings (at most every 20 s), or when the app next starts."
     }
 
     private lateinit var kit: Kit
@@ -78,6 +78,7 @@ class RecordingsActivity : Activity(), HubListener {
         if (Themes.wantDark(this) != appliedDark) { recreate(); return }
         resumed = true
         Hub.listener = this
+        Hub.init(this)          //between recordings: try again to copy a recording whose copy to Documents failed
         load()
         //a ZIP still being packed, or finished while this screen was away (rebuilt, screen off)
         Share.attach(this, kit) { t, c -> say(t, c) }

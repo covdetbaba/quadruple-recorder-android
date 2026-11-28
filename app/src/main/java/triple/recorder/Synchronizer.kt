@@ -47,6 +47,10 @@ object Synchronizer {
      *  sample) is partial: it does not set the grid's span, and its file is NaN outside its data. */
     const val LATE_START_S = 15.0
     const val EARLY_END_S = 10.0
+    /** A device that sets the last row this much before the others' end is named as a problem (the usual stop stagger is ~2 s). */
+    const val CUT_WARN_S = 5.0
+    /** The same for sample 0 after the others' start (the ring usually starts 3-4 s after the Yost sensors). */
+    const val LATE_WARN_S = 8.0
 
     /** The folder the files are written into; renamed to synced/ only when everything was written. */
     internal const val WORK_DIR = "synced.incomplete"
@@ -146,6 +150,13 @@ object Synchronizer {
         val names = uniqueFileNames(probes.map { safe(it.src.label) })
         val startName = names[probes.indexOf(startBy)]
         val endName = names[probes.indexOf(endBy)]
+        //a device that ends (or starts) a few seconds off, but not enough to be left partial, still sets the span: say so
+        if (medLast - endBy.last > CUT_WARN_S) problem(String.format(Locale.US,
+            "%s set the last row: its data end at %.2f s session time, %.1f s before most devices; every synced file stops there (the later data are only in raw/).",
+            endName, endBy.last, medLast - endBy.last))
+        if (startBy.first - medFirst > LATE_WARN_S) problem(String.format(Locale.US,
+            "%s set sample 0: its data start at %.2f s session time, %.1f s after most devices; the earlier data are only in raw/.",
+            startName, startBy.first, startBy.first - medFirst))
         val notes = ArrayList<String>()
         for ((i, p) in probes.withIndex()) if (names[i] != safe(p.src.label)) {
             notes.add("two sources are both called ${safe(p.src.label)}: this one is written as ${names[i]}.csv")
@@ -231,13 +242,11 @@ object Synchronizer {
             appendLine("devices (own measured rate, data on the session clock, cutoff, values left empty):")
             for (s in sourceLines) appendLine("  $s")
             for (s in notes) appendLine("note: $s")
-            if (problems.isNotEmpty()) {
-                appendLine("problems:")
-                for (s in problems) appendLine("  $s")
-            }
             appendLine("files: " + written.joinToString(", "))
         }
-        File(work, "info.txt").writeText(INFO + "\n" + lines)
+        //the problems go into info.txt here; session.txt lists Result.problems itself (once, as "problem:" lines)
+        File(work, "info.txt").writeText(INFO + "\n" + lines +
+            (if (problems.isEmpty()) "problems: none\n" else "problems:\n" + problems.joinToString("") { "  $it\n" }))
         if (!work.renameTo(dir)) throw IOException("could not rename $WORK_DIR to synced")
         say(log, String.format(Locale.US, "Synchronized files: %d file(s), %d rows at %s Hz from t = 0 (session time %.3f s; sample 0 set by %s, the last row by %s)%s.",
             written.size, n, fmt(hz), start, startName, endName,
@@ -483,8 +492,11 @@ object Synchronizer {
      * array is reused). [inHz] = the source's own rate (1 / median interval).
      *
      * Kernel: Blackman-windowed sinc over +-halfS = HALF_TAPS / min(inHz, hz) seconds, cutoff CUTOFF_SHARE x half of
-     * min(inHz, hz), each sample weighted by its share of the time axis (half the intervals to its neighbours), so
-     * uneven spacing is integrated correctly. A row is computed only where the window is covered: samples within
+     * min(inHz, hz), each sample weighted by its share of the time axis (half the intervals to its neighbours): a
+     * first-order correction for uneven spacing, not an exact one. The timestamps are taken as the true sample times;
+     * a sample off its regular time by d seconds leaves a local error of the order of 2*pi*f*d on a component at f
+     * (measured jitter: Yost 0.03-0.04 ms rms with rare single steps up to 0.9 ms, phone 0.1 ms, ring none: under
+     * 0.5 % of a 20 Hz component on average). Such rows are not NaN. A row is computed only where the window is covered: samples within
      * GAP_FACTOR intervals of both window edges and no step longer than that inside it; otherwise SIGNAL, ANGLE and
      * QUAT values are NaN. NEAREST takes the nearest sample if it lies within halfS, else NaN.
      */

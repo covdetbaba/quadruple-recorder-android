@@ -56,7 +56,7 @@ class FieldService : Service() {
             val title = when (Hub.phase) {
                 Hub.Phase.STARTING, Hub.Phase.RECORDING -> "Triple Recorder is recording"
                 Hub.Phase.SAVING -> "Triple Recorder is saving"
-                Hub.Phase.IDLE -> "Triple Recorder: devices connected"
+                Hub.Phase.IDLE -> if (StartCountdown.running || StartCountdown.firing) "Triple Recorder: start countdown" else "Triple Recorder: devices connected"
             }
             return Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_field)

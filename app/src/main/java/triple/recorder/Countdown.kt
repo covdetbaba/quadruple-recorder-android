@@ -106,6 +106,8 @@ object StartCountdown {
     private var wake: PowerManager.WakeLock? = null
 
     val running: Boolean get() = clock != null
+    /** The count has ended and Hub.record is being called (until it returns): the lock-screen flags stay on. */
+    @Volatile var firing = false; private set
 
     /** Whether a tap may cancel the running count now (see [CountdownClock.cancelAllowed]). */
     fun cancelAllowed(): Boolean = clock?.cancelAllowed(SystemClock.uptimeMillis()) ?: false
@@ -167,8 +169,10 @@ object StartCountdown {
         firedAt = SystemClock.uptimeMillis()
         //what the result card shows of the last recording, before Hub.record clears its marks
         try { LastResult.capture() } catch (_: Exception) {}
+        firing = true
         thread(name = "record") {
             val problem = try { Hub.record(a) } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                          finally { firing = false }
             //recording: the service holds the processor from here on
             letSleep()
             //the phone may be in a pocket by now: a refused start beeps and vibrates (when alerts are on)
@@ -203,7 +207,10 @@ object StartCountdown {
      * Only once it runs: stopping a foreground service before it reached the foreground makes Android end the app.
      */
     private fun releaseService(a: Context, triesLeft: Int) {
-        if (running || Hub.phase != Hub.Phase.IDLE) return
+        if (running) return
+        //a start that failed part-way ends through SAVING (devices being stopped): wait for it, then let go
+        if (Hub.phase == Hub.Phase.SAVING) { main.postDelayed({ releaseService(a, triesLeft) }, 2000); return }
+        if (Hub.phase != Hub.Phase.IDLE) return
         if (Hub.anyConnected) { try { FieldService.update(a, "Devices connected.") } catch (_: Exception) {}; return }
         if (FieldService.running) { FieldService.stop(a); return }
         if (triesLeft > 0) main.postDelayed({ releaseService(a, triesLeft - 1) }, 1000)

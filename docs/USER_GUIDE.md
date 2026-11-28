@@ -91,7 +91,8 @@ first, with its date, length, file count, each device type's verdict, the synchr
 note in amber says why the synchronized files were not written, or what was found while they were. Tap a card
 for the details. **Share ZIP** and **Files** share that recording again (see below); **Forget** takes it off the
 list only, its files stay in Documents. A recording whose copy to Documents failed says so: its files wait inside
-the app and are copied to Documents as `..._recovered` the next time the app starts afresh.
+the app and are copied to Documents as `..._recovered` when one of the app's screens opens or comes back to the
+front between recordings (at most every 20 s), or when the app next starts.
 
 ## Sharing
 
@@ -213,9 +214,8 @@ third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICES.md` in
 - A Yost sensor that cannot be reached at Stop keeps its recording in its memory (`/DATA`); the app
   says so and stops that leftover recording the next time it sets the sensor up.
 - An unfinished session (app closed during saving), or one whose copy to Documents failed, is copied to
-  Documents as `..._recovered` the next time the app starts afresh: after Disconnect, close it from the recent
-  apps (or restart the phone), then open it again. Opening the screen again while the app still runs in the
-  background is not enough.
+  Documents as `..._recovered` when one of the app's screens opens or comes back to the front between
+  recordings (at most every 20 s), or when the app next starts. Record waits while such a copy runs.
 - The result card or Recordings says in amber that the synchronized files were not written: the raw files are
   complete; the reason is in the card's details and in `log.txt`.
 - Only Cancel, the big number or Back cancel a start countdown, and each cancel vibrates twice: two short

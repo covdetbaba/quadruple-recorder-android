@@ -267,6 +267,7 @@ object Hub : EngineEvents {
     fun notReadyReason(): String? {
         if (!ready) return "Starting up."
         if (phase != Phase.IDLE) return if (phase == Phase.SAVING) "Still saving the last recording." else "A recording is running."
+        if (recovering) return "Copying an earlier recording to Documents; try again in a moment."
         val parts = takingPart()
         if (parts.isEmpty()) return "No device to record. Press Scan, then Connect, or switch the phone sensors on in Settings."
         for (e in parts) e.notReadyReason()?.let { return "${e.kind.label}: $it" }
@@ -625,7 +626,7 @@ object Hub : EngineEvents {
             null
         }
         if (result != null) return result to null
-        try { File(sc.dir, "synced").deleteRecursively(); File(sc.dir, "synced.tmp").deleteRecursively() } catch (_: Throwable) {}
+        try { File(sc.dir, "synced").deleteRecursively(); File(sc.dir, Synchronizer.WORK_DIR).deleteRecursively() } catch (_: Throwable) {}
         return null to SessionText.notWritten(synchronized(reasons) { reasons.toList() })
     }
 
@@ -725,7 +726,8 @@ object Hub : EngineEvents {
             val left = History.Leftover.read(d)
             //synchronized files the app did not finish writing are incomplete: they are not copied (raw/ is the record)
             if (left.syncInterrupted) File(d, "synced").deleteRecursively()
-            File(d, "synced.tmp").deleteRecursively()
+            //the synchronizer's work folder is never complete (it becomes synced/ only when everything is written)
+            File(d, Synchronizer.WORK_DIR).deleteRecursively()
             val uris = Storage.exportDir(a, d, "$folder/$name")
             d.deleteRecursively()
             try { History.put(a, History.recovered(old, left, name, folder, uris.map { it.toString() }), replaces = d.name) } catch (_: Exception) {}
@@ -733,14 +735,14 @@ object Hub : EngineEvents {
                 warning("Copied ${d.name} to Documents/$folder/$name: it could not be copied when it was saved.")
             else warning("Recovered an unfinished recording: Documents/$folder/$name." +
                 (if (left.yostOnSensors) " Yost recordings of it are still on the sensors (/DATA)." else ""))
-            //the result card follows when it shows this recording (or none yet)
-            val shown = synchronized(lastLock) {
-                if (lastSession.isEmpty() || lastSession == d.name) {
-                    lastSession = name; lastFolder = folder; lastFiles = uris; lastSaveOk = true
-                    true
-                } else false
+            //the Share tile follows when nothing else is shown; the result card only when it shows this very recording
+            //(a recording recovered after the app was killed has no result card: no "Saved" for it)
+            val follows = synchronized(lastLock) {
+                val same = lastSession == d.name
+                if (lastSession.isEmpty() || same) { lastSession = name; lastFolder = folder; lastFiles = uris; lastSaveOk = true }
+                same
             }
-            if (shown) listener?.saved(name, lastReports, uris, true)
+            if (follows && phase == Phase.IDLE) listener?.saved(name, lastReports, uris, true) else changed()
         } catch (e: Exception) {
             warning("Could not copy ${d.name} to Documents: ${e.message}. It stays in the app's storage; the app tries again when one of its screens opens.")
         }

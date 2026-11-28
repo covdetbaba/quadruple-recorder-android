@@ -321,6 +321,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         if (Themes.wantDark(this) != appliedDark) { recreate(); return }
         resumed = true
         Hub.listener = this
+        Hub.init(this)          //between recordings: try again to copy a recording whose copy to Documents failed
         StartCountdown.listener = this
         Hub.setPreview(true)
         val s = Hub.settings()
@@ -532,7 +533,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             }
             Hub.Phase.STARTING -> "Starting" to Pal.BLUE
             Hub.Phase.RECORDING -> "Recording ${clock(elapsedS())}" to Pal.RED
-            Hub.Phase.SAVING -> ("Saving" + (Hub.progress.values.firstOrNull { it != "done" }?.let { " · $it" } ?: "")) to Pal.BLUE
+            Hub.Phase.SAVING -> ("Saving" + ((Hub.saveStep ?: Hub.progress.values.firstOrNull { it != "done" })?.let { " · $it" } ?: "")) to Pal.BLUE
         }
         if (phaseText.text.toString() != label) { phaseText.text = label; phaseChip.contentDescription = label }
         phaseText.setTextColor(if (color == Pal.MUTED) Pal.TEXT2 else color)
@@ -644,7 +645,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
      */
     private fun applyOverLock() {
         val enabled = try { Hub.settings().showOnLock } catch (_: Exception) { return }
-        val over = LockScreenRule.over(enabled, Hub.phase == Hub.Phase.IDLE, StartCountdown.running)
+        val over = LockScreenRule.over(enabled, Hub.phase == Hub.Phase.IDLE, StartCountdown.running || StartCountdown.firing)
         if (over != overLockApplied) {
             overLockApplied = over
             try { setShowWhenLocked(over); setTurnScreenOn(over) } catch (_: Exception) {}

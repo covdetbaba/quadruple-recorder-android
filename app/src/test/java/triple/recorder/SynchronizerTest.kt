@@ -230,6 +230,24 @@ class SynchronizerTest {
         assertTrue(said.log.last(), said.log.last().contains("sample 0 set by ring"))
     }
 
+    @Test fun aDeviceEndingAFewSecondsEarlySetsTheEndAndIsNamed() {
+        //the ring stops 7 s before most devices: not partial (under 10 s), so it sets the last row, and that is a problem line
+        val sc = session()
+        val reports = listOf(
+            source(sc, Kind.YOST, "yost_A", span(0.80, 62.0, 100.0)),
+            source(sc, Kind.YOST, "yost_B", span(0.85, 62.0, 100.0)),
+            source(sc, Kind.RING, "ring", span(3.95, 54.0, 100.27)),
+            source(sc, Kind.PHONE, "phone_accel", span(0.31, 60.0, 124.9)))
+        val said = Said()
+        val r = sync(sc, reports, said = said)!!
+        assertEquals(1, r.problems.size)
+        assertTrue(r.problems[0], r.problems[0].startsWith("ring set the last row") && r.problems[0].contains("7.0 s before most devices"))
+        assertTrue(said.warn.any { it.contains("ring set the last row") })
+        //session.txt prints Result.problems itself: the lines do not hold them a second time
+        assertFalse(r.lines.contains("set the last row: its data end"))
+        assertTrue(File(sc.dir, "synced/info.txt").readText().contains("problems:\n  ring set the last row"))
+    }
+
     @Test fun aDeviceThatEndsEarlyDoesNotCutTheOthersShort() {
         val sc = session()
         val ring = span(3.95, 58.0, 100.27)

@@ -93,8 +93,12 @@ channels can share a name). After every engine finished, `Synchronizer.run(sc, r
    record; doubles for NEAREST columns, copied exactly, and for values written with more digits than a float
    holds), resampled, and streamed row by row into its file. Kernel: Blackman-windowed sinc over +-16 samples
    of min(source rate, grid rate), so the same 0.16 s at 100 Hz for a 100, 125 or 500 Hz source; cutoff 0.9 x
-   half of that rate; each sample weighted by its share of the time axis (half its two intervals), so uneven
-   spacing is integrated correctly. A row is computed only where the window is covered: a sample within 1.5
+   half of that rate; each sample weighted by its share of the time axis (half its two intervals), a first-order
+   correction for uneven spacing, not an exact one: the timestamps are taken as the true sample times, and a
+   sample d seconds off its regular time leaves a local error of the order of 2*pi*f*d at frequency f. Measured
+   on the 2026-11-27 23:17 run: Yost steps 0.03-0.04 ms rms (white timestamp noise on a steady clock, lag-1 step
+   correlation -0.5; rare single steps up to 0.9 ms), phone 0.1 ms (a slow drift, not noise), ring exact (fitted
+   times): under 0.5 % of a 20 Hz component on average. A row is computed only where the window is covered: a sample within 1.5
    intervals of each window edge and no step over 1.5 intervals inside it. Otherwise SIGNAL, ANGLE and QUAT
    values are NaN: a gap is never bridged. Angles are unwrapped inside the window and wrapped back; the four
    quaternion parts are made sign-continuous inside the window, normalized, and kept sign-continuous from row
