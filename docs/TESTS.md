@@ -51,3 +51,31 @@ after saving (20-17-12, also right after: 3.4 s).
   does not wait 20 ms after each refused packet.
 - The phone's accelerometer and gyroscope have no hardware buffer: the app keeps the CPU awake while
   recording; no gaps at 50-500 Hz, screen on or off.
+
+## Start and stop sounds, 2026-11-30 (1.3.2)
+
+The Galaxy A26 lay on the desk, notification volume 11 of 15, near a webcam microphone (16 kHz). Each sound
+was found in the microphone recording: its start, its length (where the 350-1800 Hz band stands 15 dB over the
+room) and its two strongest tones. Levels are dB over the room at that microphone.
+
+| Sound | Heard | Level |
+|---|---|---|
+| countdown tick | one beep, 0.115 s, 696 + 1206 Hz; the ticks 1.00 s apart (0.98-1.02 s) | 33-34 dB |
+| end of the countdown | 0.105 s at 941 + 1633 Hz, then 0.205 s at 697 + 1209 Hz, no gap (0.30 s) | 38 dB |
+| go (every device records) | one beep, 0.80 s, 940 + 1632 Hz | 37-39 dB |
+| Stop | two beeps, 0.175 s each, starts 0.36 s apart | 33-34 dB |
+| alert (unchanged) | two chirps, 0.04 s each, 400 + 1200 Hz, starts 0.24 s apart | 31 dB |
+
+- Countdown runs: 5 s countdown, the phone alone, 6 s recordings (sessions `..._cue_test_run01` to `run03`).
+  With the phone alone, every device records 0.24 s after the end of the countdown. In run01 (a build that cut
+  the cue playing) the go beep cut the end-of-count cue after 0.26 s and the two ran together. Since run02 a
+  cue waits for the one before it: the go beep starts 0.24 s after the end-of-count cue ends (logcat
+  `[CUE] GO 800 ms, after the cue before it (+293 ms)`). With the full setup the go beep comes 3.4-4.2 s after
+  the end of the countdown, so this wait does not apply.
+- In run02 each note was a separate ToneGenerator call: the Stop beeps ran together into one 0.40 s sound,
+  because after a few seconds of quiet the first note started ~0.14 s late and the second did not. Since
+  run03 each cue is one rendered clip: Stop is two beeps also after 4.6 s of quiet, and each sound started
+  within ~0.03 s of the command (adb included).
+- The phone's own accelerometer does not show the go beep: rms 0.44 / 0.53 / 0.69 mg (x / y / z) during it
+  against 0.49 / 0.52 / 0.66 mg in the quiet seconds after it (run03); the gyroscope is the same within its
+  noise.

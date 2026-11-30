@@ -17,6 +17,7 @@ import triple.recorder.yost.YostSettings
  *   ... --es cmd recover                            (copy out a session left in the app's storage now)
  *   ... --es cmd choose --es id AA:BB:.. --es on 0|1
  *   ... --es cmd set --es values "app.duration=0;yost.hz=100;phone.rate=500;ring.rate=100"
+ *   ... --es cmd cue --es name tick | count_end | go | stop | alert   (play one start/stop cue, or an alert)
  *
  * Everything is logged under the logcat tag TRIPLE.
  */
@@ -49,6 +50,11 @@ object Debug {
             }
             "set" -> set(ctx, intent.getStringExtra("values") ?: "")
             "status" -> status()
+            "cue" -> when (val n = intent.getStringExtra("name") ?: "go") {
+                "alert" -> Hub.alert("Test alert (debug)")
+                else -> Cue.values().firstOrNull { it.name.equals(n, ignoreCase = true) }?.let { CuePlayer.play(it) }
+                    ?: Hub.warning("Unknown cue $n (tick, count_end, go, stop, alert)")
+            }
             else -> Hub.warning("Unknown debug command $cmd")
         }
     }

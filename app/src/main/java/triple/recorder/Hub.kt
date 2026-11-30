@@ -399,7 +399,7 @@ object Hub : EngineEvents {
             }
             if (marked) {
                 info(String.format(Locale.US, "Every device is recording (t = %.2f s).", (now - sc.t0Nanos) / 1e9))
-                cue(1)
+                cue(Cue.GO)
                 changed()
             }
             if (!fgChecked && now - sc.t0Nanos > 1_500_000_000L) {
@@ -463,12 +463,10 @@ object Hub : EngineEvents {
         return t
     }
 
-    private fun cue(times: Int) {
+    /** Settings > Start and stop beeps: the long go beep when every device records, two beeps at Stop (see [Cue]). */
+    private fun cue(c: Cue) {
         if (app == null || !sessionCues) return
-        try {
-            if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
-            tone?.startTone(if (times > 1) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, if (times > 1) 500 else 250)
-        } catch (_: Exception) {}
+        CuePlayer.play(c)
     }
 
     /** The ring, while its stream waits for the other engines' Bluetooth start-up (null otherwise). */
@@ -493,7 +491,7 @@ object Hub : EngineEvents {
         val stopNanos = SystemClock.elapsedRealtimeNanos()
         info(String.format(Locale.US, if (byDuration) "Stopped by the duration at t = %.2f s." else "Stop pressed at t = %.2f s.", (stopNanos - sc.t0Nanos) / 1e9))
         FieldService.update(a, "Saving ${sc.name}: stopping the devices")
-        cue(2)
+        cue(Cue.STOP)
         changed()
         thread(name = "stop") { save(a, sc, list, stopNanos) }
     }

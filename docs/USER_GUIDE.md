@@ -45,8 +45,9 @@ written: ..."), and the number of marks. Tap the card for every detail. **Share*
 ### Start countdown
 
 Settings > General > Start > **Countdown after Record**: Off, 3, 5 or 10 s. Record then shows a big number
-that counts down with a tick each second (a beep too when *Start and stop beeps* is on, a vibration always),
-then starts every device: time to put the phone down or step away. The count goes on with the screen off or in
+that counts down with a tick each second (a short beep too when *Start and stop beeps* is on, a vibration
+always), then starts every device: time to put the phone down or step away. The end of the count and the moment
+every device records each have their own sound (see *Beeps* below). The count goes on with the screen off or in
 a pocket (the app keeps the phone awake for it).
 
 Only a deliberate tap cancels it: the **Cancel** button or the big number (Back works too). Taps in the first
@@ -79,10 +80,21 @@ as usual.
 
 ### Beeps
 
-*Start and stop beeps* (Settings > General > Start, on by default): one beep when every device records, two at
-Stop, and a beep with each countdown tick, an audible mark for notes and video. Off: no beeps, the countdown
-only vibrates. *Beep and vibrate* (Screen and alerts) is separate: it calls you when a device needs you (ring on
-its charger, a link lost, a start that failed).
+*Start and stop beeps* (Settings > General > Start, on by default) gives each moment its own sound, so it can
+be told by ear with the phone in a pocket. An audible mark for notes and video:
+
+- each countdown second: one short beep (0.12 s), with a light tick;
+- the end of the countdown: a quick falling two-note "dee-doo" (0.3 s), with a heavy click. The devices are
+  being started. Nothing records yet;
+- every device records: one long high beep (0.8 s), no vibration. This is the go cue. It comes a few seconds
+  after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring). With the
+  phone alone it follows the end-of-count cue after a quarter second;
+- Stop: two beeps (0.18 s each, 0.18 s apart).
+
+The beeps play at the phone's notification volume: turn it up, and keep the phone off silent and vibrate
+mode. Off: no beeps, the countdown only vibrates. *Beep and vibrate* (Screen and alerts) is separate: it calls
+you when a device needs you (ring on its charger, a link lost, a start that failed) with a quick double chirp
+and two long buzzes.
 
 ## Recordings
 

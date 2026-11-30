@@ -1,8 +1,6 @@
 package triple.recorder
 
 import android.content.Context
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -99,7 +97,6 @@ object StartCountdown {
     var listener: Listener? = null
     private var app: Context? = null
     private var shown = -1
-    private var tone: ToneGenerator? = null
     /** Settings > Start and stop beeps, read at the press; the vibration ticks either way. */
     private var beeps = true
     private val wakeLock = Any()
@@ -216,11 +213,9 @@ object StartCountdown {
         if (triesLeft > 0) main.postDelayed({ releaseService(a, triesLeft - 1) }, 1000)
     }
 
+    /** [go] = the end of the count: the falling two-note cue and a heavy click; otherwise a short tick (see [Cue]). */
     private fun cue(go: Boolean) {
-        if (beeps) try {
-            if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
-            tone?.startTone(ToneGenerator.TONE_PROP_BEEP, if (go) 450 else 110)
-        } catch (_: Exception) {}
+        if (beeps) CuePlayer.play(if (go) Cue.COUNT_END else Cue.TICK)
         try {
             app?.getSystemService(Vibrator::class.java)?.vibrate(
                 VibrationEffect.createPredefined(if (go) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_TICK))
