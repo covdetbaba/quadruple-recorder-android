@@ -93,3 +93,23 @@ the sounds).
   phone's vibration log (`dumpsys vibrator_manager`) shows TICK for each countdown beep, HEAVY_CLICK for the
   end of the count and the alert's 250 / 150 / 250 ms waveform, as in a record; nothing for the go beep and
   Stop. The countdown vibrations are Android touch effects (usage TOUCH, about 20 and 40 ms).
+
+## All data in one file, 2026-11-30 (1.3.4)
+
+`synced/all_data.csv`: every column of every synced device file side by side.
+
+- Unit tests: 238, six of them new. They cover Yost q, cA, cG and a count column, the phone gyroscope and
+  orientation, a ring that started 20 s late (NaN only in its own columns), a gyroscope-only session (no
+  all_accel.csv, still all_data.csv), clashing column names, files that do not line up (refused), and an
+  all_data.csv that cannot be written (left out with a problem line, every other synced file kept).
+- Galaxy A26, debug build, phone only: no Yost sensor answered the scan and the ring was on its charger. Two
+  30 s recordings, accelerometer, gyroscope and orientation at 124.8 Hz, lossless. all_data.csv had 15 columns
+  (sample, t_s, 3 + 3 + 7), 2993 and 2994 rows. check_session.py: every row equals the 3 device files side by side.
+- The 5-Yost + ring + phone recording 2026-11-30_15-48-05 (made by 1.3.3): tools/make_all_data.py wrote 69
+  columns (5 x q, cA, cG; ring x, y, z, magnitude; phone 3 + 3 + 7), 3033 rows, and the check passed. A stray
+  CSV in synced/ is ignored, and a device file that info.txt lists but is missing is refused.
+- Independent review (4 lenses, each finding checked by a skeptic): 2 confirmed and fixed (the PC tool took any
+  CSV in the folder; the checker loaded all_data.csv twice). Hardening on top: a failed all_data.csv no longer
+  removes synced/.
+- Not run on the phone with Yost sensors and the ring together. The merge is the same code for every device
+  file, and the unit tests above cover the Yost and ring columns.

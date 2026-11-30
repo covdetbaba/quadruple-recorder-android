@@ -19,7 +19,7 @@ minSdk 29, targetSdk 34, programmatic UI. Package `triple.recorder`.
 | `yost/` | TSS-3 protocol (`Tss3.kt`), onboard recording and validated download (`Recorder.kt`, `Download.kt`), clock fit (`Clock.kt`), the engine (`YostEngine.kt`), settings and the option catalog (`YostSettings.kt`). From the TSS-3 Recorder app, adapted |
 | `ring/` | Colmi protocol, held link (`Hold.kt`), recording session and re-timing (`RingSession.kt`, `Retime.kt`), the engine (`RingEngine.kt`). From Modal Ring 1.9, adapted |
 | `phone/` | lock-free sample buffer, writer thread, CSV formats, timing statistics, rotation math, the engine |
-| `tools/` | `field_run.py` (drives a recording over adb and checks it), `check_session.py`, `ring_lag.py` |
+| `tools/` | `field_run.py` (drives a recording over adb and checks it), `check_session.py`, `ring_lag.py`, `make_all_data.py` (`synced/all_data.csv` for sessions made before 1.3.4) |
 
 Debug builds take commands over adb (`Debug.kt`), e.g.
 `adb shell am start -n triple.recorder/.MainActivity --es cmd record --es duration 60`; logcat tag `TRIPLE`.
@@ -107,7 +107,11 @@ channels can share a name). After every engine finished, `Synchronizer.run(sc, r
    quaternion parts are made sign-continuous inside the window, normalized, and kept sign-continuous from row
    to row; NEAREST takes the nearest sample within the half-width, else NaN;
 4. writes `sample,t_s,...` (t_s from integers, so sample 100 at 100 Hz is exactly 1.00; values with a
-   hand-written fixed-decimal formatter), then `all_accel.csv` by reading the synced files back row by row,
+   hand-written fixed-decimal formatter), then `all_accel.csv` and `all_data.csv` (every value column of
+   every synced file, named `<file>_<column>`) in ONE pass that reads the synced files back row by row and
+   copies the values as written, no number parsed again (`merge`; it throws if the files do not hold the
+   same sample and time on every row; `tools/make_all_data.py` builds the same bytes for older sessions and
+   `check_session.py` compares the app's file with it line by line),
    `markers.csv` (`in_synced` = 0 for a mark before sample 0 or after the last row, with a problem line) and
    `info.txt` (each source's measured rate, data span, cutoff and NaN count; which source set sample 0 and
    which the last row; the problems);
@@ -147,6 +151,7 @@ rows each, sample 0 at session time 3.82 s, no NaN). This version on the phone, 
 | 1.3.1 | 2026-11-29 | Repository made public, for reading only. LICENSE Section 2: reading and GitHub forks only. Section 5: recorded data, and results based on them, may be published without further permission. Section 6: the related work of Yost Labs, Wesley Ellis, Edge Impulse, Devan Metz and atc1441, named and kept in every copy, and the Apache-licensed code (the Kotlin standard library, the JetBrains annotations it brings with it, the Gradle wrapper). THIRD_PARTY_NOTICES.md quotes the MIT, Clear BSD and Apache texts. About screen says so. CI no longer keeps the debug APK. No change to recording. |
 | 1.3.2 | 2026-11-30 | Start and stop sounds told apart by ear (`Cues.kt`): up to 1.3.1 every cue was the same ~35 ms PROP_BEEP chirp (Android plays the shorter of the asked and the defined length), so only the vibration differed. Now: countdown tick one short beep (0.12 s, 697 + 1209 Hz), end of the countdown a falling "dee-doo" (0.1 s at 941 + 1633 Hz, 0.2 s at 697 + 1209 Hz), go one long high beep (0.8 s, 941 + 1633 Hz), Stop two beeps (0.18 s, 0.18 s apart). Each cue is one rendered clip (separately timed ToneGenerator notes ran together at Stop: after a few seconds of quiet the first note started ~0.14 s late), at the full notification volume (was 90 %). A cue never runs into the one before it: it waits until 0.25 s after it ends. Alerts and every vibration unchanged. Debug command `cue`. Measured with a microphone on the Galaxy A26 (TESTS.md). |
 | 1.3.3 | 2026-11-30 | **Hear the sounds** (Settings > General > Start): each cue with its meaning and its vibration, played through the same code as a record (each cue's vibration now lives with it in `Cue.buzz`, the alert in `AlertCue`); "Play a start, as in a record" (10 ticks, the dee-doo, ~4 s quiet, GO) and "Play the end" with a big caption per step; red warning for silent, vibrate, Do Not Disturb or volume 0, amber when the beeps or alerts are off; volume keys set the notification volume there; nothing plays during a recording. Settings text for *Start and stop beeps* describes the new sounds. No change to recording. |
+| 1.3.4 | 2026-11-30 | **`synced/all_data.csv`**: everything recorded, in one file. Every value column of every synced device file side by side (`<file>_<column>`: Yost q / cA / cG and any other ticked channel, ring, phone accelerometer, gyroscope, orientation ...), written with `all_accel.csv` in one read of the synced files, values copied as written. `tools/make_all_data.py` writes it for older sessions; `check_session.py` checks it line by line. |
 
 Ring firmware used: Stage H `RT12CR2_1.01.15` (Modal Ring repo). Each ring sample keeps the arrival time of its
 own packet and the re-timing treats a Bluetooth pause as a gap only if the timeline shifts after it (1.1).

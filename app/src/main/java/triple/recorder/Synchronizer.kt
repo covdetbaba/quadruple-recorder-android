@@ -54,6 +54,10 @@ object Synchronizer {
 
     /** The folder the files are written into; renamed to synced/ only when everything was written. */
     internal const val WORK_DIR = "synced.incomplete"
+    /** The acceleration of every device side by side. */
+    internal const val ALL_ACCEL = "all_accel.csv"
+    /** Every column of every device side by side: everything recorded, in one file. */
+    internal const val ALL_DATA = "all_data.csv"
     private const val NOT_WRITTEN = "Synchronized files not written: "
     /** A float holds 9 significant decimal digits; a value written with more came from a double. */
     private const val FLOAT_DIGITS = 9
@@ -166,6 +170,8 @@ object Synchronizer {
         val sourceLines = ArrayList<String>()
         //accelerometer columns for all_accel.csv: (synced file, column in it, name)
         val accelCols = ArrayList<Triple<File, Int, String>>()
+        //every synced file with its column names and file name, for all_data.csv
+        val dataFiles = ArrayList<Triple<File, List<String>, String>>()
         for ((i, p) in probes.withIndex()) {
             val table = read(p.src, p.rows) ?: throw IOException("${p.src.file.name} could not be read again")
             val f = File(work, names[i] + ".csv")
@@ -181,6 +187,7 @@ object Synchronizer {
                 continue
             }
             written.add(f.name)
+            dataFiles.add(Triple(f, colNames, names[i]))
             val nanText = if (st.nanRows == 0) "0 NaN" else "${st.nanValues} NaN values in ${st.nanRows} rows"
             sourceLines.add("$head, $nanText" + if (p.partial) " (partial: not used for the span)" else "")
             if (p.partial) {
@@ -202,11 +209,11 @@ object Synchronizer {
                 accelCols.add(Triple(f, 2 + c, "${names[i]}_${if (acc.size == 3) "xyz"[j].toString() else colNames[c]}"))
         }
         if (written.isEmpty()) throw IOException("no source had data inside the synced span")
-        if (accelCols.isNotEmpty()) {
-            val unique = uniqueNames(accelCols.map { it.third })
-            mergeColumns(File(work, "all_accel.csv"), accelCols.mapIndexed { i, c -> Triple(c.first, c.second, unique[i]) })
-            written.add("all_accel.csv")
-        }
+        //all_accel.csv and all_data.csv from one read of the synced files
+        val files = dataFiles.map { it.first }
+        written.addAll(mergeAll(files, uniqueNames(dataFiles.flatMap { (_, cols, nm) -> cols.map { "${nm}_$it" } }),
+            accelCols.map { files.indexOf(it.first) to it.second }, uniqueNames(accelCols.map { it.third }),
+            File(work, ALL_DATA), File(work, ALL_ACCEL), ::problem))
 
         //---- marks: their sample on the grid, and whether that sample is in the files
         if (marks.isNotEmpty()) {
@@ -686,30 +693,110 @@ object Synchronizer {
         return st
     }
 
-    /** all_accel.csv: the accelerometer columns of every synced file side by side, read back row by row. */
-    private fun mergeColumns(f: File, cols: List<Triple<File, Int, String>>) {
-        val files = cols.map { it.first }.distinct()
-        val which = IntArray(cols.size) { files.indexOf(cols[it].first) }
-        val readers = files.map { it.bufferedReader(Charsets.US_ASCII, 1 shl 16) }
+    /**
+     * all_data.csv ([data], if not null): every column of every synced file ([files], in this order) side by side,
+     * named [dataNames]; and all_accel.csv ([accel], if not null): the accelerometer columns [accelCols] (file index, column in that
+     * file), named [accelNames]. The synced files are read back once, row by row, and their values copied as written
+     * (no number is parsed or rewritten). Every file must hold the same sample on the same row: anything else throws.
+     */
+    internal fun merge(files: List<File>, data: File?, dataNames: List<String>, accel: File?, accelCols: List<Pair<Int, Int>>,
+                      accelNames: List<String>) {
+        val readers = ArrayList<java.io.BufferedReader>()
         try {
-            readers.forEach { it.readLine() }
-            f.bufferedWriter(Charsets.US_ASCII, 1 shl 16).use { w ->
-                w.write("sample,t_s"); for (c in cols) { w.write(","); w.write(c.third) }; w.write("\n")
-                val sb = StringBuilder(256)
-                val parts = arrayOfNulls<List<String>>(files.size)
+            for (f in files) readers.add(f.bufferedReader(Charsets.US_ASCII, 1 shl 16))
+            for ((i, r) in readers.withIndex()) r.readLine() ?: throw IOException("${files[i].name} is empty")
+            val writers = ArrayList<java.io.Writer>()
+            var done = false
+            try {
+                val dw = data?.bufferedWriter(Charsets.US_ASCII, 1 shl 16)?.also { writers.add(it) }
+                val aw = accel?.bufferedWriter(Charsets.US_ASCII, 1 shl 16)?.also { writers.add(it) }
+                if (dw != null) { dw.write("sample,t_s"); for (nm in dataNames) { dw.write(","); dw.write(nm) }; dw.write("\n") }
+                if (aw != null) { aw.write("sample,t_s"); for (nm in accelNames) { aw.write(","); aw.write(nm) }; aw.write("\n") }
+                val lines = arrayOfNulls<String>(files.size)
+                //field c of the line of file i is line[cuts[i][c] + 1, cuts[i][c + 1]) (only for files with accelerometer columns)
+                val needCuts = BooleanArray(files.size).also { b -> for (c in accelCols) b[c.first] = true }
+                val cuts = Array(files.size) { IntArray(16) }
+                val nCuts = IntArray(files.size)
+                val ds = StringBuilder(1024)
+                val asb = StringBuilder(256)
+                var row = 0
                 while (true) {
-                    var done = false
-                    for ((i, r) in readers.withIndex()) { val line = r.readLine(); if (line == null) { done = true; break }; parts[i] = line.split(',') }
-                    if (done) break
-                    sb.setLength(0)
-                    val first = parts[0]!!
-                    sb.append(first[0]).append(',').append(first[1])
-                    for ((k, c) in cols.withIndex()) { sb.append(','); sb.append(parts[which[k]]!!.getOrElse(c.second) { "NaN" }) }
-                    sb.append('\n')
-                    w.append(sb)
+                    var ended = 0
+                    for (i in readers.indices) { val l = readers[i].readLine(); lines[i] = l; if (l == null) ended++ }
+                    if (ended == files.size) break
+                    if (ended > 0) throw IOException("the synced files end at different rows (${files[lines.indexOfFirst { it == null }].name} after row $row)")
+                    val first = lines[0]!!
+                    val key = keyEnd(first)
+                    ds.setLength(0)
+                    ds.append(first, 0, key)
+                    for (i in files.indices) {
+                        val line = lines[i]!!
+                        if (keyEnd(line) != key || !line.regionMatches(0, first, 0, key))
+                            throw IOException("${files[i].name} and ${files[0].name} differ in sample or time at row $row")
+                        if (dw != null) ds.append(line, key, line.length)
+                        if (needCuts[i]) {
+                            var cs = cuts[i]
+                            var nc = 0
+                            cs[nc++] = -1
+                            for (p in line.indices) if (line[p] == ',') { if (nc + 1 >= cs.size) { cs = cs.copyOf(cs.size * 2); cuts[i] = cs }; cs[nc++] = p }
+                            cs[nc++] = line.length
+                            nCuts[i] = nc
+                        }
+                    }
+                    if (dw != null) { ds.append('\n'); dw.append(ds) }
+                    if (aw != null) {
+                        asb.setLength(0)
+                        asb.append(first, 0, key)
+                        for ((fi, c) in accelCols) {
+                            asb.append(',')
+                            val cs = cuts[fi]
+                            if (c + 1 < nCuts[fi]) asb.append(lines[fi]!!, cs[c] + 1, cs[c + 1]) else asb.append("NaN")
+                        }
+                        asb.append('\n')
+                        aw.append(asb)
+                    }
+                    row++
                 }
+                done = true
+            } finally {
+                //closing writes the last buffered rows: its failure counts only when nothing failed before it
+                var err: Throwable? = null
+                for (w in writers) try { w.close() } catch (e: Throwable) { if (err == null) err = e }
+                if (done && err != null) throw err
             }
         } finally { readers.forEach { try { it.close() } catch (_: Exception) {} } }
+    }
+
+    /**
+     * Writes all_accel.csv ([accel], when there are accelerometer columns) and all_data.csv ([data]) in one read of
+     * [files] and returns the names written. all_data.csv only repeats the device files, so it must never cost them:
+     * if writing it fails (a full phone), it is removed, [problem] says so, and all_accel.csv is written on its own.
+     * A failure of that, or device files that do not line up, throws (all or nothing, as for every other synced file).
+     */
+    internal fun mergeAll(files: List<File>, dataNames: List<String>, accelCols: List<Pair<Int, Int>>, accelNames: List<String>,
+                          data: File, accel: File, problem: (String) -> Unit): List<String> {
+        val acc = if (accelCols.isEmpty()) null else accel
+        try {
+            merge(files, data, dataNames, acc, accelCols, accelNames)
+            return listOfNotNull(acc?.name, data.name)
+        } catch (e: IOException) {
+            if (data.exists() && !data.delete()) throw IOException("could not remove ${data.name} (${e.message})")
+            if (acc != null && acc.exists() && !acc.delete()) throw IOException("could not remove ${acc.name} (${e.message})")
+            problem("${data.name} not written (${e.message ?: e.javaClass.simpleName}); every other synced file is complete, " +
+                "and tools/make_all_data.py builds it from them on a PC.")
+            //again without all_data.csv: writes all_accel.csv, and in any case checks that the device files line up
+            //(a mismatch between them is not a full phone: it throws, as before)
+            merge(files, null, emptyList(), acc, accelCols, accelNames)
+            return listOfNotNull(acc?.name)
+        }
+    }
+
+    /** The end of a synced line's "sample,t_s" part: its second comma, or the line's end. */
+    private fun keyEnd(line: String): Int {
+        val a = line.indexOf(',')
+        if (a < 0) return line.length
+        val b = line.indexOf(',', a + 1)
+        return if (b < 0) line.length else b
     }
 
     /** 10^0 .. 10^22, all exact as doubles. */
@@ -745,7 +832,7 @@ object Synchronizer {
      * phone's shared storage does not tell Ring.csv from ring.csv) and never one of the folder's own files.
      */
     internal fun uniqueFileNames(labels: List<String>): List<String> {
-        val taken = hashSetOf("all_accel", "markers", "info")
+        val taken = hashSetOf(ALL_ACCEL.removeSuffix(".csv"), ALL_DATA.removeSuffix(".csv"), "markers", "info")
         return labels.map { l ->
             val base = l.ifEmpty { "source" }
             var out = base; var c = 1
@@ -779,6 +866,10 @@ object Synchronizer {
         |
         |The raw files (raw/) are exactly as recorded and remain the reference; these are derived from them.
         |all_accel.csv puts the acceleration of every device side by side (g), one column per axis.
+        |all_data.csv puts every column of every device file side by side: every ticked channel of every device here,
+        |in one file. Each column is named <file>_<column> (yost_YL-TSS-0711_qw, yost_YL-TSS-0711_cGx, phone_gyro_x_rad_s,
+        |phone_orientation_yaw_deg, ring_x_g ...) and holds the same values as that column in the device's own file.
+        |Only raw/ has the Yost timestamp, the ring's tilt (worked out from its x, y, z) and the ring's check files.
         |markers.csv (if any marks were made) gives each mark's session time, synced time, sample, and in_synced
         |(1 = that sample is in the files; 0 = the mark was before sample 0 or after the last row).
         |""".trimMargin()

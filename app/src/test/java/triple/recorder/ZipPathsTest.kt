@@ -57,7 +57,7 @@ class ZipPathsTest {
         files.add("$base/raw/ring/COLMI_Ring_2_5103/" to "accel.csv")
         files.add("$base/raw/ring/COLMI_Ring_2_5103/" to "info.txt")
         for (n in listOf("accel.csv", "gyro.csv", "orientation.csv", "info.txt")) files.add("$base/raw/phone/" to n)
-        for (n in listOf("yost_YL-TSS-0711.csv", "ring.csv", "phone_accel.csv", "all_accel.csv", "markers.csv", "info.txt"))
+        for (n in listOf("yost_YL-TSS-0711.csv", "ring.csv", "phone_accel.csv", "all_accel.csv", "all_data.csv", "markers.csv", "info.txt"))
             files.add("$base/synced/" to n)
         return files
     }

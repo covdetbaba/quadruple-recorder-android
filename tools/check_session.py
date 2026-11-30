@@ -68,6 +68,46 @@ def sync_section(root):
     return on, (sec.group(1).splitlines() if sec else [])
 
 
+def check_all_data(d):
+    """synced/all_data.csv (app 1.3.4 on): every column of every device file side by side. It must equal, line for
+    line and character for character, what make_all_data.py builds from the device files."""
+    f = os.path.join(d, "all_data.csv")
+    info = os.path.join(d, "info.txt")
+    text = open(info, encoding="utf-8", errors="replace").read() if os.path.exists(info) else ""
+    expected = "all_data.csv puts every column" in text
+    if not os.path.exists(f):
+        if "all_data.csv not written" in text:
+            # the app left it out (a full phone) and said so; the device files are complete
+            print("  [NaN] synced: all_data.csv not written, as info.txt says (tools/make_all_data.py writes it)")
+            return True
+        if expected:
+            print("  [BAD] synced: info.txt describes all_data.csv but the file is missing")
+            return False
+        print("  synced| no all_data.csv (made before 1.3.4; tools/make_all_data.py writes it)")
+        return True
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_all_data import device_files, expected_lines
+    rows = 0
+    try:
+        with open(f, encoding="ascii", newline="") as got:
+            for i, want in enumerate(expected_lines(d)):
+                line = got.readline()
+                if line.rstrip("\r\n") != want or not line.endswith("\n"):
+                    print(f"  [BAD] synced all_data.csv: line {i + 1} differs from the device files side by side")
+                    return False
+                rows = i
+            if got.readline():
+                print(f"  [BAD] synced all_data.csv: more lines than the device files ({rows} rows)")
+                return False
+            got.seek(0)
+            cols = got.readline().count(",") + 1
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        print(f"  [BAD] synced all_data.csv: {e}")
+        return False
+    print(f"  synced| all_data.csv: {cols} columns, {rows} rows, every row equals the {len(device_files(d))} device files side by side")
+    return True
+
+
 def check_synced(root, raw_ok):
     """synced/: every file starts at sample 0 / t 0, counts 0, 1, 2 ..., t = sample / rate, same rows.
     NaN is honest (a gap in a raw file, or a device that started late / ended early); it is accepted only
@@ -77,7 +117,8 @@ def check_synced(root, raw_ok):
     problems = [l.strip() for l in lines if l.strip().startswith("problem:")]
     for l in problems:
         print("  synced| " + l)
-    files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")) if os.path.basename(f) != "markers.csv")
+    # all_data.csv repeats the device files: check_all_data compares it with them line by line (no second load)
+    files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")) if os.path.basename(f) not in ("markers.csv", "all_data.csv"))
     if not files:
         note = next((l.strip() for l in lines if "not written" in l), "")
         if on:
@@ -103,7 +144,7 @@ def check_synced(root, raw_ok):
         counts.add(len(rows))
         if not good:
             print(f"  [BAD] synced {name}: first sample {k[0]:.0f} at {t[0]} s, or samples not k / rate"); ok = False
-        if nan:
+        if nan:             # its values are the device files' (checked below)
             nan_files[name] = nan
     if len(counts) > 1:
         print(f"  [BAD] synced files differ in rows: {sorted(counts)}"); ok = False
@@ -112,6 +153,7 @@ def check_synced(root, raw_ok):
         print(f"  {'[NaN]' if expected else '[BAD]'} synced {name}: {nan} empty value(s)" +
               ("" if expected else " although every raw file is complete and no problem is named"))
         ok &= expected
+    ok &= check_all_data(d)
     n = max(counts) if counts else 0
     if ok and rate:
         print(f"  synced| {len(files)} files, {n} rows each, sample 0 = 0.00 s, {rate:.0f} Hz, {(n - 1) / rate:.2f} s" +

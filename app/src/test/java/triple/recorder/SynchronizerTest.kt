@@ -82,7 +82,7 @@ class SynchronizerTest {
         assertTrue(r.problems.isEmpty())
         //the grid starts once every device has data (ring at 3.95 s) plus its kernel: 0.16 s + one interval
         assertEquals(3.95 + 0.16 + 1 / 100.03, r.startS, 1e-6)
-        val files = listOf("yost_A.csv", "ring.csv", "phone_accel.csv", "all_accel.csv").map { File(sc.dir, "synced/$it") }
+        val files = listOf("yost_A.csv", "ring.csv", "phone_accel.csv", "all_accel.csv", "all_data.csv").map { File(sc.dir, "synced/$it") }
         val rows = files.map { table(it) }
         for (t in rows) {
             assertEquals(r.rows + 1, t.size)
@@ -95,6 +95,11 @@ class SynchronizerTest {
             for (k in 1 until t.size) for (v in t[k].drop(2)) assertFalse("NaN in row $k", v == "NaN")
         }
         assertEquals(listOf("sample", "t_s", "yost_A_x", "yost_A_y", "yost_A_z", "ring_x", "ring_y", "ring_z", "phone_accel_x", "phone_accel_y", "phone_accel_z"), rows[3][0])
+        //all_data.csv: every column of every device file, named <file>_<column>, the same text on the same row
+        assertEquals(listOf("sample", "t_s", "yost_A_cAx", "yost_A_cAy", "yost_A_cAz", "ring_x_g", "ring_y_g", "ring_z_g",
+                            "phone_accel_x_g", "phone_accel_y_g", "phone_accel_z_g"), rows[4][0])
+        for (k in 1 until rows[4].size) assertEquals(rows[0][k].take(2) + rows.take(3).flatMap { it[k].drop(2) }, rows[4][k])
+        assertEquals(listOf("yost_A.csv", "ring.csv", "phone_accel.csv", "all_accel.csv", "all_data.csv", "markers.csv"), r.files)
         //the same 5 Hz signal, recorded at three rates and starts, lands on the same values at the same sample
         for (k in 1..r.rows) {
             val want = sin(2 * PI * 5 * (r.startS + (k - 1) / 100.0))
@@ -306,7 +311,7 @@ class SynchronizerTest {
         assertFalse(File(sc.dir, "synced/ring.csv").exists())
         assertTrue(r.problems.single().startsWith("ring left out: it recorded at 1.00 Hz"))
         assertTrue(said.warn.single().contains("ring left out"))
-        assertEquals(listOf("yost_A.csv", "all_accel.csv"), r.files)
+        assertEquals(listOf("yost_A.csv", "all_accel.csv", "all_data.csv"), r.files)
     }
 
     @Test fun twoSourcesWithOneNameGetTwoFiles() {
@@ -318,7 +323,7 @@ class SynchronizerTest {
             source(sc, Kind.RING, "ring_COLMI_Ring_2", span(1.0, 20.0, 100.0), f2 = 7.0),
             EngineReport(Kind.RING, true, true, "", "", listOf(SyncSource(Kind.RING, "ring_COLMI_Ring_2", second, "t_s", accel("x,y,z")))))
         val r = sync(sc, reports)!!
-        assertEquals(listOf("ring_COLMI_Ring_2.csv", "ring_COLMI_Ring_2_2.csv", "all_accel.csv"), r.files)
+        assertEquals(listOf("ring_COLMI_Ring_2.csv", "ring_COLMI_Ring_2_2.csv", "all_accel.csv", "all_data.csv"), r.files)
         val all = File(sc.dir, "synced/all_accel.csv")
         assertEquals(listOf("sample", "t_s", "ring_COLMI_Ring_2_x", "ring_COLMI_Ring_2_y", "ring_COLMI_Ring_2_z",
                             "ring_COLMI_Ring_2_2_x", "ring_COLMI_Ring_2_2_y", "ring_COLMI_Ring_2_2_z"), table(all)[0])
@@ -330,8 +335,8 @@ class SynchronizerTest {
         }
         assertTrue(r.lines.contains("this one is written as ring_COLMI_Ring_2_2.csv"))
         //the guard: case does not tell names apart on the phone's storage, and the folder's own files are taken
-        assertEquals(listOf("ring", "Ring_2", "all_accel_2", "x", "x_2", "x_3"),
-            Synchronizer.uniqueFileNames(listOf("ring", "Ring", "all_accel", "x", "x", "x")))
+        assertEquals(listOf("ring", "Ring_2", "all_accel_2", "All_Data_2", "x", "x_2", "x_3"),
+            Synchronizer.uniqueFileNames(listOf("ring", "Ring", "all_accel", "All_Data", "x", "x", "x")))
     }
 
     @Test fun marksOutsideTheFilesAreFlagged() {
@@ -373,7 +378,7 @@ class SynchronizerTest {
         val bad = File(sc.dir, "raw/dir.csv").also { it.mkdirs() }
         val r = sync(sc, reports + EngineReport(Kind.PHONE, true, true, "", "", listOf(SyncSource(Kind.PHONE, "phone_x", bad, "t_s", accel("x,y,z")))))!!
         assertTrue(r.problems.single(), r.problems.single().startsWith("phone_x left out: its file could not be read"))
-        assertEquals(listOf("a.csv", "b.csv", "all_accel.csv"), r.files)
+        assertEquals(listOf("a.csv", "b.csv", "all_accel.csv", "all_data.csv"), r.files)
         assertTrue(File(sc.dir, "synced/a.csv").exists())
     }
 
@@ -440,5 +445,132 @@ class SynchronizerTest {
         }
         assertEquals(2, Synchronizer.timeDecimals(100.0)); assertEquals(2, Synchronizer.timeDecimals(50.0))
         assertEquals(3, Synchronizer.timeDecimals(200.0)); assertEquals(6, Synchronizer.timeDecimals(30.0))
+    }
+
+    //------------------------------------------------------------------ all_data.csv
+    /** all_data.csv = sample,t_s and then every value column of [files], in that order, with the same text on every row. */
+    private fun allDataRowsMatch(sc: SessionContext, files: List<String>) {
+        val all = table(File(sc.dir, "synced/all_data.csv"))
+        val parts = files.map { table(File(sc.dir, "synced/$it")) }
+        assertEquals(listOf("sample", "t_s") + files.zip(parts).flatMap { (f, t) -> t[0].drop(2).map { "${f.removeSuffix(".csv")}_$it" } }, all[0])
+        for (p in parts) assertEquals(p.size, all.size)
+        for (k in 1 until all.size) assertEquals("row $k", parts[0][k].take(2) + parts.flatMap { it[k].drop(2) }, all[k])
+    }
+
+    @Test fun allDataHoldsEveryRecordedColumnOfEveryDevice() {
+        val sc = session()
+        //a Yost sensor with q, cA, cG and a count; the phone's gyroscope and orientation; a ring that started 20 s late
+        val y = File(sc.dir, "raw/yost/S1.csv")
+        csv(y, "qx,qy,qz,qw,cAx,cAy,cAz,cGx,cGy,cGz,battery", span(0.8, 40.0, 100.0)) {
+            val a = 0.3 * sin(2 * PI * 0.5 * it)
+            listOf(sin(a), 0.0, 0.0, cos(a), sin(2 * PI * 5 * it), 0.0, 1.0, 0.1 * cos(2 * PI * 3 * it), 0.2, -0.3, 87.0)
+        }
+        val ySpecs = listOf("qx", "qy", "qz", "qw").map { ColSpec(it, ColMode.QUAT, group = 1) } +
+            listOf("cAx", "cAy", "cAz").map { ColSpec(it, ColMode.SIGNAL, accel = true) } +
+            listOf("cGx", "cGy", "cGz").map { ColSpec(it, ColMode.SIGNAL) } + ColSpec("battery", ColMode.NEAREST)
+        val g = File(sc.dir, "raw/phone/gyro.csv")
+        csv(g, "x_rad_s,y_rad_s,z_rad_s", span(0.3, 40.0, 124.9)) { listOf(0.01, sin(2 * PI * 2 * it), -0.02) }
+        val o = File(sc.dir, "raw/phone/orientation.csv")
+        csv(o, "qw,qx,qy,qz,yaw_deg", span(0.3, 40.0, 124.9)) { val a = 0.2 * it; listOf(cos(a), 0.0, 0.0, sin(a), (40.0 * it) % 360 - 180) }
+        val reports = listOf(
+            EngineReport(Kind.YOST, true, true, "", "", listOf(SyncSource(Kind.YOST, "yost_S1", y, "t_s", ySpecs))),
+            source(sc, Kind.RING, "ring", span(20.0, 40.0, 100.0)),
+            EngineReport(Kind.PHONE, true, true, "", "", listOf(
+                SyncSource(Kind.PHONE, "phone_gyro", g, "t_s", listOf("x_rad_s", "y_rad_s", "z_rad_s").map { ColSpec(it, ColMode.SIGNAL) }),
+                SyncSource(Kind.PHONE, "phone_orientation", o, "t_s",
+                    listOf("qw", "qx", "qy", "qz").map { ColSpec(it, ColMode.QUAT) } + ColSpec("yaw_deg", ColMode.ANGLE_DEG)))))
+        val r = sync(sc, reports)!!
+        val devices = listOf("yost_S1.csv", "ring.csv", "phone_gyro.csv", "phone_orientation.csv")
+        assertEquals(devices + listOf("all_accel.csv", "all_data.csv"), r.files)
+        allDataRowsMatch(sc, devices)
+        val all = table(File(sc.dir, "synced/all_data.csv"))
+        assertEquals(listOf("sample", "t_s", "yost_S1_qx", "yost_S1_qy", "yost_S1_qz", "yost_S1_qw", "yost_S1_cAx", "yost_S1_cAy", "yost_S1_cAz",
+            "yost_S1_cGx", "yost_S1_cGy", "yost_S1_cGz", "yost_S1_battery", "ring_x", "ring_y", "ring_z",
+            "phone_gyro_x_rad_s", "phone_gyro_y_rad_s", "phone_gyro_z_rad_s",
+            "phone_orientation_qw", "phone_orientation_qx", "phone_orientation_qy", "phone_orientation_qz", "phone_orientation_yaw_deg"), all[0])
+        //the late ring: NaN in its columns before its data, numbers in everyone else's
+        val ringX = all[0].indexOf("ring_x")
+        assertEquals("NaN", all[1][ringX])
+        assertTrue(all[1].filterIndexed { i, _ -> i < ringX || i > ringX + 2 }.none { it == "NaN" })
+        assertFalse(all.last()[ringX] == "NaN")
+        //the values themselves: the gyro's 2 Hz sine, the count copied as recorded
+        val gy = all[0].indexOf("phone_gyro_y_rad_s")
+        for (k in 1 until all.size step 53) assertEquals(sin(2 * PI * 2 * (r.startS + (k - 1) / 100.0)), all[k][gy].toDouble(), 1e-3)
+        val bat = all[0].indexOf("yost_S1_battery")
+        assertTrue(all.drop(1).all { it[bat] == "87.0000000" })
+        assertTrue(File(sc.dir, "synced/info.txt").readText().contains("all_data.csv puts every column of every device file side by side"))
+    }
+
+    @Test fun allDataIsWrittenWithoutAnyAccelerometer() {
+        val sc = session()
+        val g = File(sc.dir, "raw/phone/gyro.csv")
+        csv(g, "x_rad_s,y_rad_s,z_rad_s", span(0.3, 10.0, 124.9)) { listOf(0.01, sin(2 * PI * 2 * it), -0.02) }
+        val r = sync(sc, listOf(EngineReport(Kind.PHONE, true, true, "", "", listOf(
+            SyncSource(Kind.PHONE, "phone_gyro", g, "t_s", listOf("x_rad_s", "y_rad_s", "z_rad_s").map { ColSpec(it, ColMode.SIGNAL) })))))!!
+        assertEquals(listOf("phone_gyro.csv", "all_data.csv"), r.files)
+        assertFalse(File(sc.dir, "synced/all_accel.csv").exists())
+        allDataRowsMatch(sc, listOf("phone_gyro.csv"))
+    }
+
+    @Test fun allDataNamesStayUnique() {
+        val sc = session()
+        //file "a" with column "b_c" and file "a_b" with column "c" would both give a_b_c
+        val a = File(sc.dir, "raw/yost/a.csv"); val b = File(sc.dir, "raw/yost/ab.csv")
+        csv(a, "b_c", span(0.0, 10.0, 100.0)) { listOf(1.0) }
+        csv(b, "c", span(0.0, 10.0, 100.0)) { listOf(2.0) }
+        val r = sync(sc, listOf(EngineReport(Kind.YOST, true, true, "", "", listOf(
+            SyncSource(Kind.YOST, "a", a, "t_s", listOf(ColSpec("b_c", ColMode.SIGNAL))),
+            SyncSource(Kind.YOST, "a_b", b, "t_s", listOf(ColSpec("c", ColMode.SIGNAL)))))))!!
+        assertEquals(listOf("a.csv", "a_b.csv", "all_data.csv"), r.files)
+        val all = table(File(sc.dir, "synced/all_data.csv"))
+        assertEquals(listOf("sample", "t_s", "a_b_c", "a_b_c_2"), all[0])
+        assertEquals(listOf("1.0000000", "2.0000000"), all[1].drop(2))
+    }
+
+    @Test fun mergeRefusesFilesThatAreNotOnTheSameRows() {
+        val d = tmp.newFolder()
+        fun file(name: String, text: String) = File(d, name).also { it.writeText(text) }
+        val a = file("a.csv", "sample,t_s,x\n0,0.00,1\n1,0.01,2\n")
+        val b = file("b.csv", "sample,t_s,y\n0,0.00,3\n2,0.02,4\n")
+        val c = file("c.csv", "sample,t_s,z\n0,0.00,5\n")
+        val e = file("e.csv", "sample,t_s\n0,0.00\n1,0.01\n")
+        for ((pair, why) in listOf(listOf(a, b) to "differ in sample or time at row 1", listOf(a, c) to "end at different rows")) {
+            try {
+                Synchronizer.merge(pair, File(d, "all.csv"), listOf("a", "b"), null, emptyList(), emptyList())
+                throw AssertionError("no error for $pair")
+            } catch (x: java.io.IOException) { assertTrue(x.message, x.message!!.contains(why)) }
+        }
+        //a file with no value columns adds nothing; all_accel picks its columns, a missing one is NaN
+        Synchronizer.merge(listOf(a, e), File(d, "all.csv"), listOf("a_x"), File(d, "acc.csv"), listOf(0 to 2, 0 to 5, 1 to 2), listOf("p", "q", "r"))
+        assertEquals("sample,t_s,a_x\n0,0.00,1\n1,0.01,2\n", File(d, "all.csv").readText())
+        assertEquals("sample,t_s,p,q,r\n0,0.00,1,NaN,NaN\n1,0.01,2,NaN,NaN\n", File(d, "acc.csv").readText())
+    }
+
+    @Test fun aFailedAllDataKeepsEveryOtherFile() {
+        val d = tmp.newFolder()
+        val a = File(d, "a.csv").also { it.writeText("sample,t_s,x,y,z\n0,0.00,1,2,3\n1,0.01,4,5,6\n") }
+        val problems = ArrayList<String>()
+        //all_data.csv cannot be created (as on a full phone): left out with a problem line, all_accel.csv still written
+        val names = Synchronizer.mergeAll(listOf(a), listOf("a_x", "a_y", "a_z"), listOf(0 to 2, 0 to 3, 0 to 4), listOf("a_x", "a_y", "a_z"),
+            File(d, "missing/all_data.csv"), File(d, "all_accel.csv")) { problems.add(it) }
+        assertEquals(listOf("all_accel.csv"), names)
+        assertEquals("sample,t_s,a_x,a_y,a_z\n0,0.00,1,2,3\n1,0.01,4,5,6\n", File(d, "all_accel.csv").readText())
+        val p = problems.single()
+        assertTrue(p, p.startsWith("all_data.csv not written (") && p.contains("tools/make_all_data.py"))
+        //no accelerometer at all: nothing written, nothing thrown
+        assertEquals(emptyList<String>(), Synchronizer.mergeAll(listOf(a), listOf("a_x"), emptyList(), emptyList(),
+            File(d, "missing/all_data.csv"), File(d, "unused.csv")) {})
+        assertFalse(File(d, "unused.csv").exists())
+        //nothing fails: both, all_accel.csv first
+        assertEquals(listOf("acc2.csv", "all_data.csv"), Synchronizer.mergeAll(listOf(a), listOf("a_x", "a_y", "a_z"), listOf(0 to 2),
+            listOf("a_x"), File(d, "all_data.csv"), File(d, "acc2.csv")) {})
+        //device files that do not line up are not a full phone: it throws, with or without accelerometer columns
+        val b = File(d, "b.csv").also { it.writeText("sample,t_s,y\n0,0.00,3\n2,0.02,4\n") }
+        for (acc in listOf(listOf(0 to 2), emptyList())) {
+            try {
+                Synchronizer.mergeAll(listOf(a, b), listOf("p", "q"), acc, acc.map { "p" }, File(d, "x.csv"), File(d, "y.csv")) {}
+                throw AssertionError("no error")
+            } catch (x: java.io.IOException) { assertTrue(x.message, x.message!!.contains("differ in sample or time")) }
+        }
     }
 }

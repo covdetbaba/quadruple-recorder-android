@@ -13,7 +13,9 @@ Every file as recorded (`raw/`) has a `t_s` column counting seconds from the sta
 moment Record starts the devices, after the countdown when one is set), on the phone's clock, so the three
 devices line up without any manual sync. The synchronized files (`synced/`) put every device on one grid:
 sample k at t = k / rate from sample 0, the same instant in every file (at 100 Hz: sample 100 = 1.00 s), all
-files the same length, a gap left empty rather than filled in. Three live charts (one Yost sensor at a time,
+files the same length, a gap left empty rather than filled in. `synced/all_data.csv` holds everything that
+was recorded in one file: every ticked channel of every device side by side on those rows (Yost q, cA, cG,
+ring x/y/z, phone accelerometer, gyroscope and orientation ...). Three live charts (one Yost sensor at a time,
 the ring, the phone) show that everything is running while the test is on.
 
 Field-tool features: a **Mark** button (hammer taps, walk start / end: each mark gets its sample number in
@@ -95,11 +97,12 @@ debug builds use the Android debug key and release builds are unsigned.
 
 If the Windows PATH holds a stray double quote, Gradle's test JVM fails: run
 `$env:Path = ($env:Path -replace '"','')` first. CI (GitHub Actions) builds both APKs and runs the
-233 unit tests on every push.
+238 unit tests on every push.
 
 Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with numpy: `python tools/field_run.py 60` installs, scans, connects, records,
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;
-`python tools/ring_lag.py <ring accel.csv>`.
+`python tools/ring_lag.py <ring accel.csv>`. For a recording made before 1.3.4, `python tools/make_all_data.py
+<session folder>` writes its `synced/all_data.csv` (the same file the app now writes; Python 3 only).
 
 Kotlin. No libraries beyond the Kotlin standard library (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 

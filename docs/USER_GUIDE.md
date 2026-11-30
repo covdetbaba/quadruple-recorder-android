@@ -162,10 +162,20 @@ lists each device's measured rate). The `synced/` folder puts all of them on ONE
   the device that set it, and the one that set the last row);
 - at 100 Hz, sample 100 is 1.00 s, sample 200 is 2.00 s, and so on (rate in Settings: 50, 100 or 200 Hz);
 - `yost_YL-TSS-07xx.csv`, `ring.csv` (with two rings: `ring_<its raw folder>.csv`), `phone_accel.csv`,
-  `phone_gyro.csv`, `phone_orientation.csv`: each device's values on that grid (the Yost timestamp column is
+  `phone_gyro.csv`, `phone_orientation.csv` (and `phone_mag.csv` when the magnetometer is on): each device's values on that grid (the Yost timestamp column is
   left out);
 - `all_accel.csv`: the acceleration of every device side by side in g (`yost_YL-TSS-0711_x`, ...,
   `ring_x`, ..., `phone_accel_x`, ...), ready for a cross-check or a hammer-tap alignment;
+- `all_data.csv`: everything that was recorded, in one file. Every column of every device file above, side
+  by side on the same rows, each named `<file>_<column>`: `yost_YL-TSS-0711_qx` ... `_qw`,
+  `yost_YL-TSS-0711_cAx` ..., `yost_YL-TSS-0711_cGx` ..., `ring_x_g` ..., `phone_accel_x_g` ...,
+  `phone_gyro_x_rad_s` ..., `phone_orientation_qw` ..., `phone_orientation_yaw_deg` .... So whatever was ticked
+  for each sensor is in it, with the same values as in that device's own file. It is about as large as all
+  the device files together. A recording made before 1.3.4 has none: on a PC,
+  `python tools/make_all_data.py <session folder>` writes it from that recording's `synced/` files. Only
+  `raw/` has the Yost timestamp, the ring's tilt (worked out from its x, y, z) and the ring's check files. If the
+  phone is too full to write `all_data.csv`, the app leaves it out, says so in `info.txt` and keeps every other
+  synced file, and the same command makes it on a PC;
 - `markers.csv`: each mark's session time, synced time, sample number and `in_synced` (1 = that sample is in
   the files; 0 = the mark was made before sample 0 or after the last row); `info.txt`: how it was made, each
   device's rate, data span and empty values, and any problems.
