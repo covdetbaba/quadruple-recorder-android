@@ -25,12 +25,6 @@ jobs:
       - name: Build debug and release APKs
         run: ./gradlew --no-daemon assembleDebug assembleRelease
 
-      - name: Keep the debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: triple-recorder-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-
       - name: Keep the test reports
         if: always()
         uses: actions/upload-artifact@v4

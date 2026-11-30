@@ -25,8 +25,9 @@ beeps, a **Recordings** list with **ZIP** sharing, and every device setting.
 
 ## Download
 
-Get **`Triple_Recorder_<version>.apk`** from the [Releases](../../releases) page, open it on the phone and
-allow the install. Android 10 or later with Bluetooth LE.
+For people the author has given written permission to use the app (see [License](#license)): get
+**`Triple_Recorder_<version>.apk`** from the [Releases](../../releases) page, open it on the phone and allow the
+install. Android 10 or later with Bluetooth LE.
 
 ## Status (2026-11-28, version 1.3)
 
@@ -74,12 +75,15 @@ something: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 | Project | What |
 |---|---|
-| [colmi-ring-recorder-android](https://github.com/covdetbaba/colmi-ring-recorder-android) (private) | Modal Ring: the ring-only app, and the ring firmware study and builders (Stage H: `firmware/stage_c.py --tick100 --keep-queue --stage-h`, docs/FIRMWARE.md) |
+| [colmi-ring-recorder-android](https://github.com/covdetbaba/colmi-ring-recorder-android) | Modal Ring: the ring-only app, and the ring firmware study and builders (Stage H: `firmware/stage_c.py --tick100 --keep-queue --stage-h`, docs/FIRMWARE.md) |
 | [tss3-recorder-android](https://github.com/covdetbaba/tss3-recorder-android) | TSS-3 Recorder: the Yost-only app (record on sensor) and the TSS-3 Suite fixes for Windows |
 
 The Yost and ring code here started from those two apps and was adapted (see DEVELOPMENT.md).
 
 ## Build
+
+For people the author has given written permission (see [License](#license)). Cloning, building or running the
+code needs that permission.
 
 JDK 17 and the Android SDK (platform 34). `local.properties` holds `sdk.dir`; `keystore.properties` and
 `keystore/` hold the signing key (git-ignored; template in `keystore.properties.example`). Without a key,
@@ -89,20 +93,35 @@ debug builds use the Android debug key and release builds are unsigned.
 .\gradlew.bat assembleRelease testDebugUnitTest
 ```
 
-On the development PC the PATH has a stray quote that breaks Gradle's test JVM: run
+If the Windows PATH holds a stray double quote, Gradle's test JVM fails: run
 `$env:Path = ($env:Path -replace '"','')` first. CI (GitHub Actions) builds both APKs and runs the
-218 unit tests on every push.
+219 unit tests on every push.
 
 Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with numpy: `python tools/field_run.py 60` installs, scans, connects, records,
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;
 `python tools/ring_lag.py <ring accel.csv>`.
 
-Kotlin, no third-party libraries.
+Kotlin. No libraries beyond the Kotlin standard library (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## License
 
 Copyright (c) 2026 Jovdat Babazade. All rights reserved. Proprietary: see [LICENSE](LICENSE).
-No use, copying, modification, decompiling or distribution of the code or the APK without the author's written
-permission; access to this repository or to an APK is not a license. Data you record with a permitted copy belong
-to you; cite the app as "Triple Recorder, J. Babazade, 2026". Sources read for the device protocols:
+
+The repository is public so that anyone can read and check the code. Forks on GitHub are allowed, as GitHub's
+terms require. Nothing else is. Using, copying, changing, decompiling or sharing the code or the APK needs the
+author's written permission. Public access to this repository or to an APK is not a license.
+
+Data you record with a permitted copy belong to you. You may publish them, and results and methods sections based
+on them, without further permission. Cite the app as "Triple Recorder, J. Babazade, 2026".
+
+The app carries the Kotlin standard library and the small JetBrains annotations library it brings with it (both
+JetBrains, Apache License 2.0). The Gradle wrapper files belong to the Gradle authors (Apache License 2.0). The
+app, and the ring firmware it expects, were written from what these authors published about the devices. Their
+work remains theirs, under their own licenses: Yost Labs Inc.
+([3-Space Suite](https://github.com/YostLabs/3SpaceSuite-Python) and
+[3-Space API](https://github.com/YostLabs/3SpacePythonPackage), MIT), Wesley Ellis
+([colmi_r02_client](https://github.com/tahnok/colmi_r02_client), MIT), Edge Impulse Inc.
+([example-data-collection-colmi-r02](https://github.com/edgeimpulse/example-data-collection-colmi-r02), Clear BSD),
+Devan Metz ([colmi-r12-zwift](https://github.com/DevanMetz/colmi-r12-zwift), MIT) and atc1441
+([ATC_RF03_Ring](https://github.com/atc1441/ATC_RF03_Ring), GPL v3.0). No code from them is copied. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

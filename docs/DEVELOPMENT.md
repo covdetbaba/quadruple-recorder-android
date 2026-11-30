@@ -1,6 +1,7 @@
 # Triple Recorder: how it is built and why
 
-Kotlin, no third-party libraries, minSdk 29, targetSdk 34, programmatic UI. Package `triple.recorder`.
+Kotlin. No libraries beyond the Kotlin standard library (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+minSdk 29, targetSdk 34, programmatic UI. Package `triple.recorder`.
 
 ## Layout
 
@@ -130,7 +131,7 @@ rows each, sample 0 at session time 3.82 s, no NaN). This version on the phone, 
 
 - `-Xjvm-default=all`: interface defaults are Java default methods (an incremental build once left a class
   without a new default member: AbstractMethodError on the phone). Make release builds clean.
-- This PC's PATH has a stray quote that breaks Gradle's test JVM: strip it in the process (README).
+- A stray double quote in the Windows PATH breaks Gradle's test JVM: strip it in the process (README).
 - Signing: `keystore.properties` (template `keystore.properties.example`) names the key file in `keystore/` (both git-ignored); same key for debug and release. The developer's own key keeps its first-build name, `keystore/modalfield.jks`.
 
 ## Versions
@@ -141,6 +142,7 @@ rows each, sample 0 at session time 3.82 s, no NaN). This version on the phone, 
 | 1.1 | 2026-11-27 | Yost links let go while the ring streams (only the charted one kept), ring started after the Yost start and stopped first; ring queue check; review fixes; phone 100 Hz default; ring accelerometer file only; one more connect round for a Yost sensor Android refused (status 133); Yost set up again in the background after saving |
 | 1.2 | 2026-11-27 | Renamed **Triple Recorder** (package `triple.recorder`, files in `Documents/Triple_Recorder`, log tag `TRIPLE`); a new app id, so it installs next to an old "Modal Field" (which can be removed) |
 | 1.3 | 2026-11-28 | **Synchronized files** (`synced/`: every device on one grid from sample 0, t = k / rate, never filled in across a gap); files as recorded move to `raw/<kind>/`; **Mark** button (`raw/markers.csv`, written at once); start **countdown**; **touch lock**; **show over the lock screen**; **light / dark theme**; note; start and stop beeps; **Recordings** screen and **ZIP** sharing; **About and license**; proprietary LICENSE; two review passes (39 + 9 findings fixed) |
+| 1.3.1 | 2026-11-29 | Repository made public, for reading only. LICENSE Section 2: reading and GitHub forks only. Section 5: recorded data, and results based on them, may be published without further permission. Section 6: the related work of Yost Labs, Wesley Ellis, Edge Impulse, Devan Metz and atc1441, named and kept in every copy, and the Apache-licensed code (the Kotlin standard library, the JetBrains annotations it brings with it, the Gradle wrapper). THIRD_PARTY_NOTICES.md quotes the MIT, Clear BSD and Apache texts. About screen says so. CI no longer keeps the debug APK. No change to recording. |
 
 Ring firmware used: Stage H `RT12CR2_1.01.15` (Modal Ring repo). Each ring sample keeps the arrival time of its
 own packet and the re-timing treats a Bluetooth pause as a gap only if the timeline shifts after it (1.1).

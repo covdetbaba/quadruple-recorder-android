@@ -22,9 +22,9 @@ class AboutActivity : Activity() {
         const val REPO = "https://github.com/covdetbaba/triple-recorder-android"
         const val OWNER = "https://github.com/covdetbaba"
         const val COPYRIGHT = "© 2026 Jovdat Babazade. All rights reserved."
-        const val LICENSE_SHORT = "Proprietary software. No use, copying, modification or distribution without the " +
-            "author's written permission. Data you record belong to you."
-        /** How LICENSE section 4 asks results to be cited. */
+        const val LICENSE_SHORT = "Proprietary software. The source code is public for reading and checking only. No use, " +
+            "copying, modification or distribution without the author's written permission. Data you record belong to you."
+        /** How LICENSE section 5 asks results to be cited. */
         const val CITE = "Triple Recorder, J. Babazade, 2026"
     }
 
@@ -92,16 +92,19 @@ class AboutActivity : Activity() {
         //third-party notices: the rows of THIRD_PARTY_NOTICES.md
         val third = section(page, "Third-party notices", Pal.YOST)
         third.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "No third-party libraries: Kotlin on the Android SDK only. These sources were read to learn how the devices talk; no third-party code is copied."
+            text = "Kotlin on the Android SDK. The only third-party code inside the app is the Kotlin standard library and the " +
+                "small JetBrains annotations library it brings with it (both JetBrains, Apache License 2.0). The app, and the " +
+                "ring firmware it expects, were written from what these authors published about the devices. Their work " +
+                "remains theirs, and none of their code is copied."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         sourcesBox = kit.column()
         third.addView(sourcesBox)
-        third.addView(kit.pill("Full notices and the MIT License text", Pal.YOST) { longText("Third-party notices", noticesText) },
+        third.addView(kit.pill("Full notices and license texts", Pal.YOST) { longText("Third-party notices", noticesText) },
             kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(14) })
 
         //links
-        page.addView(kit.linkRow(Glyph.Kind.SHARE, "Source code (private repository)", "github.com/covdetbaba/triple-recorder-android · hold to copy") {
+        page.addView(kit.linkRow(Glyph.Kind.SHARE, "Source code (public, reading only)", "github.com/covdetbaba/triple-recorder-android · hold to copy") {
             open(REPO)
         }.apply {
             setOnLongClickListener { copy(REPO); true }
@@ -113,7 +116,7 @@ class AboutActivity : Activity() {
         }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {
-            text = "Kotlin, no third-party libraries · Android ${Build.VERSION.RELEASE}"
+            text = "Kotlin · Android ${Build.VERSION.RELEASE}"
             gravity = Gravity.CENTER; setPadding(0, px(6), 0, 0)
         }, kit.lp(kit.match, kit.wrap))
 
@@ -142,7 +145,7 @@ class AboutActivity : Activity() {
         for (s in list) {
             val row = kit.column().apply { setPadding(0, kit.px(12), 0, 0) }
             val head = kit.row()
-            head.addView(kit.text(14f, Pal.TEXT, Faces.TITLE).apply { text = s.name.substringBefore(" (http") }, kit.lp(0, kit.wrap, 1f))
+            head.addView(kit.text(14f, Pal.TEXT, Faces.TITLE).apply { text = s.title }, kit.lp(0, kit.wrap, 1f))
             head.addView(kit.chip(s.license, Pal.YOST), kit.lp(kit.wrap, kit.wrap).apply { marginStart = kit.px(8) })
             row.addView(head)
             if (s.usedFor.isNotEmpty()) row.addView(kit.text(12.5f, Pal.MUTED).apply {

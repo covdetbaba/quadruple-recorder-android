@@ -4,7 +4,9 @@ TRIPLE RECORDER - PROPRIETARY LICENSE
 
 1. Ownership
 
-Triple Recorder and everything in this repository, including the Android
+Triple Recorder and everything in this repository except the Gradle wrapper
+files (gradlew, gradlew.bat and gradle/wrapper/) and the third-party license
+texts quoted in THIRD_PARTY_NOTICES.md, including the Android
 application, its source code, design, user interface, recording and
 synchronization methods as implemented, firmware notes, tools, test records,
 screenshots and documentation (together, the "Software"), are the original
@@ -12,54 +14,95 @@ work and intellectual property of Jovdat Babazade (the "Owner"). The Software
 is protected by copyright law and international treaties. Every right in the
 Software remains with the Owner.
 
-2. No license is granted
+2. Public repository: reading only
 
-Nothing in this repository grants any right to anyone other than the Owner.
-Without the Owner's prior written permission, no person may:
+This repository is public so that anyone can read and check the source code
+and its documentation. Reading the files on GitHub is allowed, and so are the
+forks that GitHub's Terms of Service allow within GitHub for public
+repositories. That is the only permission given. It does not allow any use
+listed in Section 3, and a fork may not be used in any of those ways either.
+
+3. No other license is granted
+
+Nothing in this repository grants any other right to anyone other than the
+Owner. Without the Owner's prior written permission, no person may:
 
   a. use, install or run the Software or any build of it;
   b. copy, reproduce or download the Software, in whole or in part, except
-     as a person the Owner has invited to this repository for the purpose
-     the Owner stated;
+     as Section 2 allows;
   c. modify, translate, adapt, decompile, disassemble or reverse engineer the
      Software or any build of it, or create works derived from it;
   d. publish, distribute, share, sublicense, rent, lend or sell the Software,
      any build (APK) of it or any part of it;
   e. use the Software, or any method, design or idea taken from it, in a
      product, service, publication or other software;
-  f. remove, alter or hide the Owner's name, this notice or this license.
+  f. remove, alter or hide the Owner's name, the credits in Section 6, this
+     notice or this license.
 
-Access to this repository, a copy of the APK, or a demonstration of the
-Software is not a license.
+Public access to this repository, a copy of the APK, or a demonstration of
+the Software is not a license.
 
-3. Permission requests
+4. Permission requests
 
 Requests for any use must be made to the Owner through
 https://github.com/covdetbaba. Permission is valid only when given in writing
 by the Owner, only for the person named in it, and only within the scope and
 period stated in it. Any permission ends when its conditions are broken.
 
-4. Data you record
+5. Data you record
 
 Measurement data recorded with a copy of the Software that the Owner has
-permitted you to use belong to you. This license makes no claim on them. When
-you publish results obtained with the Software, cite it as:
+permitted you to use belong to you. This license makes no claim on them. You
+may publish these data, and results and methods sections based on them,
+without further permission. Section 3e does not limit this. When you publish
+results obtained with the Software, cite it as:
 "Triple Recorder, J. Babazade, 2026".
 
-5. Third-party material
+6. Related work by other authors
 
-Parts of the Software rely on information from third parties, listed in
-THIRD_PARTY_NOTICES.md. Those parties' own licenses apply to their material;
-this license does not change them.
+Parts of the Software were written from information that these authors
+published. Their work remains theirs, under their own licenses (listed in
+THIRD_PARTY_NOTICES.md), and the credit to them is part of this notice:
 
-6. Enforcement
+  a. 3-Space Suite (https://github.com/YostLabs/3SpaceSuite-Python) and
+     3-Space API (https://github.com/YostLabs/3SpacePythonPackage), by
+     Yost Labs Inc. MIT License, Copyright (c) 2025 Yost Labs Inc. Used for
+     the TSS-3 commands, settings, binary log layout and file download.
+  b. colmi_r02_client (https://github.com/tahnok/colmi_r02_client), by
+     Wesley Ellis. MIT License, Copyright (c) 2024 Wesley Ellis. Used for the
+     ring's packet format and commands.
+  c. example-data-collection-colmi-r02
+     (https://github.com/edgeimpulse/example-data-collection-colmi-r02), by
+     Edge Impulse Inc. The Clear BSD License, Copyright (c) 2025 EdgeImpulse
+     Inc. Used for the ring's raw-sensor stream.
+  d. colmi-r12-zwift (https://github.com/DevanMetz/colmi-r12-zwift), by
+     Devan Metz. MIT License, Copyright (c) 2026 Devan Metz. Used for the
+     ring firmware image layout, in Modal Ring, which builds the ring
+     firmware this app expects.
+  e. ATC_RF03_Ring (https://github.com/atc1441/ATC_RF03_Ring), by atc1441.
+     GNU General Public License v3.0. Findings on the ring firmware, used in
+     Modal Ring, which builds the ring firmware this app expects.
+
+No code from the works listed above is copied into this repository.
+
+Code that keeps its own license: the Kotlin standard library (JetBrains
+s.r.o. and Kotlin Programming Language contributors) and the small JetBrains
+annotations library it brings with it (JetBrains Java Annotations 13.0,
+JetBrains s.r.o.) are built into every copy of the app. The Gradle wrapper
+files in this repository belong to the Gradle authors. All three are under the
+Apache License 2.0. The Apache License text is in THIRD_PARTY_NOTICES.md.
+
+This license does not cover the works in this section and does not change
+their licenses.
+
+7. Enforcement
 
 Any use of the Software without the Owner's written permission infringes the
 Owner's rights. The Owner reserves all rights and remedies available under
 applicable copyright and intellectual property law, including claims for
 damages and injunctive relief.
 
-7. No warranty
+8. No warranty
 
 The Software is provided "as is", without warranty of any kind, express or
 implied, including fitness for a particular purpose, the completeness of any

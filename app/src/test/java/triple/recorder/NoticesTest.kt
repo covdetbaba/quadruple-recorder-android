@@ -44,15 +44,40 @@ class NoticesTest {
         assertTrue(license.startsWith("Copyright (c) 2026 Jovdat Babazade. All rights reserved."))
         //list items stay on their own lines; wrapped lines are joined
         assertTrue(license.contains("\n  a. use, install or run the Software or any build of it;\n  b. "))
-        assertTrue(license.contains("except as a person the Owner has invited"))
+        assertTrue(license.contains("Public repository: reading only"))
+        assertTrue(license.contains("except as Section 2 allows"))
+        assertTrue(license.contains("Wesley Ellis") && license.contains("Devan Metz") && license.contains("Edge Impulse Inc."))
+        assertTrue(license.contains("by Yost Labs Inc.") && license.contains("by atc1441"))
+        assertTrue(license.contains("JetBrains Java Annotations 13.0"))
+        assertTrue(license.contains("Section 3e does not limit this."))
         val sources = Notices.sources(File(r, "THIRD_PARTY_NOTICES.md").readText())
-        assertTrue(sources.size >= 4)
-        assertTrue(sources.any { it.name.startsWith("Yost Labs") && it.license == "MIT" })
+        assertTrue(sources.size >= 5)
+        assertTrue(sources.any { it.name.contains("by Yost Labs Inc.") && it.license == "MIT" })
+        assertTrue(sources.any { it.name.contains("by atc1441") })
         assertTrue(sources.none { it.name == "Source" || it.name.startsWith("---") })
         val plain = Notices.plain(File(r, "THIRD_PARTY_NOTICES.md").readText())
-        assertTrue(plain.contains("• Yost Labs"))
+        assertTrue(plain.contains("• 3-Space Suite"))
+        assertTrue(plain.contains("• JetBrains Java Annotations 13.0"))
         assertTrue(plain.contains("Copyright (c) 2025 Yost Labs Inc."))
         assertFalse(plain.contains("|"))
+        //each license text reads as its own paragraphs, the Apache header lines not run together
+        assertTrue(plain.contains("\n\nApache License\n\nVersion 2.0, January 2004\n\nhttp://www.apache.org/licenses/\n\n"))
+        assertTrue(plain.contains("\n\nCopyright (c) 2025 EdgeImpulse Inc. All rights reserved.\n\n"))
+        assertTrue(plain.contains("\n\n* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n"))
+    }
+
+    @Test fun sourceTitlesDropOnlyTheLinks() {
+        assertEquals("colmi_r02_client, by Wesley Ellis, Copyright (c) 2024 Wesley Ellis",
+            Notices.title("colmi_r02_client (https://github.com/tahnok/colmi_r02_client), by Wesley Ellis, Copyright (c) 2024 Wesley Ellis"))
+        assertEquals("A and B, by C (2024)", Notices.title("A (https://x.org/a) and B (http://y.org/b-c), by C (2024)"))
+        assertEquals("Kotlin (JetBrains)", Notices.title("Kotlin (JetBrains)"))
+        //the real table: every heading names its author and shows no link
+        val sources = Notices.sources(File(root(), "THIRD_PARTY_NOTICES.md").readText())
+        assertTrue(sources.isNotEmpty())
+        for (s in sources) {
+            assertTrue("no author in \"${s.title}\"", s.title.contains("by "))
+            assertFalse("a link left in \"${s.title}\"", s.title.contains("http"))
+        }
     }
 
     @Test fun unwrapJoinsParagraphsAndKeepsItems() {

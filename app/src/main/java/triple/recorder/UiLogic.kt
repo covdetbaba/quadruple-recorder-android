@@ -77,12 +77,24 @@ class CardFacts(
  */
 object Notices {
     /** One row of the notices table: source, license, what it was used for. */
-    class Source(val name: String, val license: String, val usedFor: String)
+    class Source(val name: String, val license: String, val usedFor: String) {
+        /** The name without its links, for a heading: see [Notices.title]. */
+        val title: String get() = Notices.title(name)
+    }
 
     private val LIST_ITEM = Regex("^\\s*([a-z]\\.|\\d+\\.|[-*•])\\s+.*")
     private val TABLE_RULE = Regex(":?-{2,}:?")
+    /** A link in brackets, with the space before it: " (https://github.com/...)". */
+    private val LINK = Regex("\\s*\\(https?://[^()\\s]*\\)")
 
     private fun inline(s: String) = s.replace("**", "").replace("`", "")
+
+    /**
+     * A source name with every " (https://...)" link taken out and the rest kept:
+     * "colmi_r02_client (https://github.com/tahnok/colmi_r02_client), by Wesley Ellis, Copyright (c) 2024 Wesley Ellis"
+     * becomes "colmi_r02_client, by Wesley Ellis, Copyright (c) 2024 Wesley Ellis".
+     */
+    fun title(name: String): String = name.replace(LINK, "").trim()
 
     /** Plain text: paragraphs joined, list items on their own lines (indented), blank lines kept between blocks. */
     fun unwrap(text: String): String {
