@@ -215,11 +215,9 @@ object StartCountdown {
 
     /** [go] = the end of the count: the falling two-note cue and a heavy click; otherwise a short tick (see [Cue]). */
     private fun cue(go: Boolean) {
-        if (beeps) CuePlayer.play(if (go) Cue.COUNT_END else Cue.TICK)
-        try {
-            app?.getSystemService(Vibrator::class.java)?.vibrate(
-                VibrationEffect.createPredefined(if (go) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_TICK))
-        } catch (_: Exception) {}
+        val c = if (go) Cue.COUNT_END else Cue.TICK
+        if (beeps) CuePlayer.play(c)
+        c.buzz.play(app)
     }
 
     /** Two short buzzes: a cancel the user did not see (a pocket, the screen off) is still felt. */

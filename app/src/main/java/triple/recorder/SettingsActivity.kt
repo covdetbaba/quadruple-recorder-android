@@ -303,9 +303,12 @@ class SettingsActivity : Activity() {
         help(start, "Record counts down with a tick each second, then starts every device: time to put the phone down " +
             "or step away. It goes on with the screen off. Cancel with the Cancel button or by tapping the big number; " +
             "other touches do nothing, so a pocket cannot cancel it. A cancel vibrates twice.")
-        toggle(start, "Start and stop beeps", "A beep with each countdown tick, one when every device records, two at Stop: " +
-            "an audible mark for notes and video. Off: the phone only vibrates.",
+        toggle(start, "Start and stop beeps", "A short beep each countdown second, a falling dee-doo at the end of the count " +
+            "(not GO yet), one long beep when every device records (GO), two beeps at Stop. Off: the phone only vibrates.",
             s.cues, Pal.MINT) { v -> app { it.cues = v } }
+        start.addView(kit.pill("Hear the sounds", Pal.MINT) {
+            startActivity(android.content.Intent(this, SoundsActivity::class.java))
+        }, kit.lp(wrap, wrap).apply { topMargin = kit.px(14) })
 
         val test = card(page, "Test and folder")
         val preview = kit.text(12f, Pal.MUTED, Faces.MONO).apply { setPadding(0, kit.px(10), 0, 0) }

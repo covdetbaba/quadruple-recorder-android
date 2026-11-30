@@ -56,6 +56,11 @@
             android:label="Recordings"
             android:screenOrientation="portrait" />
         <activity
+            android:name=".SoundsActivity"
+            android:exported="false"
+            android:label="Hear the sounds"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".AboutActivity"
             android:exported="false"
             android:label="About"

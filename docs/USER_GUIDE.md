@@ -92,7 +92,18 @@ be told by ear with the phone in a pocket. An audible mark for notes and video:
 - Stop: two beeps (0.18 s each, 0.18 s apart).
 
 The beeps play at the phone's notification volume: turn it up, and keep the phone off silent and vibrate
-mode. Off: no beeps, the countdown only vibrates. *Beep and vibrate* (Screen and alerts) is separate: it calls
+mode. Off: no beeps, the countdown only vibrates.
+
+**Hear the sounds** (Settings > General > Start, under *Start and stop beeps*) lets you learn them before a
+trial. Nothing records and no device is touched. Each sound has a card with its meaning and a **Play** button:
+countdown second, end of countdown (NOT GO yet), GO, Stop and alert, each with the same sound and vibration as
+in a record. **Play a start, as in a record** plays 10 countdown beeps 1 s apart, the dee-doo, about 4 s of
+quiet and the long GO beep, with a big caption for each step ("countdown 10" ... "countdown 1", "devices
+starting: NOT GO", "wait", "GO"). **Play the end** plays the two Stop beeps ("stopped"). The sounds use the
+same notification volume as a record, and the volume keys set it on this screen: put the phone in a pocket and
+check that you hear them. The top card shows the volume and warns, in red, when silent mode, vibrate mode, Do
+Not Disturb or a volume of 0 would keep the real cues from being heard, and in amber when *Start and stop
+beeps* or *Beep and vibrate* is off. The demo does not play during a recording. *Beep and vibrate* (Screen and alerts) is separate: it calls
 you when a device needs you (ring on its charger, a link lost, a start that failed) with a quick double chirp
 and two long buzzes.
 

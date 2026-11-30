@@ -1,15 +1,11 @@
 package triple.recorder
 
 import android.content.Context
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.util.Log
 import triple.recorder.phone.PhoneEngine
 import triple.recorder.ring.RingEngine
@@ -113,7 +109,6 @@ object Hub : EngineEvents {
     /** log.txt of the running session, a line at a time (guarded by logLines); null between recordings. */
     private var logFile: Writer? = null
     private var logFileBroken = false
-    private var tone: ToneGenerator? = null
 
     //------------------------------------------------------------------ setup
     /**
@@ -169,13 +164,7 @@ object Hub : EngineEvents {
     override fun alert(text: String) {
         warning(text)
         if (app == null || !settings().alerts) return
-        try {
-            if (tone == null) tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
-            tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
-        } catch (_: Exception) {}
-        try {
-            app?.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 150, 250), -1))
-        } catch (_: Exception) {}
+        AlertCue.play(app)
     }
 
     fun logSnapshot(): List<String> = synchronized(logLines) { ArrayList(logLines) }

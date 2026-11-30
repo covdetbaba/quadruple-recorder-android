@@ -95,7 +95,7 @@ debug builds use the Android debug key and release builds are unsigned.
 
 If the Windows PATH holds a stray double quote, Gradle's test JVM fails: run
 `$env:Path = ($env:Path -replace '"','')` first. CI (GitHub Actions) builds both APKs and runs the
-227 unit tests on every push.
+233 unit tests on every push.
 
 Phone tests over USB need the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with numpy: `python tools/field_run.py 60` installs, scans, connects, records,
 pulls the session to `phone_runs/` and checks every file; `python tools/check_session.py <folder> [--lag]`;

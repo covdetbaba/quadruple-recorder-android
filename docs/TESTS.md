@@ -79,3 +79,17 @@ room) and its two strongest tones. Levels are dB over the room at that microphon
 - The phone's own accelerometer does not show the go beep: rms 0.44 / 0.53 / 0.69 mg (x / y / z) during it
   against 0.49 / 0.52 / 0.66 mg in the quiet seconds after it (run03); the gyroscope is the same within its
   noise.
+
+## Hear the sounds, 2026-11-30 (1.3.3)
+
+The same microphone, notification volume 15 of 15. Opened through the app's own buttons (Settings > Hear
+the sounds).
+
+- Play a start, as in a record: 10 ticks (0.115 s, 696 + 1206 Hz) 1.00 s apart, the end-of-count cue
+  (0.105 s high, 0.205 s low) 1.02 s after the last tick, the go beep (0.795 s, 940 + 1632 Hz) 4.05 s after
+  the end-of-count cue. Captions caught on screen: "countdown 5", "devices starting: NOT GO", "wait", "GO".
+- Play the end: two 0.175 s beeps 0.36 s apart, caption "stopped".
+- Each sound's own button played the same sound as a record (tick, end of count, go, stop, alert). The
+  phone's vibration log (`dumpsys vibrator_manager`) shows TICK for each countdown beep, HEAVY_CLICK for the
+  end of the count and the alert's 250 / 150 / 250 ms waveform, as in a record; nothing for the go beep and
+  Stop. The countdown vibrations are Android touch effects (usage TOUCH, about 20 and 40 ms).
