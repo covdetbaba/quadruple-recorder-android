@@ -1,6 +1,6 @@
 # Triple Recorder
 
-One Android app that records three kinds of devices with **one Record button**, all on one clock and at
+A single Android app that records three kinds of devices with **one Record button**, all on one clock and at
 100 Hz, for field tests in structural dynamics (modal identification of decks, calibration of human
 motion):
 
