@@ -2,258 +2,300 @@
 
 <img src="images/screen_ready.png" width="220" alt="Ready"> <img src="images/screen_recording.png" width="220" alt="Recording"> <img src="images/screen_saved.png" width="220" alt="Saved">
 
-## Before a field test
+This guide describes the operation of Triple Recorder in a field test, the files that it writes and its
+settings. The application records 13 Yost Labs TSS-3 inertial measurement units (IMUs), referred to below as
+the Yost sensors, together with the COLMI Ring 2 (the ring) and the phone's own sensors.
 
-1. Switch on the 13 Yost sensors and keep them within a few metres of the phone while connecting.
-2. Put the ring on (off its charger). Close the QRing app (it holds the ring) and the old Modal Ring and
-   TSS-3 Recorder apps.
-3. Open Triple Recorder. The ring needs no scan result: Scan (or Connect) lists it from the phone's paired devices.
-4. Press **Scan** (8 s): the Yost sensors appear in the blue card.
-5. Press **Connect**: every chosen device is checked and held. Wait until all chips show "ready"
-   (about 20 s for 13 Yost sensors). The ring chip shows its battery; "on charger" means lift it off.
-6. Optional: tap **Test** at the top to name the test (e.g. `bridge1_walk`); the run number counts up by
-   itself after each recording. The same dialog takes a **note** (site, set-up, weather, who walks): it is
-   written into `session.txt` of every recording until you change it, and shows in one line under the test name.
+## Preparation for a field test
+
+1. Switch on the 13 Yost sensors and keep them within a few metres of the phone during the connection.
+2. Put the ring on (it must be off its charger). Close the QRing application, which otherwise holds the
+   connection to the ring, and the earlier Modal Ring and TSS-3 Recorder applications.
+3. Open Triple Recorder. The ring does not need to appear in a scan result: Scan (or Connect) lists it from
+   the phone's paired devices.
+4. Press **Scan** (8 s). The Yost sensors appear in the blue card.
+5. Press **Connect**. Every selected device is checked, and its link is held. Wait until all chips show
+   "ready" (about 20 s for 13 Yost sensors). The ring chip shows the ring's battery level, and "on charger"
+   indicates that the ring must be lifted off its charger.
+6. Optionally, tap **Test** at the top to name the test (for example, `bridge1_walk`). The run number is
+   incremented automatically after each recording. The same dialog accepts a **note** (site, set-up,
+   weather, walking person). The note is written into `session.txt` of every recording until it is changed,
+   and it is displayed on one line under the test name.
 
 ## Recording
 
-Press **Record** once. With a start countdown set (below), the count runs first. Then, in this order,
-automatically:
+Press **Record** once. If a start countdown is set (see below), the countdown runs first. The following
+steps then take place automatically, in this order:
 
-- the phone's sensors start at once (t = 0 is this moment: the press, or the end of the countdown);
-- the 13 Yost sensors get their clocks set to the same time and start recording into their own memory
-  (about 2 s); then 12 of them are let go and only the charted one stays connected;
-- the ring's 100 Hz stream starts (its Bluetooth link then has the radio almost to itself);
-- the header shows "Recording" once every device records.
+- The phone's sensors start immediately. Time t = 0 is this moment, that is, the press of **Record** or the
+  end of the countdown.
+- The clocks of the 13 Yost sensors are set to the same time, and the sensors start recording into their own
+  memory (about 2 s). The links to 12 of them are then released, and only the charted sensor remains
+  connected.
+- The ring's 100 Hz stream starts. Its Bluetooth link then has almost exclusive use of the radio.
+- The header shows "Recording" once every device is recording.
 
-The three charts show, live: one Yost sensor (hold a Yost chip before Record to choose which; tap a chart
-to remove its mean), the ring, and the phone. Chips: a red dot = recording; "recording (onboard)" = a Yost
-sensor recording into its memory without a link; a tick = the sensor confirmed it is still recording.
+The three charts display live data from one Yost sensor, the ring and the phone. To select the Yost sensor
+that is charted, press and hold its chip before **Record**. Tapping a chart removes its mean. On the chips, a
+red dot indicates recording. The label "recording (onboard)" indicates a Yost sensor that records into its
+memory without a link. A tick indicates that the sensor has confirmed that it is still recording.
 
-Press **Stop** (or let the duration in Settings stop it). The ring and the phone stop first; then the
-Yost sensors are reconnected one at a time, stopped and downloaded ("reconnecting 5 / 12",
-"downloading 45 %"). Saving takes about two minutes per minute recorded with 13 sensors at 100 Hz (measured: a 60 s recording 2.3-2.7 min from Stop to saved, 120 s about 3.7 min). The links stay held
-afterwards, so the next Record starts just as fast. Do not switch the Yost sensors off before the
-download is done: their data are still on them.
+Press **Stop**, or let the duration set in Settings end the recording. The ring and the phone stop first. The
+Yost sensors are then reconnected one at a time, stopped and downloaded ("reconnecting 5 / 12",
+"downloading 45 %"). With 13 sensors at 100 Hz, saving takes about two minutes per minute recorded. The
+measured time from Stop to the saved state was 2.3-2.7 min for a 60 s recording and about 3.7 min for a
+120 s recording. The links remain held afterwards, so the next **Record** starts equally quickly. Do
+not switch the Yost sensors off before the download is complete, because their data are still stored on them.
 
-The result card says per device type whether every sample was kept ("lossless") or what was lost. Its
-**Files** line gives the synchronized files ("synced: 6001 rows from t = 0 · 100 Hz", plus "· 2 problems" when
-something was found while they were written) or, in amber, why they were not written ("synced files: not
-written: ..."), and the number of marks. Tap the card for every detail. **Share** sends the last session (see
+The result card states, for each device type, whether every sample was kept ("lossless") or which data were
+lost. Its **Files** line reports the synchronized files ("synced: 6001 rows from t = 0 · 100 Hz", with
+"· 2 problems" appended when problems were found while the files were written). Otherwise, it gives in amber
+the reason why they were not written ("synced files: not written:" followed by the reason). The line also
+gives the number of marks. Tapping the card displays every detail. **Share** sends the last session (see
 *Sharing* below).
 
 ### Start countdown
 
-Settings > General > Start > **Countdown after Record**: Off, 3, 5 or 10 s. Record then shows a big number
-that counts down with a tick each second (a short beep too when *Start and stop beeps* is on, a vibration
-always), then starts every device: time to put the phone down or step away. The end of the count and the moment
-every device records each have their own sound (see *Beeps* below). The count goes on with the screen off or in
-a pocket (the app keeps the phone awake for it).
+The countdown is set in Settings > General > Start > **Countdown after Record**: Off, 3, 5 or 10 s. **Record**
+then displays a large number that counts down with a tick each second (also a short beep when *Start and stop
+beeps* is on, and a vibration in every case). All devices then start. The countdown provides time to put the
+phone down or to step away. The end of the count and the moment at which every device records each have a
+distinct sound (see *Acoustic cues* below). The count continues with the screen off or with the phone in a
+pocket, because the application keeps the phone awake for this purpose.
 
-Only a deliberate tap cancels it: the **Cancel** button or the big number (Back works too). Taps in the first
-half second after Record are ignored (a double tap on Record does not cancel its own start), and a touch
-anywhere else on the screen does nothing, so a pocket cannot cancel it. A cancel vibrates twice and the log says
-"Start cancelled: nothing recorded".
+Only a deliberate tap cancels the countdown: the **Cancel** button or the large number (Back also cancels
+it). Taps within the first half second after **Record** are ignored, so a double tap on **Record** does not
+cancel its own start. A touch anywhere else on the screen has no effect, so contact in a pocket cannot cancel
+the countdown. A cancellation produces two vibrations, and the log reports "Start cancelled: nothing
+recorded".
 
-### Mark
+### Event marks
 
-While recording, the bar shows **Lock**, **Mark** and **Stop**. **Mark** writes the moment your finger touches
-it (not when it lets go) to `raw/markers.csv` (and, with its sample number, to `synced/markers.csv`): a hammer
-tap, the start or end of a walk. The count of marks shows beside "Mark" on the button. The narrow part on its
-right chooses the label of the next marks: mark, tap (hammer tap), walk start, walk end, or your own text (at
-most 32 characters; commas become spaces). The label is kept for the next recordings.
+During a recording, the bar shows **Lock**, **Mark** and **Stop**. **Mark** writes the moment at which the
+finger touches the button (not the moment of release) to `raw/markers.csv`, and, together with its sample
+number, to `synced/markers.csv`. Typical marks are a hammer tap and the start or end of a walk. The number of
+marks is shown beside "Mark" on the button. The narrow segment at the right end of the **Mark** button
+selects the label of the following marks: mark, tap (hammer tap), walk start, walk end, or a user-defined
+text (at most 32 characters, with commas converted to spaces). The label is retained for subsequent
+recordings.
 
 ### Touch lock
 
-**Lock** on the bar blocks every tap while the charts keep running, so nothing is stopped or marked by mistake
-in a pocket. Hold the lock button for 1.5 s to unlock. With Settings > General > *Lock the touch screen while
-recording* on, it comes on by itself once per recording (unlocking by hand is not undone). It always comes off
-at Stop.
+**Lock** on the bar blocks every tap while the charts continue to run, so that nothing is stopped or marked
+by accident in a pocket. Hold the lock button for 1.5 s to release the lock. When Settings > General > *Lock
+the touch screen while recording* is on, the lock engages automatically once per recording (a manual release
+is not reversed). The lock is always released at **Stop**.
 
-### Lock screen
+### Recording with the screen locked
 
-The recording never needs the screen: it goes on with the screen off or locked (the notification shows it).
-With Settings > General > *Show over the lock screen while recording* on (the default), the main screen shows
-without unlocking, with its charts, Mark and Stop, from the start countdown until saving ends: also when the
-count ended or the recording started with the screen off. Between recordings the lock screen protects the app
-as usual.
+A recording never requires the screen. It continues with the screen off or locked, and the notification
+indicates that it is running. When Settings > General > *Show over the lock screen while recording* is on
+(the default), the main screen is displayed without unlocking, with its charts, **Mark** and **Stop**, from
+the start countdown until saving ends. This also applies when the countdown ended, or the recording started,
+with the screen off. Between recordings, the lock screen protects the application as usual.
 
-### Beeps
+### Acoustic cues
 
-*Start and stop beeps* (Settings > General > Start, on by default) gives each moment its own sound, so it can
-be told by ear with the phone in a pocket. An audible mark for notes and video:
+*Start and stop beeps* (Settings > General > Start, on by default) assigns a distinct sound to each moment,
+so that each moment can be identified by ear with the phone in a pocket. The sounds also serve as audible
+marks for notes and video:
 
-- each countdown second: one short beep (0.12 s), with a light tick;
-- the end of the countdown: a quick falling two-note "dee-doo" (0.3 s), with a heavy click. The devices are
-  being started. Nothing records yet;
-- every device records: one long high beep (0.8 s), no vibration. This is the go cue. It comes a few seconds
-  after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring). With the
-  phone alone it follows the end-of-count cue after a quarter second;
+- Each countdown second: one short beep (0.12 s), with a light tick.
+- End of the countdown: a quick falling two-note "dee-doo" (0.3 s), with a heavy click. The devices are being
+  started at this point, and no device is recording yet.
+- Every device recording: one long high beep (0.8 s), without vibration. This is the go cue. It occurs a few
+  seconds after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring).
+  With the phone alone, it follows the end-of-count cue after a quarter of a second.
 - Stop: two beeps (0.18 s each, 0.18 s apart).
 
-The beeps play at the phone's notification volume: turn it up, and keep the phone off silent and vibrate
-mode. Off: no beeps, the countdown only vibrates.
+The beeps play at the phone's notification volume. Turn this volume up, and do not set the phone to silent or
+vibrate mode. With *Start and stop beeps* off, no beeps are played, and the countdown only vibrates.
 
-**Hear the sounds** (Settings > General > Start, under *Start and stop beeps*) lets you learn them before a
-trial. Nothing records and no device is touched. Each sound has a card with its meaning and a **Play** button:
-countdown second, end of countdown (NOT GO yet), GO, Stop and alert, each with the same sound and vibration as
-in a record. **Play a start, as in a record** plays 10 countdown beeps 1 s apart, the dee-doo, about 4 s of
-quiet and the long GO beep, with a big caption for each step ("countdown 10" ... "countdown 1", "devices
-starting: NOT GO", "wait", "GO"). **Play the end** plays the two Stop beeps ("stopped"). The sounds use the
-same notification volume as a record, and the volume keys set it on this screen: put the phone in a pocket and
-check that you hear them. The top card shows the volume and warns, in red, when silent mode, vibrate mode, Do
-Not Disturb or a volume of 0 would keep the real cues from being heard, and in amber when *Start and stop
-beeps* or *Beep and vibrate* is off. The demo does not play during a recording. *Beep and vibrate* (Screen and alerts) is separate: it calls
-you when a device needs you (ring on its charger, a link lost, a start that failed) with a quick double chirp
-and two long buzzes.
+**Hear the sounds** (Settings > General > Start, under *Start and stop beeps*) allows the sounds to be learned
+before a trial. Nothing is recorded, and no device is accessed. Each sound has a card with its meaning and a
+**Play** button: countdown second, end of countdown (NOT GO yet), GO, Stop and alert. Each is played with the
+same sound and vibration as in a recording. **Play a start, as in a record** plays 10 countdown beeps 1 s
+apart, the dee-doo, about 4 s of silence and the long GO beep. A large caption accompanies each step
+("countdown 10" through "countdown 1", "devices starting: NOT GO", "wait", "GO"). **Play the end** plays the
+two Stop beeps ("stopped"). The sounds use the same notification volume as a recording, and the volume keys
+adjust it on this screen. Place the phone in a pocket and verify that the sounds are audible. The top card
+shows the volume. It warns in red when silent mode, vibrate mode, Do Not Disturb or a volume of 0 would
+prevent the actual cues from being heard. It warns in amber when *Start and stop beeps* or *Beep and vibrate*
+is off. The demonstration does not play during a recording.
 
-## Recordings
+*Beep and vibrate* (Screen and alerts) is a separate setting. It alerts the user with a quick double chirp and
+two long buzzes when a device requires attention (ring on its charger, a link lost, a start that failed).
+
+## Recordings screen
 
 <img src="images/screen_recordings.png" width="220" alt="Recordings: share a recording again as one ZIP or as files"> <img src="images/screen_light.png" width="220" alt="The light theme">
 
-The list button at the top (left of the gear) opens **Recordings**: every recording made with the app, newest
-first, with its date, length, file count, each device type's verdict, the synchronized rows and the marks. A
-note in amber says why the synchronized files were not written, or what was found while they were. Tap a card
-for the details. **Share ZIP** and **Files** share that recording again (see below); **Forget** takes it off the
-list only, its files stay in Documents. A recording whose copy to Documents failed says so: its files wait inside
-the app and are copied to Documents as `..._recovered` when one of the app's screens opens or comes back to the
-front between recordings (at most every 20 s), or when the app next starts.
+The list button at the top (left of the gear icon) opens **Recordings**. This screen lists every recording
+made with the application, newest first, with its date, duration, number of files, the verdict for each
+device type, the number of synchronized rows and the marks. A note in amber gives the reason why the
+synchronized files were not written, or what was found while they were written. Tapping a card displays the
+details. **Share ZIP** and **Files** share that recording again (see below). **Forget** removes the recording
+from the list only, and its files remain in Documents. A recording whose copy to Documents failed is marked
+as such. Its files remain inside the application and are copied to Documents as `..._recovered` when one of
+the application's screens opens or returns to the foreground between recordings (at most every 20 s), or
+when the application next starts.
 
 ## Sharing
 
-**Share** (on the bar between recordings, in the result details, or per recording in Recordings) offers:
+**Share** (on the bar between recordings, in the result details, or for each recording in Recordings) offers
+two options:
 
-- **One ZIP file**: the whole session packed into `<session>.zip` with its folders kept (`session.txt`,
-  `raw/yost/...`, `raw/ring/...`, `raw/phone/...`, `synced/...`), then the phone's share sheet. This is the way
-  to send a session by mail or chat or to a drive. The folders stay right even when the session folder was
-  renamed or moved in My Files. A dialog shows the packing; **Cancel** stops it at any moment and then nothing
-  is shared. If the screen is rebuilt meanwhile (dark mode switching, a font size change) or turned off, the
-  packing goes on and the share sheet opens when the app is in front again (within 10 minutes; later, tap
-  Share ZIP again).
+- **One ZIP file**: the whole session is packed into `<session>.zip` with its folder structure preserved
+  (`session.txt`, `raw/yost/...`, `raw/ring/...`, `raw/phone/...`, `synced/...`), and the phone's share
+  sheet then opens. This option is intended for sending a session by e-mail, by chat or to a drive. The
+  folder structure remains correct even when the session folder was renamed or moved in My Files. A dialog
+  shows the packing progress. **Cancel** stops it at any moment, and nothing is then shared. If the screen is
+  rebuilt in the meantime (a dark mode switch, a font size change) or turned off, the packing continues, and
+  the share sheet opens when the application returns to the foreground (within 10 minutes, after which
+  **Share ZIP** must be tapped again).
 - **The files, each on its own**: every file of the session as a separate attachment (no folders).
 
-Files that are no longer in Documents (moved or deleted in My Files) are left out, and the app says how many.
+Files that are no longer in Documents (moved or deleted in My Files) are omitted, and the application reports
+how many were omitted.
 
-## Files
+## Output files
 
-`Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` on the phone (My Files, or over USB):
+The files are stored on the phone in `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/`, which is
+accessible through My Files or over Universal Serial Bus (USB):
 
 | File | Content |
 |---|---|
-| `synced/` | **start here**: every device on one grid (see below) |
-| `session.txt` | start time, when every device recorded, the stop, the verdict per device type, the synchronized files, the marks, then each type's details |
-| `log.txt` | everything the app said during the session |
-| `raw/yost/YL-TSS-07xx.csv` | as recorded: `t_s`, the sensor's own timestamp in microseconds (`time64`), then the channels chosen in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected accel in g `cAx,cAy,cAz`, corrected gyro in rad/s `cGx,cGy,cGz`), at the logging rate |
-| `raw/yost/info.txt` | per sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, settings written and restored |
-| `raw/ring/<ring>/accel.csv` | as recorded: `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival of its packet) |
-| `raw/ring/<ring>/info.txt` | segments, rate, missed samples, link quality, the verdict |
-| `raw/phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | as recorded: `t_s`, x/y/z in g, rad/s; quaternion + yaw/pitch/roll in degrees; uT |
-| `raw/phone/info.txt` | each sensor's name, top rate, measured rate, gaps, axes and units |
-| `raw/markers.csv` | the marks made during the recording (Mark button): number, label, `t_s` |
+| `synced/` | **Recommended starting point**: every device on one uniform time grid (see below) |
+| `session.txt` | Start time, the time at which every device was recording, the stop, the verdict for each device type, the synchronized files and the marks, followed by the details for each type |
+| `log.txt` | Every message that the application reported during the session |
+| `raw/yost/YL-TSS-07xx.csv` | Data as recorded: `t_s`, the sensor's own time stamp in microseconds (`time64`), then the channels selected in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected acceleration in g `cAx,cAy,cAz`, corrected angular rate in rad/s `cGx,cGy,cGz`), at the logging rate |
+| `raw/yost/info.txt` | For each sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, and the settings written and restored |
+| `raw/ring/<ring>/accel.csv` | Data as recorded: `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival time of its packet) |
+| `raw/ring/<ring>/info.txt` | Segments, rate, missed samples, link quality and the verdict |
+| `raw/phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | Data as recorded: `t_s`, then x/y/z in g (accelerometer) or in rad/s (gyroscope), the quaternion and yaw/pitch/roll in degrees (orientation), and uT (magnetometer) |
+| `raw/phone/info.txt` | For each sensor: name, maximum rate, measured rate, gaps, axes and units |
+| `raw/markers.csv` | The marks made during the recording (**Mark** button): number, label, `t_s` |
 
 ### Synchronized files (`synced/`)
 
-The devices do not start at the same instant (the phone at once, the Yost sensors after about 1 s, the
-ring after about 4 s) and they do not tick together (each runs on its own clock at its own rate; `info.txt`
-lists each device's measured rate). The `synced/` folder puts all of them on ONE grid:
+The devices do not start at the same instant. The phone starts immediately, the Yost sensors after about
+1 s, and the ring after about 4 s. The devices also do not sample synchronously, because each runs on its own
+clock at its own rate (`info.txt` lists the measured rate of each device). The `synced/` folder places all of
+them on one uniform time grid:
 
-- every file starts at `sample` 0, `t_s` 0.00, and all files have the same number of rows;
-- sample 0 is the same instant in every file: the first moment every device had recorded (`info.txt` names
-  the device that set it, and the one that set the last row);
-- at 100 Hz, sample 100 is 1.00 s, sample 200 is 2.00 s, and so on (rate in Settings: 50, 100 or 200 Hz);
+- Every file starts at `sample` 0, `t_s` 0.00, and all files have the same number of rows.
+- Sample 0 is the same instant in every file: the first moment at which every device had recorded
+  (`info.txt` names the device that set this instant, and the device that set the last row).
+- At 100 Hz, sample 100 is at 1.00 s, sample 200 at 2.00 s, and so on (the rate is set in Settings: 50, 100
+  or 200 Hz).
 - `yost_YL-TSS-07xx.csv`, `ring.csv` (with two rings: `ring_<its raw folder>.csv`), `phone_accel.csv`,
-  `phone_gyro.csv`, `phone_orientation.csv` (and `phone_mag.csv` when the magnetometer is on): each device's values on that grid (the Yost timestamp column is
-  left out);
-- `all_accel.csv`: the acceleration of every device side by side in g (`yost_YL-TSS-0711_x`, ...,
-  `ring_x`, ..., `phone_accel_x`, ...), ready for a cross-check or a hammer-tap alignment;
-- `all_data.csv`: everything that was recorded, in one file. Every column of every device file above, side
-  by side on the same rows, each named `<file>_<column>`: `yost_YL-TSS-0711_qx` ... `_qw`,
-  `yost_YL-TSS-0711_cAx` ..., `yost_YL-TSS-0711_cGx` ..., `ring_x_g` ..., `phone_accel_x_g` ...,
-  `phone_gyro_x_rad_s` ..., `phone_orientation_qw` ..., `phone_orientation_yaw_deg` .... So whatever was ticked
-  for each sensor is in it, with the same values as in that device's own file. It is about as large as all
-  the device files together. A recording made before 1.3.4 has none: on a PC,
+  `phone_gyro.csv` and `phone_orientation.csv` (and `phone_mag.csv` when the magnetometer is on) contain the
+  values of each device on that grid. The Yost time stamp column is omitted.
+- `all_accel.csv` contains the acceleration of every device side by side in g (columns such as
+  `yost_YL-TSS-0711_x`, `ring_x` and `phone_accel_x`), ready for a cross-check or for an alignment by a
+  hammer tap.
+- `all_data.csv` contains everything that was recorded, in one file. It holds every column of every device
+  file listed above, side by side on the same rows, each named `<file>_<column>`. Examples are
+  `yost_YL-TSS-0711_qx` to `_qw`, then `yost_YL-TSS-0711_cAx`, `yost_YL-TSS-0711_cGx`, `ring_x_g`,
+  `phone_accel_x_g`, `phone_gyro_x_rad_s`, `phone_orientation_qw` and `phone_orientation_yaw_deg`, each
+  followed by the related columns. Every channel selected for each sensor is therefore included, with the
+  same values as in that device's own file. The file is about as large as all the device files together. A
+  recording made before version 1.3.4 has no such file. On a personal computer (PC),
   `python tools/make_all_data.py <session folder>` writes it from that recording's `synced/` files. Only
-  `raw/` has the Yost timestamp, the ring's tilt (worked out from its x, y, z) and the ring's check files. If the
-  phone is too full to write `all_data.csv`, the app leaves it out, says so in `info.txt` and keeps every other
-  synced file, and the same command makes it on a PC;
-- `markers.csv`: each mark's session time, synced time, sample number and `in_synced` (1 = that sample is in
-  the files; 0 = the mark was made before sample 0 or after the last row); `info.txt`: how it was made, each
-  device's rate, data span and empty values, and any problems.
+  `raw/` contains the Yost time stamp, the ring's tilt (derived from its x, y and z values) and the ring's
+  check files. If the phone has insufficient free storage to write `all_data.csv`, the application omits it,
+  reports this in `info.txt` and keeps every other synced file. The same command then creates the file on a
+  PC.
+- `markers.csv` contains, for each mark, the session time, the synced time, the sample number and
+  `in_synced` (1 means that the sample is in the files, and 0 means that the mark was made before sample 0
+  or after the last row). `info.txt` describes how the files were made, the rate of each device, its data
+  span and empty values, and any problems.
 
-How: each column is resampled from its real sample times onto the grid with a band-limited
-(windowed-sinc) filter of the same length in time for every device. It is flat up to 35 Hz at 100 Hz (0.96
-at 40 Hz), the same for a 100, 125 or 500 Hz device, so modal content is not changed, and a faster device
-cannot alias. Quaternions stay unit length, angles are unwrapped, whole numbers take the nearest sample. A
-value is computed only where the device's samples cover the filter's whole window (0.16 s each side at
-100 Hz). Around a gap in a device's file, and before or after its data, it is left empty (`NaN`), never
-filled in. A device slower than 5 Hz (a ring on stock firmware) is left out of `synced/`, and the app says
-so. The files in `raw/` are kept exactly as recorded and remain the reference.
+**Method:** each column is resampled from its actual sample times onto the grid with a band-limited
+(windowed-sinc) filter that has the same length in time for every device. On a 100 Hz grid, the amplitude
+response is flat up to 35 Hz (0.96 at 40 Hz). This response is the same for a 100, 125 or 500 Hz device, so
+modal content is not changed, and a faster device cannot alias. Quaternions retain unit length, angles are
+unwrapped, and integer-valued columns take the nearest sample. A value is computed only where the device's
+samples cover the whole window of the filter (0.16 s on each side at 100 Hz). Around a gap in a device's file,
+and before or after its data, the value is left empty as not a number (`NaN`) and is never filled in. A device
+with a rate below 5 Hz (a ring on stock firmware) is excluded from `synced/`, and the application reports the
+exclusion. The files in `raw/` are kept exactly as recorded and remain the reference.
 
-**A device that stops early or starts late** (a Yost battery that dies, a ring whose link is lost for good)
-does not shorten the others. If it started more than 15 s after the others or stopped more than 10 s before
-them, its file is `NaN` outside its data, and `info.txt` and session.txt name it with its span. The normal
-stagger (the ring a few seconds after the Yost sensors) is not such a case.
+**A device that stops early or starts late** (for example, a Yost sensor whose battery is depleted, or a
+ring whose link is permanently lost) does not shorten the files of the other devices. If it started more
+than 15 s after the others or stopped more than 10 s before them, its file contains `NaN` outside its data,
+and `info.txt` and session.txt name the device with its data span. The normal stagger (the ring starting a
+few seconds after the Yost sensors) is not such a case.
 
-If the synchronized files cannot be written (the devices recorded together for too short a time, or an
-error), there is no `synced/` folder at all, never a partial one, and the reason is in session.txt and
-log.txt; `raw/` is complete either way.
+If the synchronized files cannot be written (because the devices recorded together for too short a time, or
+because of an error), no `synced/` folder is written. A partial `synced/` folder is never written. The
+reason is given in session.txt and log.txt. The `raw/` folder is complete in either case.
 
-**Hammer tap:** press **Mark** at the tap (or tap with the phone in view of the Yost sensors' charts):
-the mark's sample number in `synced/markers.csv` tells you where to look in every file. Check `in_synced`:
-a mark made while the devices were still starting is before sample 0 and in no synced file (its time is
-still in `raw/markers.csv`).
+**Hammer tap:** press **Mark** at the moment of the tap (or perform the tap with the phone in view of the
+Yost sensors' charts). The mark's sample number in `synced/markers.csv` identifies the corresponding position
+in every file. Check `in_synced`: a mark made while the devices were still starting lies before sample 0 and
+appears in no synced file, although its time remains in `raw/markers.csv`.
 
-**Time:** every raw `t_s` counts seconds from the start of the recording (Record, or the end of its countdown) on the phone's elapsed-time clock. Phone
-samples carry the sensor driver's own timestamps. Ring samples are evenly spaced at the chip's measured
-rate, fitted to their arrival times (written to 1 us). Yost samples use the sensor's microsecond clock, set
-at Record and measured again at Stop; the drift between the two is corrected linearly. `raw/yost/info.txt`
-gives each sensor's measurement round trip (the bound on its offset error).
+**Time:** every raw `t_s` value counts seconds from the start of the recording (the press of **Record**, or
+the end of its countdown) on the phone's elapsed-time clock. Phone samples carry the time stamps of the
+sensor driver. Ring samples are evenly spaced at the measured rate of the chip and fitted to their arrival
+times (written to a resolution of 1 µs). Yost samples use the sensor's microsecond clock, which is set at
+**Record** and measured again at **Stop**. The drift between these two measurements is corrected linearly.
+`raw/yost/info.txt` gives the measurement round-trip time for each sensor, which bounds its offset error.
 
-**Phone orientation** is Android's own sensor fusion (about 125 Hz); it sometimes skips an update. That is
-reported, not counted as a loss: the accelerometer and gyroscope it is computed from are complete. In
-`synced/phone_orientation.csv` each skip leaves about 0.3 s empty (`NaN`), and `info.txt` counts the rows.
+**Phone orientation** is the output of Android's own sensor fusion (about 125 Hz), which occasionally skips
+an update. Such skips are reported but not counted as data loss, because the accelerometer and gyroscope
+data from which the orientation is computed are complete. In `synced/phone_orientation.csv`, each skip
+leaves about 0.3 s empty (`NaN`), and `info.txt` reports the number of these rows.
 
-## Settings (gear at the top right)
+## Settings (gear icon at the top right)
 
 <img src="images/settings_general.png" width="200" alt="General"> <img src="images/settings_yost.png" width="200" alt="Yost: rate and channels"> <img src="images/settings_yost_sensors.png" width="200" alt="Yost: live chart and sensor settings"> <img src="images/settings_ring.png" width="200" alt="Ring"> <img src="images/settings_phone.png" width="200" alt="Phone"> <img src="images/settings_sync_lock.png" width="200" alt="General: note, synchronized files, recording with the screen locked">
 
-Changes save as you make them. During a recording they apply to the next one.
+Changes are saved immediately. Changes made during a recording apply to the next recording.
 
-- **General:** which device types take part, duration (until Stop or a number of seconds), the start
-  countdown and the start and stop beeps, test name, run number, folder and note, the synchronized files (on or
-  off, 50 / 100 / 200 Hz), show over the lock screen, the touch lock, alerts (beep and vibrate), keep the screen
-  on, chart width, the theme, and **About and license**.
-- **Yost:** logging rate, links held, channels (all sensors, or per sensor), live chart channel and reads
-  per second, and every sensor setting the TSS-3 offers (range, sample rate, oversampling and smoothing
-  per accelerometer / gyroscope / magnetometer, primary components, orientation filter, axis and Euler
-  order, power mode, LED), plus "Other settings" for anything else as `key=value;key=value`. Empty =
-  keep the sensor's own value. Nothing is saved to the sensors' flash; their own settings are put back at
-  Disconnect when "Restore after" is on. Tare at Record is optional.
-- **Ring:** rate (12.5 / 25 / 50 / 100 Hz), pause the ring's heart-rate log while recording (on: needed
-  for lossless 100 Hz), watchdog, alerts, decoding. Only accel.csv is written by default; the optical
-  (PPG / SpO2) and packet files can be switched on for checks.
-- **Phone:** which sensors, rate (50-500 Hz), uncalibrated accelerometer / gyroscope, orientation with or
-  without the compass, what the phone chart shows, and the phone's sensor list.
+- **General:** the participating device types, the duration (until **Stop** or a set number of seconds),
+  the start countdown, the start and stop beeps, and the test name, run number, folder and note. This page
+  also contains the synchronized files (on or off, 50 / 100 / 200 Hz), display over the lock screen, the
+  touch lock, alerts (beep and vibrate), keeping the screen on, the chart width, the theme, and **About and
+  license**.
+- **Yost:** the logging rate, the number of links held at once, the channels (for all sensors, or for each
+  sensor), the live chart channel and reads per second, and every sensor setting that the TSS-3 offers.
+  These settings are range, sample rate, oversampling and smoothing for each of the accelerometer, gyroscope
+  and magnetometer, primary components, orientation filter, axis and Euler order, power mode and
+  light-emitting diode (LED). "Other settings" accepts any further setting as `key=value;key=value`. An empty
+  field keeps the sensor's own value. Nothing is saved to the sensors' flash memory, and their own settings
+  are restored at Disconnect when "Restore after" is on. Tare at Record is optional.
+- **Ring:** the rate (12.5 / 25 / 50 / 100 Hz), the pause of the ring's heart-rate log while recording (it
+  must be on for lossless acquisition at 100 Hz), the watchdog, alerts and decoding. Only accel.csv is
+  written by default. The optical files, which hold photoplethysmography (PPG) and peripheral oxygen
+  saturation (SpO2) data, and the packet files can be switched on for checks.
+- **Phone:** the sensors used, the rate (50-500 Hz), uncalibrated accelerometer and gyroscope data,
+  orientation with or without the compass, the content of the phone chart, and the phone's sensor list.
 
-**Theme** (General > Theme): Dark (the default, for night work and less glare), Light (reads better in
-sunshine) or Follow phone (the phone's dark mode). The screens change at once.
+**Theme** (General > Theme): Dark (the default, for work at night and reduced glare), Light (more legible in
+sunlight) or Follow phone (follows the phone's dark mode setting). The screens change immediately.
 
 <img src="images/screen_about.png" width="200" alt="About and license">
 
-**About and license** (at the end of General) shows the version, the copyright, the license terms and the
-third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICES.md` in the repository).
+**About and license** (at the end of General) displays the version, the copyright notice, the license terms
+and the third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICES.md` in the repository).
 
-## If something goes wrong
+## Troubleshooting
 
-- A Yost sensor that does not answer at Connect: move it closer or charge it, press Disconnect, then Connect (the button reads Disconnect while anything is held), or tap its chip to leave it out. A sensor Android refuses at first is tried once more by itself.
-- The ring "on charger": lift it off. "Not reachable": touch it to its charger for a moment; the app
-  reconnects by itself.
-- A Yost sensor that cannot be reached at Stop keeps its recording in its memory (`/DATA`); the app
-  says so and stops that leftover recording the next time it sets the sensor up.
-- An unfinished session (app closed during saving), or one whose copy to Documents failed, is copied to
-  Documents as `..._recovered` when one of the app's screens opens or comes back to the front between
-  recordings (at most every 20 s), or when the app next starts. Record waits while such a copy runs.
-- The result card or Recordings says in amber that the synchronized files were not written: the raw files are
-  complete; the reason is in the card's details and in `log.txt`.
-- Only Cancel, the big number or Back cancel a start countdown, and each cancel vibrates twice: two short
-  buzzes in the pocket mean nothing is recording.
+- If a Yost sensor does not respond at Connect, move it closer or charge it, press Disconnect, and then press
+  Connect (the button reads Disconnect while any device is held). Alternatively, tap its chip to exclude it.
+  A sensor that Android refuses at the first attempt is retried once automatically.
+- If the ring shows "on charger", lift it off the charger. If it shows "Not reachable", touch it briefly to
+  its charger. The application then reconnects automatically.
+- A Yost sensor that cannot be reached at **Stop** keeps its recording in its memory (`/DATA`). The
+  application reports this and stops that unfinished onboard recording the next time that it configures the
+  sensor.
+- An unfinished session (the application was closed during saving), or a session whose copy to Documents
+  failed, is copied to Documents as `..._recovered`. The copy takes place when one of the application's
+  screens opens or returns to the foreground between recordings (at most every 20 s), or when the application
+  next starts. **Record** waits while such a copy is in progress.
+- If the result card or the Recordings screen reports in amber that the synchronized files were not written,
+  the raw files are still complete. The reason is given in the card's details and in `log.txt`.
+- Only **Cancel**, the large number or Back cancels a start countdown, and each cancellation produces two
+  vibrations. Two short buzzes felt in the pocket therefore indicate that nothing is recording.
