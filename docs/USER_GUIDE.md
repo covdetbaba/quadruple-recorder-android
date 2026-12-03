@@ -37,15 +37,18 @@ steps then take place automatically, in this order:
 
 The three charts display live data from one Yost sensor, the ring and the phone. To select the Yost sensor
 that is charted, press and hold its chip before **Record**. Tapping a chart removes its mean. On the chips, a
-red dot indicates recording. The label "recording (onboard)" indicates a Yost sensor that records into its
-memory without a link. A tick indicates that the sensor has confirmed that it is still recording.
+pulsing red dot indicates recording, and a steady red dot indicates an error, for example a Yost sensor that
+failed, a ring that cannot be reached or a phone sensor that is missing. The label "recording (onboard)"
+indicates a Yost sensor that records into its memory without a link. A tick indicates that the sensor has
+confirmed that it is still recording.
 
 Press **Stop**, or let the duration set in Settings end the recording. The ring and the phone stop first. The
-Yost sensors are then reconnected one at a time, stopped and downloaded ("reconnecting 5 / 12",
-"downloading 45 %"). With 13 sensors at 100 Hz, saving takes about two minutes per minute recorded. The
-measured time from Stop to the saved state was 2.3-2.7 min for a 60 s recording and about 3.7 min for a
-120 s recording. The links remain held afterwards, so the next **Record** starts equally quickly. Do
-not switch the Yost sensors off before the download is complete, because their data are still stored on them.
+charted Yost sensor, whose link remained open, is then stopped at once. The other Yost sensors are reconnected
+one at a time and stopped, and all Yost sensors are downloaded ("reconnecting 5 / 12", "downloading 45 %").
+With 13 sensors at 100 Hz, saving takes about two minutes per minute recorded. The measured time from Stop to
+the saved state was 2.3-2.7 min for a 60 s recording and about 3.7 min for a 120 s recording. The links remain
+held afterwards, so the next **Record** starts equally quickly. Do not switch the Yost sensors off before the
+download is complete, because their data are still stored on them.
 
 The result card states, for each device type, whether every sample was kept ("lossless") or which data were
 lost. Its **Files** line reports the synchronized files ("synced: 6001 rows from t = 0 · 100 Hz", with
@@ -124,21 +127,27 @@ prevent the actual cues from being heard. It warns in amber when *Start and stop
 is off. The demonstration does not play during a recording.
 
 *Beep and vibrate* (Screen and alerts) is a separate setting. It alerts the user with a quick double chirp and
-two long buzzes when a device requires attention (ring on its charger, a link lost, a start that failed).
+two long buzzes when a device requires attention: the ring is on its charger, or the ring cannot be reached for
+at least the time set as *Charger alert after* in the Ring settings. It also alerts when a Yost sensor stops
+recording or was switched off and on during a recording, when the ring stream cannot start, and when a start
+at the end of the countdown fails. It also alerts when Android does not allow the application to run in the
+background. A lost Yost link and a Yost sensor that cannot be started are reported in the log without an
+alert.
 
 ## Recordings screen
 
 <img src="images/screen_recordings.png" width="220" alt="Recordings: share a recording again as one ZIP or as files"> <img src="images/screen_light.png" width="220" alt="The light theme">
 
-The list button at the top (left of the gear icon) opens **Recordings**. This screen lists every recording
-made with the application, newest first, with its date, duration, number of files, the verdict for each
-device type, the number of synchronized rows and the marks. A note in amber gives the reason why the
-synchronized files were not written, or what was found while they were written. Tapping a card displays the
-details. **Share ZIP** and **Files** share that recording again (see below). **Forget** removes the recording
-from the list only, and its files remain in Documents. A recording whose copy to Documents failed is marked
-as such. Its files remain inside the application and are copied to Documents as `..._recovered` when one of
-the application's screens opens or returns to the foreground between recordings (at most every 20 s), or
-when the application next starts.
+The list button at the top (left of the gear icon) opens **Recordings**. This screen lists the newest 100
+recordings made with the application, newest first, with the date, duration, number of files, the verdict for
+each device type, the number of synchronized rows and the marks of each. Older recordings leave the list, and
+their files remain in Documents. A note in amber gives the reason why the synchronized files were not
+written, or what was found while they were written. Tapping a card displays the details. **Share ZIP** and
+**Files** share that recording again (see below). **Forget** removes the recording from the list only, and its
+files remain in Documents. A recording whose copy to Documents failed is marked as such. Its files remain
+inside the application. They are copied to Documents as `..._recovered` between recordings when the main
+screen or the Recordings screen opens or returns to the foreground, or when the Settings screen opens (at most
+every 20 s), or when the application next starts.
 
 ## Sharing
 
@@ -151,8 +160,9 @@ two options:
   folder structure remains correct even when the session folder was renamed or moved in My Files. A dialog
   shows the packing progress. **Cancel** stops it at any moment, and nothing is then shared. If the screen is
   rebuilt in the meantime (a dark mode switch, a font size change) or turned off, the packing continues, and
-  the share sheet opens when the application returns to the foreground (within 10 minutes, after which
-  **Share ZIP** must be tapped again).
+  the share sheet opens when the application returns to the foreground within 10 minutes of the end of the
+  packing. After that time, the ZIP file must be requested again with **Share** > **One ZIP file** or with
+  **Share ZIP** in Recordings, and the session is packed again.
 - **The files, each on its own**: every file of the session as a separate attachment (no folders).
 
 Files that are no longer in Documents (moved or deleted in My Files) are omitted, and the application reports
@@ -170,7 +180,7 @@ accessible through My Files or over Universal Serial Bus (USB):
 | `log.txt` | Every message that the application reported during the session |
 | `raw/yost/YL-TSS-07xx.csv` | Data as recorded: `t_s`, the sensor's own time stamp in microseconds (`time64`), then the channels selected in Settings (default: tared orientation quaternion `qx,qy,qz,qw`, corrected acceleration in g `cAx,cAy,cAz`, corrected angular rate in rad/s `cGx,cGy,cGz`), at the logging rate |
 | `raw/yost/info.txt` | For each sensor: firmware, battery, rows, clock offsets at start and stop, drift, download checks, and the settings written and restored |
-| `raw/ring/<ring>/accel.csv` | Data as recorded: `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt, raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival time of its packet) |
+| `raw/ring/<ring>/accel.csv` | Data as recorded: `time_iso`, `unix_ms`, `t_s`, x/y/z in g (chip axes), magnitude, tilt (`roll_deg`, `pitch_deg`), `still` (1 when the magnitude lies within 0.1 g of 1 g, the condition under which the tilt is valid), raw counts, `link`, `seq` (sample number), `slot`, `rx_t_s` (arrival time of its packet) |
 | `raw/ring/<ring>/info.txt` | Segments, rate, missed samples, link quality and the verdict |
 | `raw/phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | Data as recorded: `t_s`, then x/y/z in g (accelerometer) or in rad/s (gyroscope), the quaternion and yaw/pitch/roll in degrees (orientation), and uT (magnetometer) |
 | `raw/phone/info.txt` | For each sensor: name, maximum rate, measured rate, gaps, axes and units |
@@ -183,9 +193,13 @@ The devices do not start at the same instant. The phone starts immediately, the 
 clock at its own rate (`info.txt` lists the measured rate of each device). The `synced/` folder places all of
 them on one uniform time grid:
 
-- Every file starts at `sample` 0, `t_s` 0.00, and all files have the same number of rows.
-- Sample 0 is the same instant in every file: the first moment at which every device had recorded
-  (`info.txt` names the device that set this instant, and the device that set the last row).
+- Every data file (the device files listed below, `all_accel.csv` and `all_data.csv`) starts at `sample` 0,
+  `t_s` 0.00, and all of these files have the same number of rows.
+- Sample 0 is the same instant in every file: the first moment at which the data of every device fill the
+  whole window of the resampling filter (see *Method* below). It lies at the first sample of the device that
+  sets it, plus that device's filter half-width and one of its sample intervals (0.17 s for a 100 Hz device on
+  a 100 Hz grid). A device that started more than 15 s late or stopped more than 10 s early does not set it
+  (see below). `info.txt` names the device that set this instant, and the device that set the last row.
 - At 100 Hz, sample 100 is at 1.00 s, sample 200 at 2.00 s, and so on (the rate is set in Settings: 50, 100
   or 200 Hz).
 - `yost_YL-TSS-07xx.csv`, `ring.csv` (with two rings: `ring_<its raw folder>.csv`), `phone_accel.csv`,
@@ -194,7 +208,7 @@ them on one uniform time grid:
 - `all_accel.csv` contains the acceleration of every device side by side in g (columns such as
   `yost_YL-TSS-0711_x`, `ring_x` and `phone_accel_x`), ready for a cross-check or for an alignment by a
   hammer tap.
-- `all_data.csv` contains everything that was recorded, in one file. It holds every column of every device
+- `all_data.csv` combines the synchronized device files in one file. It holds every column of every device
   file listed above, side by side on the same rows, each named `<file>_<column>`. Examples are
   `yost_YL-TSS-0711_qx` to `_qw`, then `yost_YL-TSS-0711_cAx`, `yost_YL-TSS-0711_cGx`, `ring_x_g`,
   `phone_accel_x_g`, `phone_gyro_x_rad_s`, `phone_orientation_qw` and `phone_orientation_yaw_deg`, each
@@ -202,34 +216,52 @@ them on one uniform time grid:
   same values as in that device's own file. The file is about as large as all the device files together. A
   recording made before version 1.3.4 has no such file. On a personal computer (PC),
   `python tools/make_all_data.py <session folder>` writes it from that recording's `synced/` files. Only
-  `raw/` contains the Yost time stamp, the ring's tilt (derived from its x, y and z values) and the ring's
-  check files. If the phone has insufficient free storage to write `all_data.csv`, the application omits it,
-  reports this in `info.txt` and keeps every other synced file. The same command then creates the file on a
-  PC.
+  `raw/` contains the actual sample times of each device, the Yost time stamp and the ring's optional check
+  files (`optical.csv`, `packets.csv`). The same holds for the following columns of the ring's `accel.csv`:
+  the wall-clock times (`time_iso`, `unix_ms`), the tilt (`roll_deg`, `pitch_deg`, derived from its x, y and z
+  values), the `still` flag, the raw counts and the packet columns (`link`, `seq`, `slot`, `rx_t_s`). If the
+  phone has insufficient free storage to write `all_data.csv`, the application omits it, reports this in
+  `info.txt` and keeps every other synced file. The same command then creates the file on a PC.
 - `markers.csv` contains, for each mark, the session time, the synced time, the sample number and
   `in_synced` (1 means that the sample is in the files, and 0 means that the mark was made before sample 0
   or after the last row). `info.txt` describes how the files were made, the rate of each device, its data
   span and empty values, and any problems.
 
 **Method:** each column is resampled from its actual sample times onto the grid with a band-limited
-(windowed-sinc) filter that has the same length in time for every device. On a 100 Hz grid, the amplitude
-response is flat up to 35 Hz (0.96 at 40 Hz). This response is the same for a 100, 125 or 500 Hz device, so
-modal content is not changed, and a faster device cannot alias. Quaternions retain unit length, angles are
-unwrapped, and integer-valued columns take the nearest sample. A value is computed only where the device's
-samples cover the whole window of the filter (0.16 s on each side at 100 Hz). Around a gap in a device's file,
-and before or after its data, the value is left empty as not a number (`NaN`) and is never filled in. A device
-with a rate below 5 Hz (a ring on stock firmware) is excluded from `synced/`, and the application reports the
-exclusion. The files in `raw/` are kept exactly as recorded and remain the reference.
+(windowed-sinc) filter. The filter extends over 16 sample intervals on each side at the lower of the device's
+rate and the grid rate, and its cutoff is 0.9 times half of that rate. It therefore has the same length in
+time for every device that samples at least as fast as the grid. A slower device, for example a ring at 12.5,
+25 or 50 Hz or the phone at 50 Hz on a 100 Hz grid, receives a longer filter with a lower cutoff. On a 100 Hz
+grid, the amplitude response is flat up to 35 Hz (0.96 at 40 Hz). This response is the same for a 100, 125 or
+500 Hz device, so modal content is not changed, and a faster device cannot alias. Quaternions retain unit
+length, angles are unwrapped, and integer-valued columns take the nearest sample. A value of a continuous
+signal, an angle or a quaternion is computed only where the device's samples cover the whole window of the
+filter (0.16 s on each side at 100 Hz). Around a gap in a device's file, and before or after its data, such
+values are left empty as not a number (`NaN`) and are never filled in. An integer-valued column takes the
+nearest sample when one lies within the half-width of the filter (0.16 s at 100 Hz), also near a gap or the
+ends of the data, and is `NaN` otherwise. A device with a rate below 5 Hz (a ring on stock firmware) is
+excluded from `synced/`, and the application reports the exclusion. The synchronization does not change the
+files in `raw/`, which remain the reference. When the Yost files in `raw/yost/` are written, however, they are
+cut to the stretch that the Yost sensors recorded together: from the latest first sample of all Yost sensors
+to the earliest last sample of those that recorded until they were stopped. Their row counts are then made
+equal when they differ by at most 5 rows. The complete recording remains on each sensor in `/DATA`.
 
 **A device that stops early or starts late** (for example, a Yost sensor whose battery is depleted, or a
-ring whose link is permanently lost) does not shorten the files of the other devices. If it started more
-than 15 s after the others or stopped more than 10 s before them, its file contains `NaN` outside its data,
-and `info.txt` and session.txt name the device with its data span. The normal stagger (the ring starting a
-few seconds after the Yost sensors) is not such a case.
+ring whose link is permanently lost) is treated as follows. If it started more than 15 s after the median
+first sample of all devices or stopped more than 10 s before their median last sample, it does not shorten
+the synchronized files of the other devices. Its file then contains `NaN` outside its data, and `info.txt`
+and session.txt name the device with its data span. The normal stagger (the ring starting a few seconds
+after the Yost sensors) is not such a case. A device that starts or stops within these limits can set
+sample 0 or the last row of every synchronized file. `info.txt` and session.txt name it when its data start
+more than 8 s after the median first sample or end more than 5 s before the median last sample. A Yost
+sensor that starts late also moves the first row of every file in `raw/yost/`, because these files are cut
+to the stretch that all Yost sensors recorded.
 
 If the synchronized files cannot be written (because the devices recorded together for too short a time, or
-because of an error), no `synced/` folder is written. A partial `synced/` folder is never written. The
-reason is given in session.txt and log.txt. The `raw/` folder is complete in either case.
+because of an error), no `synced/` folder is written. The reason is given in session.txt and log.txt. Apart
+from the omission of `all_data.csv` described above, a partial `synced/` folder is never written: the files
+are written into a working folder, which becomes `synced/` only after every file has been written. The `raw/`
+folder is complete in either case.
 
 **Hammer tap:** press **Mark** at the moment of the tap (or perform the tap with the phone in view of the
 Yost sensors' charts). The mark's sample number in `synced/markers.csv` identifies the corresponding position
@@ -252,7 +284,9 @@ leaves about 0.3 s empty (`NaN`), and `info.txt` reports the number of these row
 
 <img src="images/settings_general.png" width="200" alt="General"> <img src="images/settings_yost.png" width="200" alt="Yost: rate and channels"> <img src="images/settings_yost_sensors.png" width="200" alt="Yost: live chart and sensor settings"> <img src="images/settings_ring.png" width="200" alt="Ring"> <img src="images/settings_phone.png" width="200" alt="Phone"> <img src="images/settings_sync_lock.png" width="200" alt="General: note, synchronized files, recording with the screen locked">
 
-Changes are saved immediately. Changes made during a recording apply to the next recording.
+Changes are saved immediately. Most changes made during a recording apply to the next recording. Changes to
+the charts, the alerts, the display over the lock screen, the touch lock, keeping the screen on and the theme
+take effect during the recording.
 
 - **General:** the participating device types, the duration (until **Stop** or a set number of seconds),
   the start countdown, the start and stop beeps, and the test name, run number, folder and note. This page
@@ -260,12 +294,17 @@ Changes are saved immediately. Changes made during a recording apply to the next
   touch lock, alerts (beep and vibrate), keeping the screen on, the chart width, the theme, and **About and
   license**.
 - **Yost:** the logging rate, the number of links held at once, the channels (for all sensors, or for each
-  sensor), the live chart channel and reads per second, and every sensor setting that the TSS-3 offers.
-  These settings are range, sample rate, oversampling and smoothing for each of the accelerometer, gyroscope
-  and magnetometer, primary components, orientation filter, axis and Euler order, power mode and
-  light-emitting diode (LED). "Other settings" accepts any further setting as `key=value;key=value`. An empty
-  field keeps the sensor's own value. Nothing is saved to the sensors' flash memory, and their own settings
-  are restored at Disconnect when "Restore after" is on. Tare at Record is optional.
+  sensor), the live chart channel and reads per second, and a catalogue of TSS-3 sensor settings. These
+  settings are range, sample rate, oversampling and smoothing for each of the accelerometer, gyroscope and
+  magnetometer, and the primary components. They also include magnetometer bias calibration, orientation
+  filter, orientation smoothing, the use of each component in the orientation, axis and Euler order, power
+  mode, and light-emitting diode (LED) mode and colour. "Other settings" accepts further settings as
+  `key=value;key=value`. The application does not write the following keys, which belong to the
+  application, would change the sensor permanently or would start streaming: `timestamp`, `commit`,
+  `default`, `pts_default`, `reboot`, `restart`, `bootloader`, and keys that begin with `header`, `log_`,
+  `stream_` or `debug_`. It names such keys in a warning in the log. An empty field keeps the sensor's own
+  value. Nothing is saved to the sensors' flash memory, and their own settings are restored at Disconnect
+  when "Restore after" is on. Tare at Record is optional.
 - **Ring:** the rate (12.5 / 25 / 50 / 100 Hz), the pause of the ring's heart-rate log while recording (it
   must be on for lossless acquisition at 100 Hz), the watchdog, alerts and decoding. Only accel.csv is
   written by default. The optical files, which hold photoplethysmography (PPG) and peripheral oxygen
@@ -285,16 +324,20 @@ and the third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICE
 
 - If a Yost sensor does not respond at Connect, move it closer or charge it, press Disconnect, and then press
   Connect (the button reads Disconnect while any device is held). Alternatively, tap its chip to exclude it.
-  A sensor that Android refuses at the first attempt is retried once automatically.
+  At Connect, the application makes up to three connection attempts to each sensor. A sensor that has not
+  answered after these attempts is tried again in a second round, again with up to three attempts, after a
+  pause of 2 s.
 - If the ring shows "on charger", lift it off the charger. If it shows "Not reachable", touch it briefly to
   its charger. The application then reconnects automatically.
 - A Yost sensor that cannot be reached at **Stop** keeps its recording in its memory (`/DATA`). The
   application reports this and stops that unfinished onboard recording the next time that it configures the
   sensor.
 - An unfinished session (the application was closed during saving), or a session whose copy to Documents
-  failed, is copied to Documents as `..._recovered`. The copy takes place when one of the application's
-  screens opens or returns to the foreground between recordings (at most every 20 s), or when the application
-  next starts. **Record** waits while such a copy is in progress.
+  failed, is copied to Documents as `..._recovered`. The copy takes place between recordings when the main
+  screen or the Recordings screen opens or returns to the foreground, or when the Settings screen opens (at
+  most every 20 s), or when the application next starts. While such a copy is in progress, **Record** does not
+  start a recording. It displays `Copying an earlier recording to Documents; try again in a moment.`, and
+  **Record** must be pressed again after the copy has finished.
 - If the result card or the Recordings screen reports in amber that the synchronized files were not written,
   the raw files are still complete. The reason is given in the card's details and in `log.txt`.
 - Only **Cancel**, the large number or Back cancels a start countdown, and each cancellation produces two

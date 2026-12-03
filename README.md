@@ -11,17 +11,24 @@ identification of decks, calibration of human motion). The three device types ar
   described below).
 - **The phone's own sensors**: accelerometer, gyroscope and orientation (the magnetometer is optional).
 
-Every file in its recorded form (`raw/`) has a `t_s` column counting seconds from the start of the recording,
-on the phone's clock. The start of the recording is the moment at which Record starts the devices, which comes
-after the countdown when one is set. The three devices are therefore aligned in time without any manual
-synchronization. The synchronized files (`synced/`) place every device on one uniform time grid. Sample k lies
-at t = k / rate from sample 0 and refers to the same instant in every file (at 100 Hz, sample 100 corresponds
-to 1.00 s). All files have the same length, and a gap is left empty rather than filled in. The file
-`synced/all_data.csv` holds all recorded data in one file. It contains every selected (ticked) channel of every
-device, side by side on the rows of the same time grid. Examples are the Yost orientation quaternion (q),
-corrected acceleration (cA) and corrected angular rate (cG), the ring x/y/z acceleration, and the phone
-accelerometer, gyroscope and orientation. During a test, three live charts (one Yost sensor at a time, the ring
-and the phone) show that all devices are running.
+Every comma-separated values (CSV) file in its recorded form (`raw/`) has a `t_s` column counting seconds from
+the start of the recording, on the phone's clock. The start of the recording is the moment at which Record
+starts the devices, which comes after the countdown when one is set. The three devices are therefore aligned in
+time without any manual synchronization. The synchronized files (`synced/`) place every device on one uniform
+time grid. Sample k lies at t = k / rate from sample 0 and refers to the same instant in every file (at 100 Hz,
+sample 100 corresponds to 1.00 s). The synchronized device files, `all_accel.csv` and `all_data.csv` all have
+the same number of rows. A grid point at which a device's samples do not cover the resampling window (because
+of a gap, or because it lies before or after that device's data) holds the value NaN (not a number) and is
+never filled in. Integer-valued columns are the exception: they take the nearest sample when one lies within
+the half-width of the resampling filter. The file `synced/all_data.csv` places every column of every
+synchronized device file side by side on the rows of the same time grid. These columns are every selected Yost
+channel except the time stamp, the ring x, y and z acceleration and its magnitude, and every value column of
+the phone files. Examples are the Yost orientation quaternion (q), corrected acceleration (cA) and corrected
+angular rate (cG), the ring x/y/z acceleration, and the phone accelerometer, gyroscope and orientation. The
+actual sample times (`t_s`) of each device, the Yost time stamp and the optional ring files `optical.csv` and
+`packets.csv` remain only in `raw/`. The same holds for the other columns of the ring's `accel.csv`: wall-clock
+times, tilt angles, stillness flag, raw counts, link, sample and slot numbers, and arrival times. During a test,
+three live charts (one Yost sensor at a time, the ring and the phone) show that all devices are running.
 
 The application provides several features for field use. A **Mark** button registers events such as hammer
 taps and the start or end of a walk, and each mark receives its sample number in the synchronized files.
@@ -41,14 +48,19 @@ requires Android 10 or later with BLE.
 
 ## Validation status (2026-11-28, version 1.3)
 
-Version 1.3 was tested on the Galaxy A26 with the full setup (13 Yost sensors, the ring and the phone) in a
-60 s recording with two marks. The acquisition was lossless for every device: 13 x 6589 rows for the Yost
-sensors, 6096 ring samples numbered 1 to 6096, and no gaps in the phone data. The `synced/` folder held 18 files
-of 6040 rows each, starting at sample 0 = 0.00 s, with no empty values. Both marks lay inside the files. The
+A release candidate of version 1.3 was tested on the Galaxy A26 with the full setup (13 Yost sensors, the ring
+and the phone) in a 60 s recording with two marks. The candidate contained the fixes of the first review pass
+but not those of the second. Its session.txt file identifies the build as "Triple Recorder 1.2 (3)". The
+acquisition was lossless for every device: 13 x 6589 rows for the Yost sensors, 6096 ring samples numbered 1 to
+6096, and no gaps in the phone data. The `synced/` folder held 18 files of 6040 rows each, starting at
+sample 0 = 0.00 s, with no empty values. Both marks lay inside the files. The final code of version 1.3
+(identified as "Triple Recorder 1.3 (4)") was tested in a 40 s recording, which was also lossless:
+13 x 4548 rows for the Yost sensors, 4078 ring samples, and 18 synchronized files of 4031 rows each. The
 findings of two independent review passes (39 and 9 findings) were fixed before release. The version had 218
 unit tests.
 
-Earlier versions (1.1-1.2) were tested in four full-setup recordings with ring firmware 1.01.15 (2 x 120 s and
+Development builds that preceded version 1.1 (their session.txt files identify the build as
+"Modal Field 1.0 (1)") were tested in four full-setup recordings with ring firmware 1.01.15 (2 x 120 s and
 2 x 60 s, each pair recorded back to back). All four recordings were lossless. A 45 s verification recording
 of the renamed 1.2 build was also lossless (start at 4.2 s, 13 x 5059 rows, 4576 ring samples, 0 missed). The
 results of the four recordings were as follows:
@@ -58,7 +70,7 @@ results of the four recordings were as follows:
 | Yost, 13 sensors | 12605 / 12545 / 6598 / 6515 rows per sensor, no gaps, 100.00 Hz |
 | Ring | 12094 / 12116 / 6096 / 6098 samples, sample numbers 1 to N without a jump, 0 missed, one segment, connection interval held at 15 ms throughout |
 | Phone | No gaps. The rate was 498 Hz in the two 120 s runs at 500 Hz and 124.9 Hz in the two 60 s runs. In the latter, 100 Hz was requested, but the sensor chip of this phone has no 100 Hz setting. |
-| Start | Every device was recording 3.4-4.0 s after Record (6.3 s in the second 120 s run, measured before the Yost set-up after saving was moved to the background). |
+| Start | Every device was recording 3.4-4.0 s after Record (6.3 s in the second 120 s run, measured before the renewed set-up of the Yost sensors after Stop was moved to the background). |
 
 Every recording made during development, together with what was learned from each, is documented in
 [docs/TESTS.md](docs/TESTS.md).
@@ -70,9 +82,10 @@ Every recording made during development, together with what was learned from eac
    about 20 s for 13 sensors.
 3. Press **Record** (optionally after a countdown). The phone starts immediately. The Yost sensors then set
    their clocks and start (about 2 s), followed by the ring. Press **Mark** at each hammer tap.
-4. Press **Stop**. The ring and the phone stop, and the Yost sensors are reconnected one at a time and
-   downloaded. The files are saved to `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` (`raw/`,
-   `synced/`), and `session.txt` gives the verdict per device type.
+4. Press **Stop**. The ring and the phone stop first. The Yost sensors are then stopped, those with a released
+   link after being reconnected one at a time, and all of them are downloaded. The files are saved to
+   `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/` (`raw/`, `synced/`), and `session.txt` gives the
+   verdict per device type.
 
 The complete operating instructions are given in [docs/USER_GUIDE.md](docs/USER_GUIDE.md). The settings cover
 every option of each device: the Yost logging rate, channels and all sensor settings, the ring sampling rate,
@@ -83,16 +96,16 @@ and the phone sensors and their rate.
 Measurements on the phone showed that the ring's 100 Hz stream loses samples whenever many other Bluetooth
 links are active. The Yost links are therefore held only between recordings. At Record, the Yost sensors are
 started within about 2 s and their links are released (except the link of the charted sensor) before the ring
-begins to stream. At Stop, the ring stops before the Yost sensors are reconnected. The ring firmware also had
-to be modified (Stage H, 1.01.15). It no longer requests a slow link while streaming, and its sender
-catches up after a Bluetooth pause. The design, the timing and every check that gives the term "lossless" a
-defined meaning are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+begins to stream. At Stop, the Yost sensors are reconnected only after the ring has finished, or after at most
+20 s. The ring firmware also had to be modified (Stage H, 1.01.15). It no longer requests a slow link while
+streaming, and its sender catches up after a Bluetooth pause. The design, the timing and every check that
+gives the term "lossless" a defined meaning are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Related software by the same author
 
 | Project | Description |
 |---|---|
-| [colmi-ring-recorder-android](https://github.com/covdetbaba/colmi-ring-recorder-android) | Modal Ring: the ring-only application, together with the ring firmware study and the firmware builders (Stage H: `firmware/stage_c.py --tick100 --keep-queue --stage-h`, docs/FIRMWARE.md) |
+| [modal-ring-android](https://github.com/covdetbaba/modal-ring-android) | Modal Ring: the ring-only application, together with the ring firmware study and the firmware builders (Stage H: `firmware/stage_c.py --tick100 --keep-queue --stage-h`, docs/FIRMWARE.md) |
 | [tss3-recorder-android](https://github.com/covdetbaba/tss3-recorder-android) | TSS-3 Recorder: the Yost-only application (record-on-sensor mode) and the fixes to the TSS-3 Suite for Windows |
 
 The Yost and ring code in this repository was derived from these two applications and adapted (see
@@ -118,15 +131,14 @@ GitHub Actions builds both APKs and runs the 238 unit tests on every push.
 
 Tests on the phone over Universal Serial Bus (USB) require the debug APK (`.\gradlew.bat assembleDebug`), the
 Android Debug Bridge (adb) and Python 3 with numpy. The command `python tools/field_run.py 60` installs the
-application, scans, connects, records, pulls the session to `phone_runs/` and verifies every file. The two
-other tools are invoked as `python tools/check_session.py <folder> [--lag]` and
-`python tools/ring_lag.py <ring accel.csv>`. For a
-recording made before version 1.3.4, `python tools/make_all_data.py
+application, scans, connects, records, pulls the session to `phone_runs/` and verifies every file. The tools
+`check_session.py` and `ring_lag.py` are invoked as `python tools/check_session.py <folder> [--lag]` and
+`python tools/ring_lag.py <ring accel.csv>`. For a recording made before version 1.3.4, `python tools/make_all_data.py
 <session folder>` writes its `synced/all_data.csv`, which is the same file that the application now writes.
 This tool requires only Python 3.
 
-The application is written in Kotlin and uses no libraries beyond the Kotlin standard library (see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+The application is written in Kotlin. It uses no libraries beyond the Kotlin standard library and the JetBrains
+Java Annotations library on which that library depends (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## License
 

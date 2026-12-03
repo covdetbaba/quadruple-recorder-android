@@ -1,4 +1,4 @@
-# Phone tests, 2026-11-27
+# Phone tests, 2026-11-27 to 2026-11-30
 
 This document lists every recording made during the development of the application. All recordings were made
 on a Samsung Galaxy A26 (SM-A266M, Android 16) with 13 Yost Labs TSS-3 inertial measurement units (IMUs,
@@ -10,8 +10,10 @@ was recording.
 
 ## Final configuration (ring firmware 1.01.15)
 
-These recordings were made with the builds that preceded version 1.1. Their session.txt files identify the
-build as "Modal Field 1.0 (1)".
+The first four recordings (19-53-47 to 20-17-12) were made with the builds that preceded version 1.1. Their
+session.txt files identify the build as "Modal Field 1.0 (1)". Session 20-38-52 was made with version 1.2,
+after the application was renamed Triple Recorder. Its session.txt file identifies the build as
+"Triple Recorder 1.2 (3)".
 
 | Session | Duration | Start | Yost (13) | Ring | Phone |
 |---|---|---|---|---|---|
@@ -21,12 +23,13 @@ build as "Modal Field 1.0 (1)".
 | 20-17-12 (immediately after the previous session) | 60 s | 3.4 s | 6515 rows per sensor, no gaps | 6098 samples, 0 missed, one segment | 124.9 Hz, no gaps |
 | 20-38-52 (version 1.2, renamed) | 45 s | 4.2 s | 5059 rows per sensor, no gaps | 4576 samples, 0 missed, one segment | 124.9 Hz, no gaps |
 
-In these four recordings, the ring sample numbers run from 1 to N without a jump. The connection interval
-remained at 15 ms throughout, and the ring issued no slow-link request. The longest pause between packet arrivals was
-0.11-0.13 s, and the largest arrival delay was 0.59-0.90 s. The start time of 6.3 s in session 19-59-44 was
-caused by the set-up of the Yost sensors, which were configured again after their reconnection at Stop. The
-application now performs this set-up in the background after saving. Session 20-17-12, also recorded
-immediately after the previous one, started at 3.4 s.
+In the first four recordings (19-53-47 to 20-17-12), the ring sample numbers run from 1 to N without a jump.
+The connection interval remained at 15 ms throughout, and the ring issued no slow-link request. The longest
+pause between packet arrivals was 0.11-0.13 s, and the largest arrival delay was 0.59-0.90 s. The start time
+of 6.3 s in session 19-59-44 was caused by the set-up of the Yost sensors, which were configured again after
+their reconnection at Stop. The application now performs this set-up again in the background. The set-up
+starts 0.5 s after the Yost files have been downloaded and written, while the remaining steps of saving are
+still in progress. Session 20-17-12, also recorded immediately after the previous one, started at 3.4 s.
 
 ## Development history
 
@@ -42,7 +45,7 @@ immediately after the previous one, started at 3.4 s.
 | 17-44-51 | Ring and one Yost link read 10 times per second | Ring data lossless (6084 samples). The polled Yost sensor recorded 6161 rows without gaps. |
 | 18-35-47 | New cycle: the Yost sensors were started and then released, except the charted one | All data lossless (13 x 6423 rows, ring 6073 samples) |
 | 18-40-32, 18-43-02 | The same cycle, two 30 s recordings back to back | Yost and phone data lossless. The ring lost 10 samples in each recording. About 15 s into its stream, the ring requested a 120 ms link, and Android took about 4 s to switch back. The ring's sender could not catch up. The cause lies in the ring firmware. |
-| 19-37-33 | Ring firmware Stage H (1.01.15) | No slow-link request occurred. The ring caught up after a 2.1 s Bluetooth pause. The sample numbers ran from 46 to 12104 without a jump, and the timeline was the same before and after the pause, so no data were lost. The re-timing in the application nevertheless split the stream into 3 segments, because a catch-up burst had taken the arrival time of its first packet. This was corrected in the application, and the four runs in the previous section use the correction. |
+| 19-37-33 | Ring firmware Stage H (1.01.15) | No slow-link request occurred. The ring caught up after a 2.1 s Bluetooth pause. The sample numbers ran from 46 to 12104 without a jump, and the timeline was the same before and after the pause, so no data were lost. The re-timing in the application nevertheless split the stream into 3 segments, because a catch-up burst had taken the arrival time of its first packet. This was corrected in the application, and all five runs in the previous section use the correction. |
 | 20-21 to 20-22 | Phone sampling rate requested at 99 / 90 / 80 / 60 / 50 Hz | Delivered rates of 124.9 / 124.8 / 124.9 / 62.4 (gyroscope 124.8) / 50.0 Hz. The sensor chip of the A26 has no 100 Hz setting. Android selects the nearest supported rate at or above the requested one. |
 | 21-50-11 | Synchronized output (build after 1.2), 30 s, two marks sent over the Android Debug Bridge (adb) 10 s apart | All data lossless (13 x 3525 rows, ring 3088 samples numbered 1 to 3088, phone 124.9 Hz without gaps). `synced/`: 18 files of 3039 rows each, from sample 0 = 0.00 s (session time 3.462 s), with the marks at samples 590 and 1590. |
 | 23-17-38 | Release candidate 1.3 after the review fixes, 60 s, marks at 5 s and 40 s | All data lossless (13 x 6589 rows, ring 6096 samples numbered 1 to 6096 with microsecond time stamps, phone 124.8 Hz without gaps). `synced/`: 18 files of 6040 rows each, from sample 0 (session time 3.848 s, set by the ring), with no empty values. The marks are at samples 580 and 4083. |
@@ -112,7 +115,7 @@ application's own buttons (Settings > Hear the sounds).
 
 The file `synced/all_data.csv` places every column of every synchronized device file side by side.
 
-- The unit test suite comprises 238 tests, six of which are new. The new tests cover the Yost orientation
+- The unit test suite comprises 238 tests, five of which are new. The new tests cover the Yost orientation
   quaternion (q), corrected acceleration (cA) and corrected angular rate (cG) columns, a count column, and the
   phone gyroscope and orientation. They further cover a ring that started 20 s late, which has not-a-number
   (NaN) values only in its own columns. They also cover a gyroscope-only session (no all_accel.csv, but
