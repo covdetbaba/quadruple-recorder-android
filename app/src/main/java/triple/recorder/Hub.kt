@@ -112,8 +112,11 @@ object Hub : EngineEvents {
 
     //------------------------------------------------------------------ setup
     /**
-     * Called by every screen when it is created: builds the engines once (and copies out any recording an earlier
-     * run of the app left unsaved); afterwards, tries again to copy one whose copy to Documents failed.
+     * Called when MainActivity, RecordingsActivity or SettingsActivity is created, when MainActivity or
+     * RecordingsActivity is resumed, and by the debug hooks ([Debug.handle]). AboutActivity and SoundsActivity do not
+     * call it. The first call builds the engines once and copies out any recording an earlier run of the app left
+     * unsaved. Later calls try again to copy one whose copy to Documents failed (between recordings, at most every
+     * 20 s, see [retryLeftovers]).
      */
     fun init(ctx: Context) {
         if (app == null) setUp(ctx) else retryLeftovers()
@@ -518,7 +521,7 @@ object Hub : EngineEvents {
             files = f; ok = k
         } catch (x: Throwable) {
             //whatever stopped the save, the recording stays in the app's storage and is copied out later
-            warning("Saving stopped: ${x.message ?: x.javaClass.simpleName}. The recording stays in the app's storage; it is copied to Documents when one of the app's screens opens next.")
+            warning("Saving stopped: ${x.message ?: x.javaClass.simpleName}. The recording stays in the app's storage. It is copied to Documents between recordings, when the main screen or Recordings comes to the front or Settings opens (at most one try every 20 s).")
             if (markList.isEmpty()) markList = closeMarks(sc)
             closeSessionLog()
         } finally {
@@ -658,7 +661,8 @@ object Hub : EngineEvents {
         uris to true
     } catch (e: Exception) {
         warning("Could not copy to Documents: ${e.message}. Nothing half-copied was left there: the data are still in the app's storage " +
-            "and are copied when one of the app's screens opens next.")
+            "and are copied between recordings, when the main screen or Recordings comes to the front or Settings opens " +
+            "(at most one try every 20 s).")
         emptyList<Uri>() to false
     }
 
@@ -668,9 +672,10 @@ object Hub : EngineEvents {
     @Volatile private var lastRecoveryMs = 0L
 
     /**
-     * Try again to copy out a session that is still in the app's storage (its copy to Documents failed): when a screen
-     * of the app opens, between recordings, at most every 20 s. The app may stay alive for days while devices are held
-     * connected, so the first start of the process is not enough.
+     * Try again to copy out a session that is still in the app's storage (its copy to Documents failed): through
+     * [init], when MainActivity or RecordingsActivity is created or resumed or SettingsActivity is created, between
+     * recordings, at most every 20 s. The app may stay alive for days while devices are held connected, so the first
+     * start of the process is not enough.
      */
     private fun retryLeftovers() {
         if (lastRecoveryMs != 0L && SystemClock.elapsedRealtime() - lastRecoveryMs < 20_000) return
@@ -731,7 +736,7 @@ object Hub : EngineEvents {
             }
             if (follows && phase == Phase.IDLE) listener?.saved(name, lastReports, uris, true) else changed()
         } catch (e: Exception) {
-            warning("Could not copy ${d.name} to Documents: ${e.message}. It stays in the app's storage; the app tries again when one of its screens opens.")
+            warning("Could not copy ${d.name} to Documents: ${e.message}. It stays in the app's storage. The app tries again between recordings, when the main screen or Recordings comes to the front or Settings opens (at most one try every 20 s).")
         }
     }
 }

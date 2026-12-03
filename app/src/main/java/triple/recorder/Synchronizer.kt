@@ -15,14 +15,17 @@ import kotlin.math.sqrt
 
 /**
  * Puts every device of a session on ONE grid: sample k at t = k / hz seconds, sample 0 at the same instant for every
- * device (the first moment every device had data), from the files as recorded (raw/). Writes synced/.
+ * device, from the files in raw/. Writes synced/. Sample 0 is the latest, over the sources that set the span (those
+ * that are not partial, see [LATE_START_S]), of a source's first sample plus its margin ([Probe.margin]: its kernel
+ * half-width plus one of its sample intervals, 0.17 s for a 100 Hz source on a 100 Hz grid). Partial sources do not
+ * set it.
  *
  * Each device keeps its own clock and rate while it records, but every raw file is timed on the session clock (t_s).
  * So each column is resampled onto the common grid with a band-limited (windowed-sinc) kernel over the real sample
  * times. The kernel has the same length in time for every device that is at least as fast as the grid, so every
  * device gets the same response. A grid point is only computed where the device's samples cover the kernel's whole
  * window; anywhere else (a gap, or before / after that device's data) the value is NaN, never made up.
- * The raw files stay as they were recorded.
+ * The raw files are only read, never changed.
  *
  * Memory: one source at a time, read into arrays of its exact size (values as floats, the devices record floats),
  * and the output streamed row by row to its file. Nothing else is held.
@@ -47,16 +50,20 @@ object Synchronizer {
      *  sample) is partial: it does not set the grid's span, and its file is NaN outside its data. */
     const val LATE_START_S = 15.0
     const val EARLY_END_S = 10.0
-    /** A device that sets the last row this much before the others' end is named as a problem (the usual stop stagger is ~2 s). */
+    /** A device that sets the last row this much before the median last sample is named as a problem (the usual stop stagger is ~2 s). */
     const val CUT_WARN_S = 5.0
-    /** The same for sample 0 after the others' start (the ring usually starts 3-4 s after the Yost sensors). */
+    /** The same for sample 0 after the median first sample (the ring usually starts 3-4 s after the Yost sensors). */
     const val LATE_WARN_S = 8.0
 
     /** The folder the files are written into; renamed to synced/ only when everything was written. */
     internal const val WORK_DIR = "synced.incomplete"
     /** The acceleration of every device side by side. */
     internal const val ALL_ACCEL = "all_accel.csv"
-    /** Every column of every device side by side: everything recorded, in one file. */
+    /**
+     * Every column of every synced device file side by side, in one file. It holds only the columns the engines hand
+     * over in their [SyncSource]s, not everything in raw/ (for example not the Yost timestamp, and of a ring only
+     * x_g, y_g, z_g and mag_g).
+     */
     internal const val ALL_DATA = "all_data.csv"
     private const val NOT_WRITTEN = "Synchronized files not written: "
     /** A float holds 9 significant decimal digits; a value written with more came from a double. */
@@ -127,8 +134,9 @@ object Synchronizer {
         }
         if (probes.isEmpty()) { say(warn, "${NOT_WRITTEN}no recorded file could be used."); return null }
 
-        //---- the grid: from the first moment every device has data (its kernel full) to the first device's end.
-        //A device that started much later or ended much earlier than the others does not cut the others short.
+        //---- the grid: from the latest (first sample + margin) to the earliest (last sample - margin) of the sources
+        //that set the span. A source that starts much later than the median first sample, or ends much earlier than
+        //the median last sample, is partial and does not cut the others short.
         val medFirst = median(DoubleArray(probes.size) { probes[it].first })
         val medLast = median(DoubleArray(probes.size) { probes[it].last })
         for (p in probes) { p.late = p.first > medFirst + LATE_START_S; p.early = p.last < medLast - EARLY_END_S }
@@ -236,7 +244,7 @@ object Synchronizer {
         //---- info.txt, then the folder becomes synced/ in one step
         val lines = buildString {
             appendLine(String.format(Locale.US, "one grid for every device: sample k at t = k / %s s; %d rows (%.2f s)", fmt(hz), n, (n - 1) / hz))
-            appendLine(String.format(Locale.US, "sample 0 = session time %.4f s: the first moment every device had data (set by %s: data from %.3f s, plus %.3f s for its kernel)",
+            appendLine(String.format(Locale.US, "sample 0 = session time %.4f s: the latest first sample plus kernel margin of the devices that set the span (set by %s: data from %.3f s, plus %.3f s for its kernel)",
                 start, startName, startBy.first, startBy.margin(hz)))
             appendLine(String.format(Locale.US, "last row = session time %.4f s (set by %s: data to %.3f s, minus %.3f s for its kernel)",
                 lastS, endName, endBy.last, endBy.margin(hz)))
@@ -849,8 +857,12 @@ object Synchronizer {
         |Synchronized files (Triple Recorder)
         |
         |Every device of the session on ONE time grid: column "sample" counts 0, 1, 2 ... and t_s = sample / rate
-        |(at 100 Hz: sample 100 = 1.00 s, sample 200 = 2.00 s). Sample 0 is the same instant in every file: the first
-        |moment at which every device had recorded data, so every file starts at 0 and all have the same number of rows.
+        |(at 100 Hz: sample 100 = 1.00 s, sample 200 = 2.00 s). Sample 0 is the same instant in every file. It is the
+        |latest, over the devices that set the span (all except those named below as having started late or ended
+        |early), of a device's first sample plus its kernel margin. The margin is the device's kernel half-width plus
+        |one of its sample intervals (0.17 s for a 100 Hz device on a 100 Hz grid). The line "sample 0" below names
+        |the device that set it. Every device file, all_accel.csv and all_data.csv starts at sample 0, and all of them
+        |have the same number of rows.
         |
         |How: each device records on its own clock at its own rate (each one's measured rate is listed below), and
         |every raw file is timed on the session clock (t_s from the start of the recording). Each column is resampled from its
@@ -861,15 +873,27 @@ object Synchronizer {
         |Quaternions stay unit and sign-continuous, angles are unwrapped and wrapped back, counts and states take the
         |nearest sample.
         |
-        |A device that started more than ${fmt(LATE_START_S)} s after the others or stopped more than ${fmt(EARLY_END_S)} s before them does not cut
-        |the others short: its file is NaN outside its data, and the problems below name it.
+        |A device whose data start more than ${fmt(LATE_START_S)} s after the median first sample of the device files that could
+        |be read and were recorded at 5 Hz or more, or end more than ${fmt(EARLY_END_S)} s before their median last sample, does
+        |not set the span and does not cut the others short.
+        |Its file is NaN outside its data, and the problems below name it.
         |
-        |The raw files (raw/) are exactly as recorded and remain the reference; these are derived from them.
+        |These files are derived from the files in raw/, which remain the reference and are not changed here. The Yost
+        |files in raw/yost/ were already cut when they were written: to the stretch from the latest first sample of
+        |all Yost sensors to the earliest last sample of the sensors that recorded until they were stopped (a sensor
+        |that stopped early keeps its own end). The files of the sensors that recorded until they were stopped were
+        |then given the same number of rows when their row counts differed by 5 or fewer. The whole recording stays
+        |on each Yost sensor in /DATA.
         |all_accel.csv puts the acceleration of every device side by side (g), one column per axis.
-        |all_data.csv puts every column of every device file side by side: every ticked channel of every device here,
-        |in one file. Each column is named <file>_<column> (yost_YL-TSS-0711_qw, yost_YL-TSS-0711_cGx, phone_gyro_x_rad_s,
-        |phone_orientation_yaw_deg, ring_x_g ...) and holds the same values as that column in the device's own file.
-        |Only raw/ has the Yost timestamp, the ring's tilt (worked out from its x, y, z) and the ring's check files.
+        |all_data.csv puts every column of every device file side by side in one file (the device files in this
+        |folder, not those in raw/). Each column is named <file>_<column> (for example yost_YL-TSS-0711_qw,
+        |yost_YL-TSS-0711_cGx, phone_gyro_x_rad_s, phone_orientation_yaw_deg and ring_x_g) and holds the same values
+        |as that column in the device's file here.
+        |The device files here hold every Yost channel recorded except the sensor's timestamp, every value column of
+        |the phone files, and only x_g, y_g, z_g and mag_g of a ring. Only raw/ has each device's own sample times
+        |(t_s), the Yost timestamp, the other columns of the ring's accel.csv (time_iso, unix_ms, roll_deg,
+        |pitch_deg, still, x_counts, y_counts, z_counts, link, seq, slot, rx_t_s), the ring's optical.csv and
+        |packets.csv (when they are recorded), and each device's info.txt.
         |markers.csv (if any marks were made) gives each mark's session time, synced time, sample, and in_synced
         |(1 = that sample is in the files; 0 = the mark was before sample 0 or after the last row).
         |""".trimMargin()

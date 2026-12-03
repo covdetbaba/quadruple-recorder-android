@@ -81,7 +81,9 @@ object AlertCue {
 
 /**
  * Whether the phone lets the cues be heard: they play on the notification stream, which silent and vibrate
- * mode, Do Not Disturb and a notification volume of 0 all silence. Pure, so it is tested on the PC.
+ * mode, Do Not Disturb and a notification volume of 0 all silence. [problems] is pure, so it is tested on the PC.
+ * [problemsNow] reads the phone's AudioManager and NotificationManager, and [volumeText] its AudioManager, so these
+ * two are not tested on the PC.
  */
 object SoundCheck {
     /** AudioManager.RINGER_MODE_SILENT / _VIBRATE / _NORMAL. */

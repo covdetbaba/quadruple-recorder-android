@@ -459,7 +459,7 @@ object Share {
             ZipHandOver.Action.WAIT -> {}
             ZipHandOver.Action.CANCELLED -> { try { f?.delete() } catch (_: Exception) {}; h.say("ZIP not made (cancelled).", Pal.TEXT2) }
             ZipHandOver.Action.FAILED -> h.say("Could not make the ZIP: ${r.error}", Pal.RED)
-            ZipHandOver.Action.STALE -> h.say("The ZIP of ${j.session} was ready while the app was away. Tap Share ZIP to share it now.", Pal.TEXT2)
+            ZipHandOver.Action.STALE -> h.say("The ZIP of ${j.session} was ready over 10 minutes ago, while the app was away, so it was not shared. To share it, make it again: Share ZIP in Recordings, or Share, then One ZIP file, on the main screen for the last recording.", Pal.TEXT2)
             ZipHandOver.Action.SEND -> {
                 if (r.missing + r.noAccess > 0) h.say("${r.missing + r.noAccess} file(s) could not be read and are not in the ZIP.", Pal.AMBER)
                 if (f != null) send(h, j.session, f)

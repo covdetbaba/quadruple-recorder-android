@@ -175,9 +175,13 @@ internal object Retime {
     }
 
     /**
-     * Judging a pause: the samples up to 20 s (at 100 Hz) after it are compared with the timeline before it; with
-     * fewer than 5 s after it the app cannot tell, and counts it as a gap. A shift later by more than 0.25 s means
-     * samples were lost at the source (a lost lap of the ring's buffer is 0.82 s).
+     * Judging a pause: up to [JUDGE_SAMPLES] samples after it (20 s at 100 Hz), up to the next seq jump, are compared
+     * with the samples before it, both against one fitted timeline (that of the part before the pause, or that of the
+     * part after it when the part before cannot be fitted). The app cannot tell, and counts the pause as a gap, when
+     * fewer than [MIN_AFTER_SAMPLES] samples follow it up to the next seq jump or the end (a count, not a time: 5 s at
+     * 100 Hz, 10 s at 50 Hz, 20 s at 25 Hz, 40 s at 12.5 Hz), or when no timeline can be fitted before or after it.
+     * A shift later by more than 0.25 s means samples were lost at the source (a lost lap of the ring's buffer is
+     * 0.82 s).
      */
     private const val JUDGE_SAMPLES = 2000
     private const val MIN_AFTER_SAMPLES = 500

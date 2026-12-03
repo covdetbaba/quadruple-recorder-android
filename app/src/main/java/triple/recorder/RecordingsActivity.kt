@@ -27,12 +27,14 @@ import kotlin.concurrent.thread
 class RecordingsActivity : Activity(), HubListener {
     companion object {
         /**
-         * A recording whose copy to Documents failed at saving. Hub.init copies such a leftover out when a screen
-         * opens or comes back to the front between recordings (retryLeftovers, at most every 20 s) and at app start.
+         * A recording whose copy to Documents failed at saving. Hub.init copies such a leftover out between recordings:
+         * at app start, and when MainActivity or RecordingsActivity is created or resumed or SettingsActivity is created
+         * (retryLeftovers, at most every 20 s). AboutActivity and SoundsActivity do not call Hub.init.
          */
         const val NOT_IN_DOCUMENTS = "Not in Documents: the copy failed at saving (see the log). The files wait inside the app " +
-            "and are copied to Documents as ..._recovered when one of the app's screens opens or comes back to the front " +
-            "between recordings (at most every 20 s), or when the app next starts."
+            "and are copied to Documents under the recording's name plus _recovered between recordings, when the main " +
+            "screen or Recordings comes to the front or Settings opens (at most one try every 20 s), or when the app " +
+            "next starts."
     }
 
     private lateinit var kit: Kit

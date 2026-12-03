@@ -19,7 +19,8 @@ import triple.recorder.yost.YostSettings
  *   ... --es cmd set --es values "app.duration=0;yost.hz=100;phone.rate=500;ring.rate=100"
  *   ... --es cmd cue --es name tick | count_end | go | stop | alert   (play one start/stop cue, or an alert)
  *
- * Everything is logged under the logcat tag TRIPLE.
+ * The commands and the app's own log lines go to the logcat tag TRIPLE. The Bluetooth layers that the commands
+ * drive log under their own tags: RING (ring/Ble.kt) and TSS3 (yost/Ble.kt).
  */
 object Debug {
     fun handle(ctx: Context, intent: Intent) {

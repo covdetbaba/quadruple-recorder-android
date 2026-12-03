@@ -12,8 +12,8 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * The count between pressing Record and the start (Settings > General > Start countdown). Pure: times are
- * milliseconds on any steady clock, so it is tested on the PC.
+ * The count between pressing Record and the start (Settings > General, Start card, Countdown after Record: Off, 3 s,
+ * 5 s or 10 s). Pure: times are milliseconds on any steady clock, so it is tested on the PC.
  */
 class CountdownClock(val seconds: Int, val startMs: Long) {
     init { require(seconds > 0) { "a countdown needs at least 1 s" } }

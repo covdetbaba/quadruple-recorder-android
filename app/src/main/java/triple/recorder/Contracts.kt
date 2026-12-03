@@ -61,7 +61,11 @@ interface EngineEvents {
     fun warning(text: String)
     /** A device's status changed: the screen redraws its card. */
     fun changed()
-    /** Needs the user now (ring on charger, link lost...): beep + vibrate + warning. */
+    /**
+     * Needs the user now (for example a ring on its charger or out of reach, or a Yost sensor that stopped recording):
+     * a warning, plus a beep and vibration when Beep and vibrate is on. A lost link alone is only a warning. A ring
+     * alerts only after it has been out of reach for longer than Charger alert after.
+     */
     fun alert(text: String)
 }
 

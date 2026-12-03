@@ -547,8 +547,10 @@ class RingEngine internal constructor(
         appendLine("  time_iso, unix_ms = t_s on the phone's wall clock (local time, ms).")
         appendLine("  t_s = sample time in s from t = 0. Patched firmware: evenly spaced within each segment at that")
         appendLine("  segment's measured rate (listed above), fitted to the packet arrival times; segments break where")
-        appendLine("  seq jumps, or at an arrival pause over 1.3 s after which the timeline shifts later by over 0.25 s (or")
-        appendLine("  with under 5 s of data after it, which cannot be judged). Stock firmware: arrival time.")
+        appendLine("  seq jumps, or at an arrival pause over 1.3 s after which the timeline shifts later by over 0.25 s.")
+        appendLine("  Such a pause is also a break when it cannot be judged: fewer than 500 samples follow it before the\n" +
+                   "  next seq jump or the end (5 s at 100 Hz, 20 s at 25 Hz), or no timeline can be fitted before or after\n" +
+                   "  it. Stock firmware: arrival time.")
         appendLine("  The first samples can have t_s a little below 0: they were already in the ring's buffer")
         appendLine("  when its first packet was sent.")
         appendLine("  x_g, y_g, z_g = acceleration in g along the accelerometer chip's axes; mag_g = |a| in g.")

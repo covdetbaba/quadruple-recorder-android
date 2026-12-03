@@ -304,7 +304,8 @@ class SettingsActivity : Activity() {
             "or step away. It goes on with the screen off. Cancel with the Cancel button or by tapping the big number; " +
             "other touches do nothing, so a pocket cannot cancel it. A cancel vibrates twice.")
         toggle(start, "Start and stop beeps", "A short beep each countdown second, a falling dee-doo at the end of the count " +
-            "(not GO yet), one long beep when every device records (GO), two beeps at Stop. Off: the phone only vibrates.",
+            "(not GO yet), one long beep when every device records (GO), two beeps at Stop. Off: the countdown only vibrates, " +
+            "and GO and Stop are silent.",
             s.cues, Pal.MINT) { v -> app { it.cues = v } }
         start.addView(kit.pill("Hear the sounds", Pal.MINT) {
             startActivity(android.content.Intent(this, SoundsActivity::class.java))
@@ -348,8 +349,11 @@ class SettingsActivity : Activity() {
         val nearestRate = rates.indices.minByOrNull { abs(rates[it] - s.syncHz) } ?: 1
         rateSeg = seg(sync, rates.map { "${fmt(it)} Hz" }, nearestRate, Pal.MINT) { i -> app { it.syncHz = rates[i] } }
         rateSeg.alpha = if (s.syncOn) 1f else 0.4f
-        help(sync, "Every device is put on one grid: sample 0 is the moment all devices record, sample k is at k/rate " +
-            "seconds. The files as recorded stay in raw/." +
+        help(sync, "Every device is put on one grid, and sample k is at k/rate seconds. Sample 0 is set by the device " +
+            "whose first sample plus its filter margin comes last (the margin is 0.17 s for a 100 Hz device on a 100 Hz " +
+            "grid). A device that starts over 15 s after the median start, or stops over 10 s before the median stop, " +
+            "does not set it. " +
+            "The device files stay in raw/ and are only read for this step." +
             (if (rates.none { abs(it - s.syncHz) < 1e-9 }) " Saved now: ${fmt(s.syncHz)} Hz." else ""))
 
         val locked = card(page, "Recording with the screen locked")
@@ -374,7 +378,11 @@ class SettingsActivity : Activity() {
             "for 1.5 s to unlock. The lock button on the bar locks by hand.", s.touchLock, Pal.MINT) { v -> app { it.touchLock = v } }
 
         val screen = card(page, "Screen and alerts")
-        toggle(screen, "Beep and vibrate", "When a device needs you: ring on its charger, a link lost.", s.alerts, Pal.MINT) { v -> app { it.alerts = v } }
+        toggle(screen, "Beep and vibrate", "When something needs you: a ring on its charger, a ring out of reach for longer " +
+            "than 'Charger alert after' in the Ring tab (at least 90 s on firmware that advertises again), a ring that " +
+            "could not start after waiting for the Yost sensors, a Record that could not start after its countdown, a Yost " +
+            "sensor that stopped recording or was switched off and on while it recorded, or Android not letting the app " +
+            "run in the background. A lost Yost link only shows a warning.", s.alerts, Pal.MINT) { v -> app { it.alerts = v } }
         toggle(screen, "Keep the screen on", "While the main screen is open.", s.keepScreenOn, Pal.MINT) { v -> app { it.keepScreenOn = v } }
         lateinit var markChart: (Double?) -> Unit
         val chartField = field(screen, "Chart width", fmt(s.chartSeconds), Kit.Input.DECIMAL, "s") { t ->
