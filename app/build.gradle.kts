@@ -21,8 +21,8 @@ android {
         applicationId = "triple.recorder"
         minSdk = 29
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.3.4"
+        versionCode = 9
+        versionName = "1.3.5"
     }
 
     signingConfigs {
