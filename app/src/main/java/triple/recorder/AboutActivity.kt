@@ -21,12 +21,14 @@ import android.widget.ScrollView
 class AboutActivity : Activity() {
     companion object {
         const val REPO = "https://github.com/covdetbaba/quadruple-recorder-android"
+        /** The owners (LICENSE Section 1), in the order the license names them; permission requests go to either. */
         const val OWNER = "https://github.com/covdetbaba"
-        const val COPYRIGHT = "© 2026 Jovdat Babazade. All rights reserved."
+        const val CO_OWNER = "https://github.com/furkan-luleci"
+        const val COPYRIGHT = "© 2026 Jovdat Babazade and Furkan Luleci. All rights reserved."
         const val LICENSE_SHORT = "Proprietary software. The source code is public for reading and checking only. No use, " +
-            "copying, modification or distribution without the author's written permission. Data you record belong to you."
+            "copying, modification or distribution without the owners' written permission. Data you record belong to you."
         /** How LICENSE section 5 asks results to be cited. */
-        const val CITE = "Quadruple Recorder, J. Babazade, 2026"
+        const val CITE = "Quadruple Recorder, J. Babazade and F. Luleci, 2026"
     }
 
     private lateinit var kit: Kit
@@ -77,7 +79,7 @@ class AboutActivity : Activity() {
         lic.addView(kit.text(14.5f, Pal.TEXT, Faces.TITLE).apply { text = COPYRIGHT; setPadding(0, px(12), 0, 0) })
         lic.addView(kit.text(13.5f, Pal.TEXT2).apply { text = LICENSE_SHORT; setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f) })
         lic.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "Results published with it are cited as: \"$CITE\". Permission requests are sent to the author through GitHub."
+            text = "Results published with it are cited as: \"$CITE\". Permission requests are sent to the owners through GitHub."
             setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         lic.addView(kit.pill("Read the full license", Pal.MINT) { longText("License", licenseText) },
@@ -118,10 +120,15 @@ class AboutActivity : Activity() {
         }.apply {
             setOnLongClickListener { copy(REPO); true }
         }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
-        page.addView(kit.linkRow(Glyph.Kind.INFO, "Ask for permission", "github.com/covdetbaba · hold to copy") {
+        page.addView(kit.linkRow(Glyph.Kind.INFO, "Ask for permission: Jovdat Babazade", "github.com/covdetbaba · hold to copy") {
             open(OWNER)
         }.apply {
             setOnLongClickListener { copy(OWNER); true }
+        }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
+        page.addView(kit.linkRow(Glyph.Kind.INFO, "Ask for permission: Furkan Luleci", "github.com/furkan-luleci · hold to copy") {
+            open(CO_OWNER)
+        }.apply {
+            setOnLongClickListener { copy(CO_OWNER); true }
         }, kit.lp(kit.match, kit.wrap).apply { bottomMargin = px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {

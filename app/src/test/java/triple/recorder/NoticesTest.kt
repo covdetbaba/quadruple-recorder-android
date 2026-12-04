@@ -34,7 +34,7 @@ class NoticesTest {
     @Test fun theContributorsAreListedAndNamedInTheLicense() {
         val r = root()
         val contributors = text(File(r, "CONTRIBUTORS.md"))
-        assertTrue(contributors.contains("| Dr. Furkan Luleci | [furkan-luleci](https://github.com/furkan-luleci) |"))
+        assertTrue(contributors.contains("developed by Jovdat Babazade (https://github.com/covdetbaba) and Furkan Luleci\n(https://github.com/furkan-luleci), its owners."))
         val license = text(File(r, "LICENSE"))
         assertTrue(license.contains("Contributions are copyright their contributors, listed in CONTRIBUTORS.md."))
         assertTrue(license.contains("7. Contributions"))
@@ -52,7 +52,8 @@ class NoticesTest {
     @Test fun theRealFilesRead() {
         val r = root()
         val license = Notices.unwrap(File(r, "LICENSE").readText())
-        assertTrue(license.startsWith("Copyright (c) 2026 Jovdat Babazade. All rights reserved."))
+        assertTrue(license.startsWith("Copyright (c) 2026 Jovdat Babazade and Furkan Luleci. All rights reserved."))
+        assertTrue(license.contains("Jovdat Babazade and Furkan Luleci (together, the \"Owners\")"))
         //list items stay on their own lines; wrapped lines are joined
         assertTrue(license.contains("\n  a. use, install or run the Software or any build of it;\n  b. "))
         assertTrue(license.contains("Public repository: reading only"))

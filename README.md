@@ -4,7 +4,9 @@ Quadruple Recorder records four types of devices with **one Record button**, on 
 100 Hz. It consists of an Android application for the phone and a companion application for the watch. It is
 intended for field tests in structural dynamics (modal identification of decks, calibration of human motion).
 The application was named Triple Recorder up to version 1.3.5. Version 1.4.0 added the fourth device type and
-the new name. The four device types are the following:
+the new name. The current version is 1.4.1 (2026-12-04, see [Releases](../../releases)). It revised the texts of
+both applications and added the contributors to the license, and it records as version 1.4.0 does. The four
+device types are the following:
 
 - **13 Yost Labs TSS-3 inertial measurement units (IMUs)**, connected over Bluetooth Low Energy (BLE). Each
   sensor records into its own memory while the test runs, because the Bluetooth link cannot carry 13 live
@@ -56,7 +58,7 @@ every device setting.
 
 ## Download and installation
 
-This section applies only to persons whom the author has given written permission to use the application
+This section applies only to persons whom the owners have given written permission to use the application
 (see [License](#license)). The [Releases](../../releases) page provides two Android application packages
 (APKs): **`Quadruple_Recorder_1.4.1.apk`** for the phone and **`Quadruple_Recorder_Watch_1.4.1.apk`** for the
 watch. Open the phone APK on the phone and allow the installation. The phone application requires Android 10
@@ -87,6 +89,10 @@ the multicast Domain Name System (mDNS) announcements of the watch and never ope
 default PC address is that of the Windows mobile hotspot, and another address is given as its first argument.
 
 ## Validation status (2026-12-03, version 1.4.0)
+
+Version 1.4.1 changes only the texts of both applications and the display of the contributors in About, so the
+results of this section also apply to it. Two further recordings with all four device types, made on 2026-12-04
+with debug builds of the 1.4.1 texts for the screenshots above, were also lossless.
 
 Version 1.4.0 was tested on the Galaxy A26 together with a Galaxy Watch7 (model SM-L300, Android 16, Google
 Play services 26.45.31). Four recordings were made, all with debug builds of 1.4.0. The first two preceded the
@@ -230,7 +236,7 @@ The Yost and ring code in this repository was derived from these two application
 
 ## Building from source
 
-This section applies only to persons whom the author has given written permission (see [License](#license)).
+This section applies only to persons whom the owners have given written permission (see [License](#license)).
 Cloning, building or running the code requires that permission.
 
 The build requires the Java Development Kit (JDK) 17 and the Android software development kit (SDK), platform
@@ -266,21 +272,22 @@ libraries on which it depends (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 ## License
 
-Copyright (c) 2026 Jovdat Babazade. All rights reserved. The software is proprietary. Its terms are given in
-[LICENSE](LICENSE).
+Copyright (c) 2026 Jovdat Babazade and Furkan Luleci. All rights reserved. The software is proprietary. Its
+terms are given in [LICENSE](LICENSE). Quadruple Recorder is owned by Jovdat Babazade
+([covdetbaba](https://github.com/covdetbaba)) and Furkan Luleci ([furkan-luleci](https://github.com/furkan-luleci)).
 
 The repository is public so that anyone can read and check the code. Forks on GitHub are permitted, as GitHub's
 terms require. Nothing else is permitted. Using, copying, modifying, decompiling or sharing the code or the APKs
-requires the author's written permission. Public access to this repository or to an APK does not constitute a
+requires the owners' written permission. Public access to this repository or to an APK does not constitute a
 license.
 
-Dr. Furkan Luleci ([furkan-luleci](https://github.com/furkan-luleci)) is a collaborator on this repository.
-Contributors retain the copyright in their own contributions and are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md).
-They grant the owner the license set out in LICENSE Section 7. Quadruple Recorder as a whole remains the owner's.
+Contributors other than the owners retain the copyright in their own contributions and are credited in
+[CONTRIBUTORS.md](CONTRIBUTORS.md). They grant the owners the license set out in LICENSE Section 7. Quadruple Recorder
+as a whole remains the owners'.
 
 Data recorded with a permitted copy belong to the person who records them. That person may publish the data,
 and results and methods sections based on them, without further permission.
-Cite the application as "Quadruple Recorder, J. Babazade, 2026".
+Cite the application as "Quadruple Recorder, J. Babazade and F. Luleci, 2026".
 
 The phone application and the watch application include the Kotlin standard library and the small JetBrains
 annotations library on which the standard library depends (both by JetBrains, Apache License 2.0). Both
