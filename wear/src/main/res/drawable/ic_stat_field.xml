@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- status-bar icon (white only, the system tints it): a decaying wave over a deck with one device -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M3,9.5 C4.2,3.5 5.8,3.5 7,9.5 C8.2,14 9.8,14 11,9.5 C12.2,6.3 13.8,6.3 15,9.5 C16.2,11.7 17.8,11.7 19,9.5 C19.8,8.3 20.4,8.3 21,9.5" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M2.5,17.5 Q12,21.5 21.5,17.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,19.5 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+</vector>

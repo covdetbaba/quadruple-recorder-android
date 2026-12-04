@@ -163,7 +163,7 @@ class SensorUnit(val ref: SensorRef) {
 /**
  * The record-on-sensor workflow, step by step. Each step holds the sensor's [SensorUnit.io] for
  * its whole length, reconnects a dropped link and carries on, and repeats a request whose reply
- * came late. The Triple Recorder engine calls the steps itself; [check] / [start] / [stop] run a
+ * came late. The Quadruple Recorder engine calls the steps itself; [check] / [start] / [stop] run a
  * whole session the way the TSS-3 Recorder app did (kept for the tests that prove the steps).
  */
 class Recorder(private val factory: LinkFactory, private val ev: RecorderEvents) {

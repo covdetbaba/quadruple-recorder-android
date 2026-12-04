@@ -17,7 +17,7 @@ class SessionTextTest {
         started = SimpleDateFormat(SessionText.STARTED_FORMAT, Locale.US).format(wall),
         devices = listOf("Yost IMUs", "Ring", "Phone"),
         allRecordingS = 4.123, stopS = stopS, byDuration = false, durationSetting = 0.0,
-        syncOn = syncOn, syncHz = 100.0, appLine = "Triple Recorder test", note = "deck A")
+        syncOn = syncOn, syncHz = 100.0, appLine = "Quadruple Recorder test", note = "deck A")
 
     private val reports = listOf(
         EngineReport(Kind.YOST, true, true, "13 sensors · 6003 rows each · no gaps", "Yost details"),
@@ -51,6 +51,18 @@ class SessionTextTest {
         assertEquals("raw/ring/<ring>/", SessionText.folderOf(Kind.RING, emptyList()))
         assertEquals("raw/ring/<ring>/: a/, b/", SessionText.folderOf(Kind.RING, listOf("a", "b")))
         assertEquals("raw/phone/", SessionText.folderOf(Kind.PHONE, listOf("a")))
+    }
+
+    @Test fun theWatchHasItsOwnRawFolder() {
+        assertEquals("raw/watch/", SessionText.folderOf(Kind.WATCH, listOf("a")))
+        val withWatch = reports + EngineReport(Kind.WATCH, true, true, "3 streams, every sample", "Watch details")
+        val t = SessionText.build(facts(), null, sync, null, false, emptyList(), withWatch, listOf("COLMI_R02_1A2B"))
+        assertTrue(t.contains("== Watch (folder raw/watch/) ==\nWatch details"))
+        assertTrue(t.contains("raw/yost/, raw/ring/<ring>/, raw/phone/, raw/watch/;"))
+        //a recovery reads the watch's verdict back like the others
+        val p = SessionText.parse(t)
+        assertEquals("Watch" to true, p.verdicts.last())
+        assertEquals("Watch" to "3 streams, every sample", p.summaries.last())
     }
 
     @Test fun theSynchronizedSectionListsProblemsOrTheNote() {

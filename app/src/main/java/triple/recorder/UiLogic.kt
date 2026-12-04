@@ -19,6 +19,111 @@ object MarkLabels {
         (s ?: "").replace(Regex("[\\r\\n\\t,;\"]+"), " ").replace(Regex("\\s+"), " ").trim().take(32).trim().ifEmpty { DEFAULT }
 }
 
+/**
+ * What a kind's card on the main screen says when it lists no device, and what a tap on that line does. The Yost
+ * sensors and the ring are found by the app's own Bluetooth scan, which needs the Nearby devices permission. The
+ * watch is found through Google Play services and the watch app: its link needs Bluetooth on, but no app
+ * permission and no Scan. Pure.
+ */
+object EmptyPanel {
+    /** WATCH_TAB: open Settings on the Watch tab, which says how to start the watch app. */
+    enum class Tap { NONE, PERMISSION, BLUETOOTH_ON, SCAN, WATCH_TAB }
+
+    fun of(kind: Kind, btGranted: Boolean, btOn: Boolean, scanning: Boolean): Pair<String, Tap> = when {
+        kind == Kind.PHONE -> "phone sensors not listed yet" to Tap.NONE
+        kind != Kind.WATCH && !btGranted -> "Bluetooth permission is off · tap to allow" to Tap.PERMISSION
+        !btOn -> "Bluetooth is off · tap to switch it on" to Tap.BLUETOOTH_ON
+        kind == Kind.WATCH -> WatchHelp.NONE_FOUND to Tap.WATCH_TAB
+        scanning -> "searching…" to Tap.NONE
+        else -> "none found · Scan" to Tap.SCAN
+    }
+}
+
+/** The texts that tell how the Galaxy Watch takes part: on the main screen, in the log and in Settings. Pure. */
+object WatchHelp {
+    /**
+     * The watch card's line when no watch is listed. That happens only when Google Play services knows no connected
+     * watch (or does not answer): a connected watch gets a chip even with the watch app closed or missing, so opening
+     * the watch app cannot help here. The tap opens the Watch tab, which says more.
+     */
+    const val NONE_FOUND = "no watch connected · check the pairing in Galaxy Wearable"
+    /**
+     * Record with no device taking part. The watch part points at the watch card: it says what the watch needs (off in
+     * Settings, left out, not connected, app not installed). Opening the watch app never helps here, because a
+     * connected watch with the app installed takes part even while the app is closed.
+     */
+    const val NOTHING_TO_RECORD = "No device to record. Press Scan, then Connect, or switch the phone sensors on in " +
+        "Settings. The watch card on the main screen says what the watch needs."
+    /** The watch card's tap could not switch Bluetooth on (no Nearby devices permission, which the watch does not need). */
+    const val BLUETOOTH_BY_HAND = "Switch Bluetooth on in the quick settings. The phone then finds the watch by itself, without Scan."
+    /** A log line when the app starts with the watch switched on. */
+    const val START_LINE = "Galaxy Watch: open Quadruple Recorder on the watch before Record. The phone finds the watch without Scan."
+    /** Added when Scan has nothing to look for. */
+    const val NO_SCAN = "The watch needs no Scan: the phone finds it through the watch app."
+    /** Settings > General, the watch's switch. */
+    const val TOGGLE = "Accelerometer, gyroscope and orientation of the watch, recorded by the watch app Quadruple Recorder."
+    /** Settings > Watch, the first card: what the user does and what the files are. */
+    val SETTINGS = listOf(
+        "Install Quadruple Recorder on the watch and open it before Record. The phone reaches the watch app through " +
+            "Google Play services. This needs Bluetooth on, but no app permission and no Scan.",
+        "The watch records into its own memory. After Stop the phone fetches the file and checks its length and " +
+            "CRC-32, so a weak Bluetooth link loses no samples.",
+        "Files: raw/watch/accel.csv, gyro.csv and orientation.csv, with the same columns as the phone's files. The " +
+            "watch accelerometer goes into synced/all_accel.csv, and every watch column goes into synced/all_data.csv.",
+    )
+    /** Settings > Watch, under the rate. */
+    const val RATE = "Hz asked of the watch's Android for each sensor. A sensor whose top rate is lower runs at its top " +
+        "rate. Every sample keeps its own time, mapped onto the phone's clock."
+    /**
+     * Settings > Watch, under the chart choice. The watch sends live points only of the stream fixed in its start
+     * message, so a change made during a recording shows from the next one (the phone and Yost charts change at once).
+     */
+    const val CHART = "The chart shows a thinned stream that the watch sends live. The file holds every sample. " +
+        "During a recording the watch chart keeps the stream chosen at Record."
+    /** The banner of Settings while a recording runs or saves. */
+    const val SETTINGS_BANNER = "A recording is running: changes apply to the next one (chart settings apply now, " +
+        "except Watch > Chart shows)."
+    /** Settings > Watch, the card of the recordings kept on the watch. */
+    const val KEPT = "The watch keeps a recording until the phone has fetched it whole and confirmed it, at most its " +
+        "20 newest. A recording stays there when the fetch after Stop failed, or when the phone app was closed while it ran."
+    /** The row that fetches them. */
+    const val KEPT_ROW = "Fetch recordings kept on the watch"
+    /** A tap on that row while a recording runs or saves, or while the start countdown runs. */
+    const val KEPT_NOT_NOW = "Not while a recording runs or saves. Fetch them between recordings."
+    /** Record while that fetch runs. */
+    const val KEPT_BUSY = "Fetching the recordings kept on the watch. Record when it is done."
+
+    /** The count line of that row: "3 recordings are kept on the watch." */
+    fun keptCount(n: Int): String = when {
+        n <= 0 -> "No recording is known to be kept on the watch."
+        n == 1 -> "1 recording is kept on the watch."
+        else -> "$n recordings are kept on the watch."
+    }
+}
+
+/** The tabs of Settings, in their order on the screen. The main screen opens one by its number. Pure. */
+object SettingsTabs {
+    const val GENERAL = 0
+    const val YOST = 1
+    const val RING = 2
+    const val PHONE = 3
+    const val WATCH = 4
+    val NAMES = listOf("General", "Yost", "Ring", "Phone", "Watch")
+
+    /** The tab of a device kind. */
+    fun of(kind: Kind): Int = when (kind) { Kind.YOST -> YOST; Kind.RING -> RING; Kind.PHONE -> PHONE; Kind.WATCH -> WATCH }
+
+    /** The tab to show: [asked] when it is a tab, otherwise the one shown last (-1 asks for that). */
+    fun pick(asked: Int, last: Int): Int = if (asked in NAMES.indices) asked else last.coerceIn(NAMES.indices)
+
+    /**
+     * The tab to show when Settings is built. A rebuild (a theme change, the phone's dark mode, a restore after Android
+     * closed the app) keeps the tab the screen showed ([saved]). The intent still asks for the tab it was opened on, so
+     * reading it again would jump back there. A fresh open ([saved] null) shows [asked], or the last tab.
+     */
+    fun first(saved: Int?, asked: Int, last: Int): Int = if (saved != null && saved in NAMES.indices) saved else pick(asked, last)
+}
+
 /** When the touch lock comes on and goes off by itself. Pure. */
 object TouchLockRule {
     /** Lock once per recording, when the setting is on: unlocking by hand is not undone by the next screen update. */

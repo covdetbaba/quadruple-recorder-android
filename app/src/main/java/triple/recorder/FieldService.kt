@@ -54,9 +54,9 @@ class FieldService : Service() {
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val title = when (Hub.phase) {
-                Hub.Phase.STARTING, Hub.Phase.RECORDING -> "Triple Recorder is recording"
-                Hub.Phase.SAVING -> "Triple Recorder is saving"
-                Hub.Phase.IDLE -> if (StartCountdown.running || StartCountdown.firing) "Triple Recorder: start countdown" else "Triple Recorder: devices connected"
+                Hub.Phase.STARTING, Hub.Phase.RECORDING -> "Quadruple Recorder is recording"
+                Hub.Phase.SAVING -> "Quadruple Recorder is saving"
+                Hub.Phase.IDLE -> if (StartCountdown.running || StartCountdown.firing) "Quadruple Recorder: start countdown" else "Quadruple Recorder: devices connected"
             }
             return Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_field)
@@ -101,7 +101,7 @@ class FieldService : Service() {
         try {
             if (awake) {
                 if (wake == null) wake = getSystemService(PowerManager::class.java)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TripleRecorder:recording")
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QuadrupleRecorder:recording")
                     .apply { setReferenceCounted(false); acquire() }   //no time limit: released at the end of saving
             } else {
                 wake?.release()

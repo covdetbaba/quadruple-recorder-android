@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Triple Recorder: a decaying vibration over a deck that sags in its first mode, with the three
-  device kinds riding on it (Yost blue, ring mint, phone violet). Everything sits inside the
+  Quadruple Recorder: a decaying vibration over a deck that sags in its first mode, with the four
+  device kinds riding on it (Yost blue, ring mint, phone violet, watch pink). Everything sits inside the
   66 dp safe circle of the adaptive icon (21..87).
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -19,11 +19,13 @@
         android:fillColor="#00000000" android:pathData="M28,64 Q54,75 80,64" />
     <path android:strokeColor="#FFA4AEBC" android:strokeWidth="2.6" android:strokeLineCap="round"
         android:fillColor="#00000000" android:pathData="M28,64 Q54,75 80,64" />
-    <!-- the three device kinds on the deck: halo, then the dot -->
-    <path android:fillColor="#405AA9FF" android:pathData="M41,68.1 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
-    <path android:fillColor="#FF5AA9FF" android:pathData="M41,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
-    <path android:fillColor="#403DDBB4" android:pathData="M54,69.5 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
-    <path android:fillColor="#FF3DDBB4" android:pathData="M54,69.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
-    <path android:fillColor="#40B79CFF" android:pathData="M67,68.1 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
-    <path android:fillColor="#FFB79CFF" android:pathData="M67,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <!-- the four device kinds on the deck: halo, then the dot -->
+    <path android:fillColor="#405AA9FF" android:pathData="M36.75,67.08 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+    <path android:fillColor="#FF5AA9FF" android:pathData="M36.75,67.08 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
+    <path android:fillColor="#403DDBB4" android:pathData="M48.25,69.23 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+    <path android:fillColor="#FF3DDBB4" android:pathData="M48.25,69.23 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
+    <path android:fillColor="#40B79CFF" android:pathData="M59.75,69.23 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+    <path android:fillColor="#FFB79CFF" android:pathData="M59.75,69.23 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
+    <path android:fillColor="#40FF5CC8" android:pathData="M71.25,67.08 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+    <path android:fillColor="#FFFF5CC8" android:pathData="M71.25,67.08 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
 </vector>

@@ -77,7 +77,7 @@ object ZipPaths {
 
     /**
      * The ZIP entry of one file, from where MediaStore says it lies ([relativePath], e.g.
-     * "Documents/Triple_Recorder/<session>/raw/yost/") and its [displayName]: the part below the session folder
+     * "Documents/Quadruple_Recorder/<session>/raw/yost/") and its [displayName]: the part below the session folder
      * [sessionRoot] (see [sessionRoot]) is kept under "<session>/". A file outside it keeps what lies under the
      * last "/<session>/" of its path, or from its raw/ or synced/ folder on, or goes to the top.
      */
@@ -233,7 +233,7 @@ object SessionZip {
         var written = 0
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp), 1 shl 16)).use { z ->
-                z.setComment("Triple Recorder session $session")
+                z.setComment("Quadruple Recorder session $session")
                 for ((i, item) in items.withIndex()) {
                     if (cancelled.get()) throw Cancelled()
                     progress("packing", i, items.size, names[i])
@@ -280,7 +280,7 @@ object SessionZip {
  * thread only.
  */
 object Share {
-    private fun subject(session: String) = "Triple Recorder recording $session"
+    private fun subject(session: String) = "Quadruple Recorder recording $session"
 
     private val main = Handler(Looper.getMainLooper())
 

@@ -1,5 +1,5 @@
 """
-Drive a real Triple Recorder recording on the phone over USB and check the result.
+Drive a real Quadruple Recorder recording on the phone over USB and check the result.
     python field_run.py [seconds] [--set="yost.hz=100;phone.rate=500"] [--no-install] [--no-scan]
                         [--repeat=N] [--gap=S] [--wait-ready=S] [--lag] [--screen-off] [--marks=10,20]
 

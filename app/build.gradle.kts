@@ -21,8 +21,8 @@ android {
         applicationId = "triple.recorder"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.3.5"
+        versionCode = 10
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -58,8 +58,14 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    //the phone-watch protocol (common/), compiled into both this app and the watch app (wear/)
+    sourceSets {
+        getByName("main").java.srcDir("../common/src/main/java")
+    }
 }
 
 dependencies {
+    //the Wearable Data Layer: messages and channels to the watch app (Galaxy Watch, Wear OS)
+    implementation("com.google.android.gms:play-services-wearable:18.1.0")
     testImplementation("junit:junit:4.13.2")
 }

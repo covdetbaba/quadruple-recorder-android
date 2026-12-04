@@ -8,8 +8,9 @@ class AppSettings {
     var yostOn = true                    //take part in Record
     var ringOn = true
     var phoneOn = true
+    var watchOn = true                   //the Galaxy Watch (needs the watch app open on the watch)
     var durationS = 0.0                  //0 = until Stop; else stops by itself this long after every device records
-    var folder = "Triple_Recorder"           //inside Documents
+    var folder = "Quadruple_Recorder"           //inside Documents
     var testName = ""                    //added to the session folder name ("bridge1_walk")
     var runNumber = 1                    //next run number; added as _run03 when testName is set
     var autoRun = true                   //count runNumber up after each recording
@@ -40,7 +41,7 @@ class AppSettings {
 
     fun summary(): String {
         val dur = if (durationS > 0) "${fmt(durationS)} s" else "until Stop"
-        val parts = listOfNotNull(if (yostOn) "Yost" else null, if (ringOn) "ring" else null, if (phoneOn) "phone" else null)
+        val parts = listOfNotNull(if (yostOn) "Yost" else null, if (ringOn) "ring" else null, if (phoneOn) "phone" else null, if (watchOn) "watch" else null)
         return "${parts.joinToString(" + ").ifEmpty { "nothing" }} · $dur · Documents/$folder"
     }
 
@@ -53,7 +54,7 @@ class AppSettings {
 
         fun cleanFolder(s: String): String {
             val t = s.trim().trim('/').replace(Regex("[^A-Za-z0-9 _./-]"), "_").replace("..", "_")
-            return t.ifEmpty { "Triple_Recorder" }
+            return t.ifEmpty { "Quadruple_Recorder" }
         }
 
         fun load(ctx: Context): AppSettings {
@@ -62,6 +63,7 @@ class AppSettings {
             s.yostOn = p.getBoolean("yost_on", s.yostOn)
             s.ringOn = p.getBoolean("ring_on", s.ringOn)
             s.phoneOn = p.getBoolean("phone_on", s.phoneOn)
+            s.watchOn = p.getBoolean("watch_on", s.watchOn)
             s.durationS = p.getString("duration", null)?.toDoubleOrNull() ?: s.durationS
             s.folder = p.getString("folder", s.folder) ?: s.folder
             s.testName = p.getString("test_name", s.testName) ?: s.testName
@@ -86,6 +88,7 @@ class AppSettings {
                 .putBoolean("yost_on", s.yostOn)
                 .putBoolean("ring_on", s.ringOn)
                 .putBoolean("phone_on", s.phoneOn)
+                .putBoolean("watch_on", s.watchOn)
                 .putString("duration", s.durationS.toString())
                 .putString("folder", s.folder)
                 .putString("test_name", s.testName)

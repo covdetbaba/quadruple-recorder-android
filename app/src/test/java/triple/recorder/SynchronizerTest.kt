@@ -57,7 +57,8 @@ class SynchronizerTest {
     private class Said { val log = ArrayList<String>(); val warn = ArrayList<String>() }
 
     private fun sync(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>> = emptyList(), hz: Double = 100.0,
-                     said: Said = Said()): Synchronizer.Result? = Synchronizer.run(sc, reports, marks, hz, { said.log.add(it) }, { said.warn.add(it) })
+                     said: Said = Said(), stopS: Double? = null): Synchronizer.Result? =
+        Synchronizer.run(sc, reports, marks, hz, { said.log.add(it) }, { said.warn.add(it) }, stopS)
 
     private fun column(f: File, name: String): List<Double> {
         val rows = table(f)
@@ -233,6 +234,33 @@ class SynchronizerTest {
             assertTrue(name, x.none { it.isNaN() })
         }
         assertTrue(said.log.last(), said.log.last().contains("sample 0 set by ring"))
+    }
+
+    @Test fun aDeviceEndingAtTheStopIsANoteNotAProblem() {
+        //Stop at 60.0 s: the phone and the watch end there, the Yost sensors are stopped 6 s later (after the watch's
+        //file is fetched). The phone sets the last row, and that is a log note, because it ended at the Stop itself.
+        val sc = session()
+        val reports = listOf(
+            source(sc, Kind.YOST, "yost_A", span(0.80, 66.0, 100.0)),
+            source(sc, Kind.YOST, "yost_B", span(0.85, 66.0, 100.0)),
+            source(sc, Kind.YOST, "yost_C", span(0.82, 66.0, 100.0)),
+            source(sc, Kind.PHONE, "phone_accel", span(0.31, 59.98, 124.9)),
+            source(sc, Kind.WATCH, "watch_accel", span(0.40, 60.05, 100.0)))
+        val said = Said()
+        val r = sync(sc, reports, said = said, stopS = 60.0)!!
+        assertTrue(r.problems.toString(), r.problems.isEmpty())
+        assertTrue(said.warn.toString(), said.warn.isEmpty())
+        assertTrue(said.log.any { it.contains("phone_accel set the last row") && it.contains("at the Stop (60.00 s)") })
+        //the same files with a Stop 5 s later: the phone ended early by itself, so it is a problem again
+        val sc2 = session()
+        val r2 = sync(sc2, listOf(
+            source(sc2, Kind.YOST, "yost_A", span(0.80, 66.0, 100.0)),
+            source(sc2, Kind.YOST, "yost_B", span(0.85, 66.0, 100.0)),
+            source(sc2, Kind.YOST, "yost_C", span(0.82, 66.0, 100.0)),
+            source(sc2, Kind.PHONE, "phone_accel", span(0.31, 59.98, 124.9)),
+            source(sc2, Kind.WATCH, "watch_accel", span(0.40, 60.05, 100.0))), stopS = 65.0)!!
+        assertEquals(1, r2.problems.size)
+        assertTrue(r2.problems[0], r2.problems[0].startsWith("phone_accel set the last row"))
     }
 
     @Test fun aDeviceEndingAFewSecondsEarlySetsTheEndAndIsNamed() {
@@ -499,6 +527,47 @@ class SynchronizerTest {
         val bat = all[0].indexOf("yost_S1_battery")
         assertTrue(all.drop(1).all { it[bat] == "87.0000000" })
         assertTrue(File(sc.dir, "synced/info.txt").readText().contains("all_data.csv puts every column of every device file side by side"))
+    }
+
+    @Test fun theWatchAccelerometerGoesIntoAllAccelAndEveryWatchColumnIntoAllData() {
+        val sc = session()
+        //the phone's accelerometer, and the watch's three files with the same columns as the phone's
+        val pa = File(sc.dir, "raw/phone/accel.csv")
+        csv(pa, "x_g,y_g,z_g", span(0.3, 30.0, 124.9)) { listOf(signal(it), 0.0, 1.0) }
+        val wa = File(sc.dir, "raw/watch/accel.csv")
+        csv(wa, "x_g,y_g,z_g", span(0.9, 30.0, 99.8)) { listOf(0.0, signal(it), 1.0) }
+        val wg = File(sc.dir, "raw/watch/gyro.csv")
+        csv(wg, "x_rad_s,y_rad_s,z_rad_s", span(0.9, 30.0, 99.8)) { listOf(0.01, sin(2 * PI * 2 * it), -0.02) }
+        val wo = File(sc.dir, "raw/watch/orientation.csv")
+        csv(wo, "qw,qx,qy,qz,yaw_deg,pitch_deg,roll_deg", span(0.9, 30.0, 99.8)) { val a = 0.2 * it; listOf(cos(a), 0.0, 0.0, sin(a), 10.0, 0.0, 0.0) }
+        fun accelSpecs() = listOf("x_g", "y_g", "z_g").map { ColSpec(it, ColMode.SIGNAL, accel = true) }
+        val orient = listOf("qw", "qx", "qy", "qz").map { ColSpec(it, ColMode.QUAT) } +
+            listOf("yaw_deg", "pitch_deg", "roll_deg").map { ColSpec(it, ColMode.ANGLE_DEG) }
+        val reports = listOf(
+            EngineReport(Kind.PHONE, true, true, "", "", listOf(SyncSource(Kind.PHONE, "phone_accel", pa, "t_s", accelSpecs()))),
+            EngineReport(Kind.WATCH, true, true, "", "", listOf(
+                SyncSource(Kind.WATCH, "watch_accel", wa, "t_s", accelSpecs()),
+                SyncSource(Kind.WATCH, "watch_gyro", wg, "t_s", listOf("x_rad_s", "y_rad_s", "z_rad_s").map { ColSpec(it, ColMode.SIGNAL) }),
+                SyncSource(Kind.WATCH, "watch_orientation", wo, "t_s", orient))))
+        val r = sync(sc, reports)!!
+        val devices = listOf("phone_accel.csv", "watch_accel.csv", "watch_gyro.csv", "watch_orientation.csv")
+        assertEquals(devices + listOf("all_accel.csv", "all_data.csv"), r.files)
+        val accel = table(File(sc.dir, "synced/all_accel.csv"))
+        assertEquals(listOf("sample", "t_s", "phone_accel_x", "phone_accel_y", "phone_accel_z", "watch_accel_x", "watch_accel_y", "watch_accel_z"), accel[0])
+        //the watch's y axis carries the 5 Hz sine
+        val wy = accel[0].indexOf("watch_accel_y")
+        for (k in 1 until accel.size step 97) assertEquals(signal(r.startS + (k - 1) / 100.0), accel[k][wy].toDouble(), 1e-3)
+        allDataRowsMatch(sc, devices)
+        val all = table(File(sc.dir, "synced/all_data.csv"))[0]
+        assertEquals(listOf("watch_accel_x_g", "watch_accel_y_g", "watch_accel_z_g", "watch_gyro_x_rad_s", "watch_gyro_y_rad_s",
+            "watch_gyro_z_rad_s", "watch_orientation_qw", "watch_orientation_qx", "watch_orientation_qy", "watch_orientation_qz",
+            "watch_orientation_yaw_deg", "watch_orientation_pitch_deg", "watch_orientation_roll_deg"), all.filter { it.startsWith("watch_") })
+        //the README of synced/ names the watch files and where their columns go
+        val info = File(sc.dir, "synced/info.txt").readLines().joinToString(" ")
+        assertTrue(info.contains("The Galaxy Watch files here are watch_accel.csv, watch_gyro.csv and watch_orientation.csv, made from " +
+            "raw/watch/accel.csv, gyro.csv and orientation.csv."))
+        assertTrue(info.contains("The watch accelerometer is there as watch_accel_x, watch_accel_y and watch_accel_z."))
+        assertTrue(info.contains("Every watch column is there too, named watch_accel_<column>, watch_gyro_<column> and watch_orientation_<column>."))
     }
 
     @Test fun allDataIsWrittenWithoutAnyAccelerometer() {

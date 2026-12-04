@@ -17,13 +17,13 @@ class HistoryTest {
 
     private fun entry(name: String, wall: Long, saved: Boolean = true, uris: List<String> = listOf("content://x/$name"),
                       note: String = "") =
-        History.Entry(name, "Triple_Recorder", wall, 60.0, listOf("Yost IMUs" to true, "Phone" to true),
+        History.Entry(name, "Quadruple_Recorder", wall, 60.0, listOf("Yost IMUs" to true, "Phone" to true),
             listOf("Yost IMUs" to "13 sensors", "Phone" to "no gaps"), uris, saved, 6001, 2, note)
 
     //------------------------------------------------------------------ the list
     @Test fun aRecoveredCopyTakesThePlaceOfItsFailedEntry() {
         val list = listOf(entry("c", 3000), entry("b", 2000, saved = false, uris = emptyList()), entry("a", 1000))
-        val fixed = entry("b", 2000).copiedAs("b_recovered", "Triple_Recorder", listOf("content://x/1", "content://x/2"))
+        val fixed = entry("b", 2000).copiedAs("b_recovered", "Quadruple_Recorder", listOf("content://x/1", "content://x/2"))
         val out = History.placed(list, fixed, replaces = "b")
         assertEquals(listOf("c", "b_recovered", "a"), out.map { it.name })
         assertTrue(out[1].savedToDocuments)
@@ -88,7 +88,7 @@ class HistoryTest {
         assertFalse(left.devicesFinished)
         assertFalse(left.syncInterrupted)
         assertTrue(left.yostOnSensors)
-        val e = History.recovered(null, left, d.name + "_recovered", "Triple_Recorder", listOf("u1", "u2"))
+        val e = History.recovered(null, left, d.name + "_recovered", "Quadruple_Recorder", listOf("u1", "u2"))
         assertEquals("${stamp}_deck_recovered", e.name)
         assertEquals(listOf("Yost IMUs" to null, "Ring" to null, "Phone" to null), e.verdicts)
         assertNull(e.lossless)
@@ -156,6 +156,34 @@ class HistoryTest {
         assertEquals("not written: too short", e.syncNote)
         assertTrue(e.savedToDocuments)
         assertEquals(listOf("u"), e.uris)
+    }
+
+    @Test fun aWatchFileThatNeverArrivedMayBeOnTheWatch() {
+        //the app stopped while the phone fetched the watch's file: the phone's files are there, raw/watch/ is not
+        val f = SessionText.Facts("${stamp}_deck", SimpleDateFormat(SessionText.STARTED_FORMAT, Locale.US).format(wall),
+            listOf("Phone", "Watch"), 3.9, 61.5, false, 0.0, true, 100.0, "test", "")
+        val d = leftover(SessionText.build(f, SessionText.STATUS_STOPPING, null, null, false, emptyList(), null, emptyList()),
+            listOf(Kind.PHONE), marks = 0)
+        val left = History.Leftover.read(d)
+        assertTrue(left.watchOnWatch)
+        assertFalse(left.yostOnSensors)
+        val e = History.recovered(null, left, "r", "f", emptyList())
+        assertEquals(listOf("Phone" to null, "Watch" to null), e.verdicts)
+        assertTrue(e.summaries.toMap()["Watch"]!!.endsWith("and the recording may still be on the watch"))
+        assertFalse(e.summaries.toMap()["Phone"]!!.contains("watch"))
+        assertTrue(History.WATCH_KEPT.contains("20 newest"))
+        //the text names the way to get it: the Settings action that fetches recordings kept on the watch
+        assertTrue(History.WATCH_KEPT.endsWith(triple.recorder.watch.WatchText.KEPT_HINT))
+        assertTrue(History.WATCH_KEPT.contains(triple.recorder.watch.WatchText.FETCH_KEPT))
+        //the app stopped while it fetched or converted the watch file: only that file is in raw/watch/, the watch keeps its copy
+        File(d, "raw/watch").also { it.mkdirs() }.let { File(it, "watch.trw").writeBytes(ByteArray(16)) }
+        val fetching = History.Leftover.read(d)
+        assertTrue(fetching.watchOnWatch)
+        assertEquals(listOf("Phone", "Watch"), fetching.rawKinds)
+        //once the watch's files are in raw/watch/, nothing more is said
+        val fetched = History.Leftover.read(leftover(null, listOf(Kind.PHONE, Kind.WATCH), marks = 0))
+        assertFalse(fetched.watchOnWatch)
+        assertEquals(listOf("Phone", "Watch"), fetched.rawKinds)
     }
 
     @Test fun aFolderWithoutSessionTxtStillTellsItsDevicesAndTime() {

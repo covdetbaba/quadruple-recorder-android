@@ -207,7 +207,7 @@ class SoundsActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         try {
             val w = wake ?: getSystemService(PowerManager::class.java)
-                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TripleRecorder:sounds")?.apply { setReferenceCounted(false) }
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QuadrupleRecorder:sounds")?.apply { setReferenceCounted(false) }
             wake = w
             w?.acquire(ms)
         } catch (_: Exception) {}

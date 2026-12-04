@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
- * The COLMI ring(s) in Triple Recorder: Modal Ring's Core, minus its own session, folder and timer
+ * The COLMI ring(s) in Quadruple Recorder: Modal Ring's Core, minus its own session, folder and timer
  * (the Hub owns those now).
  *
  * Connect: a [RingKeeper] per chosen ring holds its link between recordings (a ring that loses its
@@ -464,7 +464,7 @@ class RingEngine internal constructor(
         val where = "raw/ring/${p.folder}/"
         if (s == null) {
             val text = "${p.ref.name}: not recorded (Stop came before its stream started)."
-            try { p.files.info("Triple Recorder: COLMI ring\nring: ${p.ref.name}\naddress: ${p.ref.address}\nsession: ${r.sc.name}\n$text\n") } catch (_: Exception) {}
+            try { p.files.info("Quadruple Recorder: COLMI ring\nring: ${p.ref.name}\naddress: ${p.ref.address}\nsession: ${r.sc.name}\n$text\n") } catch (_: Exception) {}
             return RingResult(false, "${p.ref.name}: not started", "${p.ref.name} (${p.ref.address}) -> $where\n  $text", true)
         }
         events.info(s.summary())
@@ -511,7 +511,7 @@ class RingEngine internal constructor(
 
     private fun infoText(r: Run, s: RingSession, segs: List<RingFiles.Segment>?, v: Verdict): String = buildString {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
-        appendLine("Triple Recorder: COLMI ring recording")
+        appendLine("Quadruple Recorder: COLMI ring recording")
         appendLine("ring: ${s.ref.name}")
         appendLine("address: ${s.ref.address}")
         appendLine("firmware: ${s.firmware ?: "unknown (never connected)"}")

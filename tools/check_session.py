@@ -1,9 +1,9 @@
 """
-Check a Triple Recorder session folder (pulled from the phone) for completeness and timing.
+Check a Quadruple Recorder session folder (pulled from the phone) for completeness and timing.
     python check_session.py <session folder> [--lag]
 
 For every CSV: rows, time span, median step, measured rate, gaps (steps over 1.5x the median for
-Yost and ring, 1.8x for the phone), the longest step. Then the window all devices cover together.
+Yost and ring, 1.8x for the phone and the watch), the longest step. Then the window all devices cover together.
 --lag: estimate the time offset between devices from the acceleration magnitude (works when the
 devices were moved together, e.g. held in one hand and shaken or tapped): cross-correlation of the
 high-passed |a| on a common 200 Hz grid. A correct shared clock gives offsets of a few ms.
@@ -232,6 +232,25 @@ def main():
         if name == "accel":
             mags["phone accel"] = (t, magnitude(head, rows, ["x_g", "y_g", "z_g"]))
 
+    # the Galaxy Watch (since 1.4): the same files and columns as the phone, in raw/watch/
+    for name in ("accel", "gyro", "orientation"):
+        f = os.path.join(raw, "watch", name + ".csv")
+        if not os.path.exists(f):
+            continue
+        head, rows = read(f)
+        if not rows:
+            print(f"  [GAP] watch {name}: no rows"); ok = False; continue
+        t = col(head, rows, "t_s")
+        good, span = describe("watch " + name, t, 1.8)
+        if name == "orientation":
+            if not good:
+                print("         (orientation is the watch's sensor fusion: those are skipped updates, not lost measurements)")
+        else:
+            ok &= good
+        if span: spans["watch " + name] = span
+        if name == "accel":
+            mags["watch accel"] = (t, magnitude(head, rows, ["x_g", "y_g", "z_g"]))
+
     if spans:
         a = max(s[0] for s in spans.values())
         b = min(s[1] for s in spans.values())
@@ -251,6 +270,10 @@ def main():
             k = int(fs * 0.5)                      # 0.5 s moving average removed: keeps the motion events
             base = np.convolve(y, np.ones(k) / k, mode="same")
             y = y - base
+            # the moving average is biased within k/2 samples of each end: drop those, or the two edges
+            # (the same in every device) dominate a still recording and every offset reads 0
+            y[:k] = 0.0
+            y[-k:] = 0.0
             return (y - y.mean()) / (y.std() or 1)
 
         ref = prep(*mags[ref_name])
@@ -265,7 +288,16 @@ def main():
                 if c > bestc:
                     best, bestc = L, c
             corr = bestc / len(ref)
-            print(f"    {name} vs {ref_name}: {1000 * best / fs:+.0f} ms (correlation {corr:.2f})")
+            # parabolic interpolation of the correlation peak: the offset to a fraction of the 5 ms grid step
+            frac = 0.0
+            if -maxlag < best < maxlag:
+                def cc(L):
+                    return float(np.dot(ref[max(0, -L):len(ref) - max(0, L)], y[max(0, L):len(y) - max(0, -L)]))
+                c0, cm, cp = cc(best), cc(best - 1), cc(best + 1)
+                den = cm - 2 * c0 + cp
+                if den < 0:
+                    frac = 0.5 * (cm - cp) / den
+            print(f"    {name} vs {ref_name}: {1000 * (best + frac) / fs:+.1f} ms (correlation {corr:.2f})")
 
     print("RESULT: " + ("every file complete, no gaps" if ok else "SOMETHING WAS LOST (see GAP lines)"))
     sys.exit(0 if ok else 1)

@@ -37,7 +37,7 @@ import kotlin.math.max
 
 /**
  * Main screen. Everything needed while recording fits on one screen without scrolling: the phase,
- * the three device kinds (their devices as chips and their live charts, stacked), and one Record
+ * the four device kinds (their devices as chips and their live charts, stacked), and one Record
  * button. While recording, the bottom bar holds the touch lock, Mark and Stop. The Hub does the
  * work; this screen only shows it and passes the taps on.
  */
@@ -84,8 +84,8 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     private lateinit var lockOverlay: FrameLayout
     private lateinit var lockHint: TextView
 
-    /** What a tap on a kind's message line does. */
-    private enum class Action { NONE, SETTINGS, PERMISSION, BLUETOOTH_ON, SCAN }
+    /** What a tap on a kind's message line does. WATCH_TAB: Settings opened on the Watch tab (how to start the watch app). */
+    private enum class Action { NONE, SETTINGS, PERMISSION, BLUETOOTH_ON, SCAN, WATCH_TAB }
 
     private class LogLine(val text: String, val warn: Boolean)
     private val logLines = ArrayList<LogLine>()
@@ -126,7 +126,12 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
 
         //header: name, phase, recordings, settings
         val header = kit.row()
-        header.addView(kit.title("Triple Recorder", 23f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, kit.lp(0, wrap, 1f))
+        header.addView(kit.title("Quadruple Recorder", 23f).apply {
+            maxLines = 1
+            //the longer name since 1.4: shrink to fit the row (down to 16 sp) before it is cut short
+            setAutoSizeTextTypeUniformWithConfiguration(16, 23, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            ellipsize = TextUtils.TruncateAt.END
+        }, kit.lp(0, wrap, 1f))
         phaseChip = kit.row().apply { setPadding(px(10), px(6), px(12), px(6)) }
         phaseDot = PulseDot(this, kit)
         phaseChip.addView(phaseDot, kit.lp(px(10), px(10)).apply { marginEnd = px(6) })
@@ -149,7 +154,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             setOnClickListener { editTest() }
         }
         sub.addView(testText, kit.lp(0, wrap, 1f))
-        durationTag = kit.tagChip("") { openSettings(0) }.apply {
+        durationTag = kit.tagChip("") { openSettings(SettingsTabs.GENERAL) }.apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setPadding(px(10), px(5), px(10), px(5))
             contentDescription = "Duration; opens Settings"
         }
@@ -170,12 +175,15 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         notice = kit.card(10).apply { visibility = View.GONE; (layoutParams as LinearLayout.LayoutParams).bottomMargin = px(10) }
         col.addView(notice)
 
-        //the three kinds, each its chips and chart; they share the height
+        //the four kinds, each with its chips and chart, share the height. A kind that is off or lists no
+        //device keeps only its header and one line (KindPanel.setChart), so the others get the room.
         val box = kit.column()
-        for (k in Kind.values()) {
+        val kinds = Kind.values()
+        for (k in kinds) {
             val p = KindPanel(this, kit, k, { d, long -> chipTapped(k, d, long) }, { panelTapped(k) })
             panels[k] = p
-            box.addView(p, LinearLayout.LayoutParams(match, 0, 1f).apply { if (k != Kind.PHONE) bottomMargin = px(10) })
+            //a gap below every panel but the last: 8 dp, not 10, since four panels share the height
+            box.addView(p, LinearLayout.LayoutParams(match, 0, 1f).apply { if (k != kinds.last()) bottomMargin = px(8) })
         }
         col.addView(box, kit.lp(match, 0, 1f))
 
@@ -222,8 +230,9 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         Themes.bars(this)
 
         if (savedInstanceState == null) {
-            Hub.info("Triple Recorder ${BuildConfig.VERSION_NAME}. Scan finds the Yost sensors and rings; Connect holds them; Record starts every device at once.")
+            Hub.info("Quadruple Recorder ${BuildConfig.VERSION_NAME}. Scan finds the Yost sensors and rings; Connect holds them; Record starts every device at once.")
             Hub.info("Tap a chip to leave a device out; hold a Yost chip to chart that sensor; tap a chart to remove its mean.")
+            if (Hub.settings().watchOn) Hub.info(WatchHelp.START_LINE)
             askPermissions(firstStart = true)
         }
         //not when the activity is rebuilt after process death: the old launch intent would run its command again
@@ -491,7 +500,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
     }
 
-    private fun engine(k: Kind): DeviceEngine = when (k) { Kind.YOST -> Hub.yost; Kind.RING -> Hub.ring; Kind.PHONE -> Hub.phone }
+    private fun engine(k: Kind): DeviceEngine = when (k) { Kind.YOST -> Hub.yost; Kind.RING -> Hub.ring; Kind.PHONE -> Hub.phone; Kind.WATCH -> Hub.watch }
 
     private fun refresh() {
         if (!Hub.ready) return
@@ -562,7 +571,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     }
 
     private fun showPanel(k: Kind, p: KindPanel, s: AppSettings, phase: Hub.Phase) {
-        val on = when (k) { Kind.YOST -> s.yostOn; Kind.RING -> s.ringOn; Kind.PHONE -> s.phoneOn }
+        val on = when (k) { Kind.YOST -> s.yostOn; Kind.RING -> s.ringOn; Kind.PHONE -> s.phoneOn; Kind.WATCH -> s.watchOn }
         p.setOff(!on)
         if (!on) {
             panelAction[k] = Action.SETTINGS
@@ -575,14 +584,18 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val list = try { e.statuses() } catch (_: Exception) { emptyList() }
         val live = try { e.live() } catch (_: Exception) { null }
         p.setLive(live, s.chartSeconds)
-        val bluetooth = k != Kind.PHONE
+        //no device: one line that says why (the watch is not found by the app's Bluetooth scan), and no chart
+        p.setChart(list.isNotEmpty())
         var action = Action.NONE
-        val msg = if (list.isNotEmpty()) null else when {
-            bluetooth && !btGranted() -> { action = Action.PERMISSION; "Bluetooth permission is off · tap to allow" }
-            bluetooth && !btOn() -> { action = Action.BLUETOOTH_ON; "Bluetooth is off · tap to switch it on" }
-            bluetooth && Hub.scanning -> "searching…"
-            bluetooth -> { action = Action.SCAN; "none found · Scan" }
-            else -> "phone sensors not listed yet"
+        val msg = if (list.isNotEmpty()) null else EmptyPanel.of(k, btGranted(), btOn(), Hub.scanning).let { (text, tap) ->
+            action = when (tap) {
+                EmptyPanel.Tap.NONE -> Action.NONE
+                EmptyPanel.Tap.PERMISSION -> Action.PERMISSION
+                EmptyPanel.Tap.BLUETOOTH_ON -> Action.BLUETOOTH_ON
+                EmptyPanel.Tap.SCAN -> Action.SCAN
+                EmptyPanel.Tap.WATCH_TAB -> Action.WATCH_TAB
+            }
+            text
         }
         panelAction[k] = action
         val liveTitle = live?.let { try { it.title } catch (_: Exception) { "" } } ?: ""
@@ -989,10 +1002,11 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
 
     private fun panelTapped(k: Kind) {
         when (panelAction[k]) {
-            Action.SETTINGS -> openSettings(0)
+            Action.SETTINGS -> openSettings(SettingsTabs.GENERAL)
             Action.PERMISSION -> askPermissions(firstStart = false)
-            Action.BLUETOOTH_ON -> askBluetoothOn()
+            Action.BLUETOOTH_ON -> askBluetoothOn(forWatch = k == Kind.WATCH)
             Action.SCAN -> scan()
+            Action.WATCH_TAB -> openSettings(SettingsTabs.WATCH)
             else -> {}
         }
     }
@@ -1002,7 +1016,14 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val short = shortName(k, d.name)
         if (k == Kind.YOST && (long || !idle)) {
             try { Hub.yost.showLive(d.id) } catch (_: Exception) {}
-            say("The Yost chart shows $short.", Pal.YOST)
+            val now = try { Hub.yost.charts(d.id) } catch (_: Exception) { true }
+            val recording = try { Hub.yost.recordingOpen } catch (_: Exception) { !idle }
+            say(when {
+                now -> "The Yost chart shows $short."
+                recording -> "$short cannot be charted while it records: only the charted sensor keeps its link."
+                !d.chosen -> "$short is left out. Tap its chip to take it in, then press Connect to chart it."
+                else -> "$short is charted from the next Connect."
+            }, Pal.YOST)
             requestRefresh()
             return
         }
@@ -1015,7 +1036,10 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
 
     private fun scan() {
         val s = Hub.settings()
-        if (!s.yostOn && !s.ringOn) { say("Yost and ring are both off in Settings: nothing to scan for."); return }
+        if (!s.yostOn && !s.ringOn) {
+            say("Yost and ring are both off in Settings: nothing to scan for." + if (s.watchOn) " " + WatchHelp.NO_SCAN else "")
+            return
+        }
         if (!btGranted()) { askPermissions(firstStart = false); return }
         val why = Hub.scan(this)
         if (why != null) {
@@ -1228,7 +1252,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val btMissing = btPermissions().filter { it in missing }
         val askedBefore = uiPrefs.getBoolean("asked_bt", false)
         if (!firstStart && askedBefore && btMissing.isNotEmpty() && btMissing.none { shouldShowRequestPermissionRationale(it) }) {
-            say("Allow \"Nearby devices\" for Triple Recorder in the app's settings: Permissions.")
+            say("Allow \"Nearby devices\" for Quadruple Recorder in the app's settings: Permissions.")
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) } catch (_: Exception) {}
             return
         }
@@ -1239,21 +1263,27 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (!btGranted()) {
+            //the watch link runs through Google Play services and the watch app: it needs no app permission
             Hub.warning("Bluetooth (\"Nearby devices\") permission refused: the app cannot find or connect the Yost sensors and the ring. " +
-                "The phone's own sensors still work. Tap the Yost or ring card to ask again.")
-            say("Without the Nearby devices permission the app cannot reach the Yost sensors or the ring. The phone sensors still work.")
+                "The phone's own sensors and the watch still work. Tap the Yost or ring card to ask again.")
+            say("Without the Nearby devices permission the app cannot reach the Yost sensors or the ring. The phone sensors and the watch still work.")
         } else Hub.info("Bluetooth permission granted.")
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             Hub.info("Notifications are off: recordings still run with the screen off, but no notification shows them.")
         refresh()
     }
 
-    private fun askBluetoothOn() {
+    /**
+     * Ask Android to switch Bluetooth on. Without the Nearby devices permission (Android 12 and later) the request
+     * throws, and the user is told to do it by hand. [forWatch]: the watch card asked. The watch needs neither Scan
+     * nor that permission, so its hint names neither.
+     */
+    private fun askBluetoothOn(forWatch: Boolean = false) {
         try {
             @Suppress("MissingPermission")
             startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
         } catch (_: Exception) {
-            say("Switch Bluetooth on in the quick settings, then Scan.")
+            say(if (forWatch) WatchHelp.BLUETOOTH_BY_HAND else "Switch Bluetooth on in the quick settings, then Scan.")
         }
     }
 }

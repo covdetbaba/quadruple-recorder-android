@@ -25,8 +25,8 @@ import android.widget.TextView
 /**
  * The app's colours, from the palette in use (Settings > General > Theme; [Themes.apply] picks it before
  * a screen is built). Dark "field night" look or a light one: one accent per device kind (Yost blue,
- * ring mint, phone violet) so a glance tells which card, chart or setting belongs to which device, and
- * one colour per state (ready mint, busy blue, warn amber, error and recording red).
+ * ring mint, phone violet, watch pink) so a glance tells which card, chart or setting belongs to which
+ * device, and one colour per state (ready mint, busy blue, warn amber, error and recording red).
  */
 object Pal {
     @Volatile private var p: Palette = Palettes.DARK
@@ -48,6 +48,7 @@ object Pal {
     val YOST: Int get() = p.yost
     val RING: Int get() = p.ring
     val PHONE: Int get() = p.phone
+    val WATCH: Int get() = p.watch
 
     val MINT: Int get() = p.mint        //ready
     val BLUE: Int get() = p.blue        //busy: connecting, starting, saving
@@ -63,7 +64,7 @@ object Pal {
 
     fun alpha(c: Int, a: Int) = (c and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
 
-    fun accent(k: Kind) = when (k) { Kind.YOST -> YOST; Kind.RING -> RING; Kind.PHONE -> PHONE }
+    fun accent(k: Kind) = when (k) { Kind.YOST -> YOST; Kind.RING -> RING; Kind.PHONE -> PHONE; Kind.WATCH -> WATCH }
 
     fun tone(t: Tone) = when (t) {
         Tone.OFF -> MUTED
@@ -412,8 +413,12 @@ object Num {
     }
 }
 
-/** Short names for the device chips: "0716" for YL-TSS-0716. */
+/** Short names for the device chips: "0716" for YL-TSS-0716, "Galaxy Watch7" for Galaxy Watch7 (TG5L). */
 fun shortName(k: Kind, name: String): String = when (k) {
     Kind.YOST -> name.substringAfterLast('-').ifEmpty { name }.take(10)
-    else -> if (name.length > 16) name.take(15) + "…" else name
+    else -> {
+        //the watch's model code in brackets would push its name past the chip's 16 characters
+        val n = if (k == Kind.WATCH) name.substringBefore(" (").trim().ifEmpty { name } else name
+        if (n.length > 16) n.take(15) + "…" else n
+    }
 }

@@ -14,6 +14,13 @@ import java.util.Locale
  */
 object History {
     const val MAX = 100
+    /**
+     * Said of an unfinished session whose watch file never reached the phone. The watch app keeps its 20 newest
+     * recordings that the phone has not fetched, so an older one may be gone. One still there can be fetched later
+     * ([triple.recorder.watch.WatchEngine.fetchKept]): its CSV files go into this session's folder.
+     */
+    const val WATCH_KEPT = "The watch recording of it may still be on the watch (the watch app keeps its 20 newest recordings " +
+        "that the phone has not fetched). " + triple.recorder.watch.WatchText.KEPT_HINT
 
     class Entry(
         val name: String,
@@ -135,6 +142,11 @@ object History {
         val hasSynced: Boolean,
         /** System.currentTimeMillis() of the newest file (0: none). */
         val newestFileMs: Long,
+        /**
+         * raw/watch/ holds a CSV file. The fetched watch file may lie in raw/watch/ while the phone checks and
+         * converts it. The watch deletes its copy only after that, so other files there do not count.
+         */
+        val watchCsv: Boolean = false,
     ) {
         /** The app stopped while it wrote the synchronized files: synced/ is incomplete and must not be copied. */
         val syncInterrupted: Boolean get() = text?.syncPending == true
@@ -144,13 +156,18 @@ object History {
         val devices: List<String> get() = text?.devices?.takeIf { it.isNotEmpty() } ?: rawKinds
         /** The Yost sensors took part but none of their files was downloaded: the recordings are on the sensors only. */
         val yostOnSensors: Boolean get() = Kind.YOST.label in devices && Kind.YOST.label !in rawKinds
+        /** The watch took part but none of its CSV files was written: the recording can only be on the watch. */
+        val watchOnWatch: Boolean get() = Kind.WATCH.label in devices && !watchCsv
 
         companion object {
             fun read(dir: File): Leftover {
                 val text = try { File(dir, "session.txt").takeIf { it.isFile }?.readText()?.let { SessionText.parse(it) } } catch (_: Exception) { null }
                 val raw = Kind.values().filter { k -> hasFiles(File(dir, "raw/${k.folder}")) }.map { it.label }
                 val newest = try { dir.walkTopDown().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L } catch (_: Exception) { 0L }
-                return Leftover(dir.name, text, raw, countMarks(File(dir, "raw/markers.csv")), hasFiles(File(dir, "synced")), newest)
+                val watchCsv = try {
+                    File(dir, "raw/${Kind.WATCH.folder}").walkTopDown().any { it.isFile && it.name.endsWith(".csv", ignoreCase = true) }
+                } catch (_: Exception) { false }
+                return Leftover(dir.name, text, raw, countMarks(File(dir, "raw/markers.csv")), hasFiles(File(dir, "synced")), newest, watchCsv)
             }
 
             private fun hasFiles(d: File) = try { d.isDirectory && d.walkTopDown().any { it.isFile } } catch (_: Exception) { false }
@@ -172,8 +189,11 @@ object History {
 
     /** Why a device of an unfinished session has no verdict. */
     fun unfinishedSummary(label: String, left: Leftover): String =
-        "not checked: the app stopped before the end of saving" +
-            if (label == Kind.YOST.label && left.yostOnSensors) "; the recordings are on the sensors (/DATA)" else ""
+        "not checked: the app stopped before the end of saving" + when {
+            label == Kind.YOST.label && left.yostOnSensors -> "; the recordings are on the sensors (/DATA)"
+            label == Kind.WATCH.label && left.watchOnWatch -> ", and the recording may still be on the watch"
+            else -> ""
+        }
 
     /**
      * The entry of a session the recovery copied to Documents/[folder]/[name]. [old] is the entry its save left when

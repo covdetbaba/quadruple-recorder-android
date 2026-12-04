@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The capability the phone app looks for (WatchLink.CAPABILITY): it finds this watch by it. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@array/android_wear_capabilities">
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>triple_recorder_watch</item>
+    </string-array>
+</resources>

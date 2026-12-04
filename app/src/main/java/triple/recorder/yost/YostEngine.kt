@@ -55,6 +55,16 @@ private class PrefsStore(private val ctx: Context) : YostStore {
  * Record (connect, set up, start, let go) and reconnected at Stop; the shown sensor is held all
  * along for the chart (one extra link).
  *
+ * A Galaxy Watch taking part ([watchTakesPart], decided at Connect): the same batch path, whatever
+ * the number of sensors, so only the chart's sensor is held between recordings. The sensors' own
+ * firmware keeps every held link at a 30 ms interval (it renegotiates any longer one within about
+ * 4 s), and on the Galaxy A26 13 such links next to the ring starved the watch's classic Bluetooth
+ * link until it timed out (supervision timeout at full signal strength). At Connect, Record and Stop no more
+ * than [watchLinks] sensors are then checked, started, stopped or downloaded at once, next to the chart's
+ * held link (which is not counted). With 12 at a time the watch link timed out during the download in 1 of
+ * 7 recordings, and with all 13 at once in 9 of 10. Measured on 2026-12-03 and 2026-12-04: see docs/TESTS.md.
+ * Record then took 26 to 34 s instead of about 5 s to start 13 sensors.
+ *
  * Clock: every sensor's clock is set to the session time (microseconds since Record) and then
  * measured against the phone's clock at the start and again just before the stop; the CSV time
  * column is the sensor's timestamp mapped through both (offset and drift, see ClockFit).
@@ -101,6 +111,8 @@ class YostEngine internal constructor(
     internal var stepOpenMs = 10_000L
     /** Connection attempts at Connect (a switched-off sensor should not hold Connect for minutes). */
     internal var checkAttempts = 3
+    /** Sensors checked, started, stopped or downloaded at once while the watch takes part, next to the chart's held link (measured, see the class comment). */
+    internal var watchLinks = 12
 
     private val recEvents = object : RecorderEvents {
         override fun info(text: String) = events.info(text)
@@ -124,6 +136,15 @@ class YostEngine internal constructor(
     @Volatile private var disconnectPending = false
     /** Links are held: every chosen sensor (no more than maxLinks at the last Connect), or only the chart's (more). */
     @Volatile private var holding = false
+    /**
+     * Whether a Galaxy Watch takes part in Record (set by the Hub). It is asked at Connect: while the watch
+     * takes part only the chart's sensor is held between recordings (see the class comment).
+     */
+    @Volatile internal var watchTakesPart: () -> Boolean = { false }
+    /** The watch took part at the last Connect: only the chart's sensor is held and [watchLinks] applies (kept until the next Connect or Disconnect). */
+    @Volatile private var chartOnlyForWatch = false
+    /** ...and the watch is the only reason for it (no more sensors than links). Chooses the texts. */
+    @Volatile private var watchIsTheReason = false
     @Volatile private var preview = false
     /** The sensor the user asked to chart (shownUnit() says which one is charted). */
     @Volatile private var shownId: String? = null
@@ -135,6 +156,10 @@ class YostEngine internal constructor(
     @Volatile private var sessionUnits: List<SensorUnit> = emptyList()
     /** Every sensor of the recording was held at Record (not more sensors than links). */
     @Volatile private var sessionHeld = false
+    /** The recording started without held links because the watch took part: [watchLinks] applies. */
+    @Volatile private var sessionWatchCap = false
+    /** ...and the watch was the only reason (not the link limit). Chooses the texts. */
+    @Volatile private var sessionForWatch = false
     @Volatile private var sessionSettings = YostSettings()
     /** The one sensor whose link stays open while recording (the live chart's); null = none. */
     @Volatile private var sessionShown: SensorUnit? = null
@@ -195,6 +220,12 @@ class YostEngine internal constructor(
 
     private fun maxLinks(st: YostSettings) = st.maxLinks.coerceIn(1, 20)
 
+    private fun watchNow(): Boolean = try { watchTakesPart() } catch (_: Throwable) { false }
+
+    /** Sensors connected at once when they are started, stopped or downloaded without held links. */
+    private fun batchCap(st: YostSettings, forWatch: Boolean) =
+        if (forWatch) minOf(maxLinks(st), watchLinks.coerceAtLeast(1)) else maxLinks(st)
+
     /** High connection priority (true) or balanced (false); links that cannot choose ignore it. */
     private fun fast(u: SensorUnit, on: Boolean) { try { u.link?.fast(on) } catch (_: Exception) {} }
 
@@ -250,9 +281,16 @@ class YostEngine internal constructor(
         }
         shownId = id
         if (holding && !u.held && u.chosen)
-            events.info("${u.name} is charted from the next Connect: with more sensors than links only the chart's sensor is held.")
+            events.info("${u.name} is charted from the next Connect: " +
+                (if (watchIsTheReason) "while the Galaxy Watch takes part" else "with more sensors than links") + " only the chart's sensor is held.")
         changed()
     }
+
+    /** The chart reads this sensor now (false: it is charted from the next Connect, or not while recording). */
+    fun charts(id: String): Boolean = shownUnit()?.ref?.id == id
+
+    /** A recording of the Yost sensors is open (started and not yet saved). */
+    val recordingOpen: Boolean get() = session != null
 
     override fun setPreview(on: Boolean) {
         preview = on
@@ -313,19 +351,28 @@ class YostEngine internal constructor(
         val cap = maxLinks(st)
         val list = all()
         val chosen = list.filter { it.chosen }.sortedBy { it.name }
-        val holdAll = chosen.size in 1..cap
+        //A watch taking part: only the chart's sensor is held (the watch's Bluetooth link needs the radio time)
+        val forWatch = chosen.size >= 2 && watchNow()     //also with more sensors than links: the watch's cap applies
+        chartOnlyForWatch = forWatch
+        watchIsTheReason = forWatch && chosen.size <= cap
+        val holdAll = chosen.size in 1..cap && !forWatch
+        //Sensors connected at once during the check (no more than the watch's cap while it takes part)
+        val atOnce = batchCap(st, forWatch)
         //More sensors than links: only the chart's sensor is held (one extra link)
         val chart = if (holdAll || chosen.isEmpty()) null else chosen.firstOrNull { it.ref.id == shownId } ?: chosen.first()
         fun keep(u: SensorUnit) = holdAll || u === chart
-        //Let go of what should no longer be held (left out, or now more sensors than links)
+        //Let go of what should no longer be held (left out, or now more sensors than links or a watch)
         val drop = list.filter { it.held && (!it.chosen || !keep(it)) }
-        if (drop.isNotEmpty()) pool(drop, cap) { release(it, st) }
+        if (drop.isNotEmpty()) pool(drop, atOnce) { release(it, st) }
         if (chosen.isEmpty()) { holding = false; return }
         if (!holdAll) holding = false
         Thread.sleep(settleMs)
-        events.info("Checking ${chosen.size} Yost sensor(s)" +
-            if (holdAll) "; their links are held." else "; more than $cap, so they are let go again and started in batches at Record " +
-                "(${chart?.name} stays connected for the chart).")
+        events.info("Checking ${chosen.size} Yost sensor(s)" + when {
+            holdAll -> "; their links are held."
+            watchIsTheReason -> "; the Galaxy Watch takes part, so they are let go again and connected again at Record to start " +
+                "(${chart?.name} stays connected for the chart): more held links leave the watch's Bluetooth link too little radio time."
+            else -> "; more than $cap, so they are let go again and started in batches at Record (${chart?.name} stays connected for the chart)."
+        })
         for (u in chosen) { u.state = "checking"; u.error = null; u.checked = false }
         changed()
         fun checkOne(u: SensorUnit) {
@@ -355,14 +402,14 @@ class YostEngine internal constructor(
             }
             changed()
         }
-        pool(chosen, cap) { checkOne(it) }
+        pool(chosen, atOnce) { checkOne(it) }
         //Android now and then refuses a connection (status 133) even to a near, charged sensor: one more round
         //for those after a short pause, so a field test does not need a second Connect (seen with 13 sensors)
         val again = chosen.filter { !it.checked && !cancelJob }
         if (again.isNotEmpty()) {
             events.info("Yost: trying ${again.joinToString { it.name }} once more.")
             Thread.sleep(2000)
-            pool(again, cap) { checkOne(it) }
+            pool(again, atOnce) { checkOne(it) }
         }
         val ok = chosen.filter { it.checked }
         try { mergeIntoSettings(ok) } catch (e: Exception) { events.warning("Yost: could not save what the sensors reported (${e.message}).") }
@@ -376,7 +423,7 @@ class YostEngine internal constructor(
             val blocked = st2.checkedWrites().second
             if (blocked.isNotEmpty()) events.warning("Yost settings not written (they belong to the app or would change the sensor for good): ${blocked.joinToString()}.")
             val held = ok.filter { it.held }
-            pool(held, cap) { armHeld(it, st2) }
+            pool(held, atOnce) { armHeld(it, st2) }
             if (holdAll && ok.all { it.ready }) events.info("Yost: ${ok.size} sensor(s) ready; Record starts them at once.")
         }
     }
@@ -444,6 +491,8 @@ class YostEngine internal constructor(
     override fun disconnect() {
         if (phase != Phase.IDLE) return
         holding = false
+        chartOnlyForWatch = false
+        watchIsTheReason = false
         cancelJob = true
         disconnectPending = true
         spawn("yost-disconnect") {
@@ -741,8 +790,8 @@ class YostEngine internal constructor(
         val unchecked = list.filter { !it.checked }
         if (unchecked.isNotEmpty()) return "press Connect first (${unchecked.joinToString { it.name }} not checked yet)"
         val held = list.count { it.held }
-        //All held (no more than the link limit), or at most the chart's one (more)
-        if (list.size <= maxLinks(st)) { if (held != list.size) return "the chosen sensors changed: press Disconnect and Connect" }
+        //All held (no more than the link limit, no watch at Connect), or at most the chart's one
+        if (list.size <= maxLinks(st) && !chartOnlyForWatch) { if (held != list.size) return "the chosen sensors changed: press Disconnect and Connect" }
         else if (held > 1) return "more sensors chosen than the link limit: press Disconnect and Connect"
         for (u in list) {
             val p = Channels.problems(listOf(Channels.TIMESTAMP) + st.slotsFor(u.name))
@@ -770,6 +819,8 @@ class YostEngine internal constructor(
             sessionSettings = st
             sessionUnits = list
             sessionHeld = held.size == list.size
+            sessionWatchCap = !sessionHeld && chartOnlyForWatch
+            sessionForWatch = !sessionHeld && watchIsTheReason
             sessionShown = shown
             session = s
             stopping = false
@@ -779,8 +830,15 @@ class YostEngine internal constructor(
             phase = Phase.STARTING
             val blocked = st.checkedWrites().second
             if (blocked.isNotEmpty()) events.warning("Yost settings not written (they belong to the app or would change the sensor for good): ${blocked.joinToString()}.")
+            //The watch was switched on or off after Connect: this recording runs as Connect left it
+            val watch = watchNow()
+            if (watch && sessionHeld && list.size > 1)
+                events.info("Yost: the Galaxy Watch takes part but every Yost link is held (it was not taking part at Connect). " +
+                    "Press Disconnect and Connect before the next recording, so that only the chart's sensor is held and the watch's Bluetooth link keeps its radio time.")
+            if (!watch && sessionForWatch)
+                events.info("Yost: the Galaxy Watch no longer takes part; press Disconnect and Connect before the next recording to hold every Yost link again (Record then starts them in a few seconds).")
             events.info("Yost: starting ${list.size} sensor(s) at ${YostSettings.fmt(st.hz)} Hz, recording onboard" +
-                (if (sessionHeld) "" else ", ${maxLinks(st)} at a time") + "; while recording " +
+                (if (sessionHeld) "" else ", ${minOf(batchCap(st, sessionWatchCap), list.count { !it.held })} at a time") + "; while recording " +
                 when {
                     shown == null -> "every link is closed until Stop."
                     list.size == 1 -> "its link stays open for the chart."
@@ -790,7 +848,7 @@ class YostEngine internal constructor(
             for (u in all().filter { !it.chosen && (it.held || it.link != null) }) addWorker(spawn("yost-release-${u.name}") { release(u, st) })
             for (u in held) addStarter(spawn("yost-start-${u.name}") { startHeld(u, st, keep = u === shown) })
             val batch = list.filter { !it.held }
-            if (batch.isNotEmpty()) addStarter(spawn("yost-start") { pool(batch, maxLinks(st)) { startReleased(it, st) } })
+            if (batch.isNotEmpty()) addStarter(spawn("yost-start") { pool(batch, batchCap(st, sessionWatchCap)) { startReleased(it, st) } })
         }
         changed()
         return null
@@ -1103,7 +1161,7 @@ class YostEngine internal constructor(
         requestStop()
         val list = sessionUnits
         val st = sessionSettings
-        val cap = maxLinks(st)
+        val cap = batchCap(st, sessionWatchCap)
         val dir = s.folder(Kind.YOST)
         try {
             joinWorkers(progress)
@@ -1318,7 +1376,7 @@ class YostEngine internal constructor(
     }
 
     private fun infoHeader(st: YostSettings): String = buildString {
-        appendLine("Yost TSS-3 IMUs - Triple Recorder")
+        appendLine("Yost TSS-3 IMUs - Quadruple Recorder")
         appendLine()
         appendLine("FILES (this folder, raw/yost/ of the session)")
         appendLine("  <sensor>.csv  one per sensor; comma separated; the first line names the columns")
@@ -1365,7 +1423,9 @@ class YostEngine internal constructor(
     private fun detailsText(list: List<SensorUnit>, out: List<Written>, st: YostSettings, lossless: Boolean): String = buildString {
         val shown = sessionShown
         appendLine("Yost: " + (if (lossless) "lossless" else "NOT lossless") + "; " +
-            (if (sessionHeld) "links held between recordings" else "more sensors than links (${maxLinks(st)}): started in batches") +
+            (if (sessionHeld) "links held between recordings"
+             else if (sessionForWatch) "only the chart's link held between recordings (the Galaxy Watch took part): the others were connected again at Record to start"
+             else "more sensors than links (${maxLinks(st)}): started in batches") +
             "; while recording " + (shown?.let { "only ${it.name}'s link stayed open (live chart)" } ?: "every link was closed") +
             ", the others were reconnected at Stop" +
             "; rate ${YostSettings.fmt(st.hz)} Hz" + (if (st.tareAtStart) "; tared at Record" else "") +

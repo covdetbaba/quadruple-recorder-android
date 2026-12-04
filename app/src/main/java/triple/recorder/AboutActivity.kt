@@ -19,13 +19,13 @@ import android.widget.ScrollView
  */
 class AboutActivity : Activity() {
     companion object {
-        const val REPO = "https://github.com/covdetbaba/triple-recorder-android"
+        const val REPO = "https://github.com/covdetbaba/quadruple-recorder-android"
         const val OWNER = "https://github.com/covdetbaba"
         const val COPYRIGHT = "© 2026 Jovdat Babazade. All rights reserved."
         const val LICENSE_SHORT = "Proprietary software. The source code is public for reading and checking only. No use, " +
             "copying, modification or distribution without the author's written permission. Data you record belong to you."
         /** How LICENSE section 5 asks results to be cited. */
-        const val CITE = "Triple Recorder, J. Babazade, 2026"
+        const val CITE = "Quadruple Recorder, J. Babazade, 2026"
     }
 
     private lateinit var kit: Kit
@@ -56,16 +56,16 @@ class AboutActivity : Activity() {
         //the app
         val hero = kit.card(18)
         val dots = kit.row()
-        for ((i, c) in listOf(Pal.YOST, Pal.RING, Pal.PHONE).withIndex())
+        for ((i, c) in listOf(Pal.YOST, Pal.RING, Pal.PHONE, Pal.WATCH).withIndex())
             dots.addView(View(this).apply { background = kit.rounded(c, 5) }, kit.lp(px(10), px(10)).apply { if (i > 0) marginStart = px(6) })
         hero.addView(dots)
-        hero.addView(kit.title("Triple Recorder", 24f).apply { setPadding(0, px(12), 0, 0) })
+        hero.addView(kit.title("Quadruple Recorder", 24f).apply { setPadding(0, px(12), 0, 0) })
         hero.addView(kit.text(13f, Pal.TEXT2, Faces.MONO).apply {
             text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" + (if (BuildConfig.DEBUG) " · debug build" else "")
             setPadding(0, px(6), 0, 0)
         })
         hero.addView(kit.text(13.5f, Pal.TEXT2).apply {
-            text = "One Record button for 13 Yost IMUs, a COLMI ring and this phone's own sensors, on one clock."
+            text = "One Record button for 13 Yost IMUs, a COLMI ring, this phone's own sensors and a Galaxy Watch, on one clock."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         page.addView(hero)
@@ -85,17 +85,22 @@ class AboutActivity : Activity() {
         val data = section(page, "Your data", Pal.PHONE)
         data.addView(kit.text(13.5f, Pal.TEXT2).apply {
             text = "Recordings stay on this phone, in Documents, until you share them. The app has no internet access and " +
-                "sends nothing anywhere. Bluetooth is used only to reach the sensors and the ring; it never derives your location."
+                "sends nothing anywhere. Bluetooth is used only to reach the sensors and the ring; it never derives your location. " +
+                "The Galaxy Watch is reached through Google Play services on the phone and the watch (the Wearable Data Layer), " +
+                "which carries the watch app's recording to this phone."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
 
         //third-party notices: the rows of THIRD_PARTY_NOTICES.md
         val third = section(page, "Third-party notices", Pal.YOST)
         third.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "Kotlin on the Android SDK. The only third-party code inside the app is the Kotlin standard library and the " +
-                "small JetBrains annotations library it brings with it (both JetBrains, Apache License 2.0). The app, and the " +
-                "ring firmware it expects, were written from what these authors published about the devices. Their work " +
-                "remains theirs, and none of their code is copied."
+            text = "Kotlin on the Android SDK. The third-party code inside the phone app and the watch app is the Kotlin " +
+                "standard library and the small JetBrains annotations library it brings with it (both JetBrains, Apache " +
+                "License 2.0), and the Google Play services Wearable library with the libraries it brings with it (Google: " +
+                "Play services under the Android Software Development Kit License, AndroidX under the Apache License 2.0). " +
+                "The apps use the Google libraries only for the link between the phone and the Galaxy Watch. The app, and " +
+                "the ring firmware it expects, were written from what the authors listed below published about the " +
+                "devices. Their work remains theirs, and none of their code is copied."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         sourcesBox = kit.column()
@@ -104,7 +109,7 @@ class AboutActivity : Activity() {
             kit.lp(kit.wrap, kit.wrap).apply { topMargin = px(14) })
 
         //links
-        page.addView(kit.linkRow(Glyph.Kind.SHARE, "Source code (public, reading only)", "github.com/covdetbaba/triple-recorder-android · hold to copy") {
+        page.addView(kit.linkRow(Glyph.Kind.SHARE, "Source code (public, reading only)", "github.com/covdetbaba/quadruple-recorder-android · hold to copy") {
             open(REPO)
         }.apply {
             setOnLongClickListener { copy(REPO); true }

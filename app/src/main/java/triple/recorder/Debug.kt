@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import triple.recorder.phone.PhoneSettings
 import triple.recorder.ring.RingSettings
+import triple.recorder.watch.WatchSettings
 import triple.recorder.yost.YostSettings
 
 /**
@@ -17,6 +18,8 @@ import triple.recorder.yost.YostSettings
  *   ... --es cmd recover                            (copy out a session left in the app's storage now)
  *   ... --es cmd choose --es id AA:BB:.. --es on 0|1
  *   ... --es cmd set --es values "app.duration=0;yost.hz=100;phone.rate=500;ring.rate=100"
+ *       (the watch: app.watch=0|1, watch.rate, watch.accel, watch.gyro, watch.orientation, watch.acceluncal,
+ *       watch.gyrouncal, watch.orient=game|rotation, watch.chart=accel|gyro|orientation)
  *   ... --es cmd cue --es name tick | count_end | go | stop | alert   (play one start/stop cue, or an alert)
  *
  * The commands and the app's own log lines go to the logcat tag TRIPLE. The Bluetooth layers that the commands
@@ -65,6 +68,7 @@ object Debug {
         val yost = YostSettings.load(ctx)
         val phone = PhoneSettings.load(ctx)
         val ring = RingSettings.load(ctx)
+        val watch = WatchSettings.load(ctx)
         for (kv in values.split(';')) {
             val eq = kv.indexOf('='); if (eq <= 0) continue
             val k = kv.substring(0, eq).trim(); val v = kv.substring(eq + 1).trim()
@@ -73,6 +77,7 @@ object Debug {
                 "app.yost" -> app.yostOn = v == "1"
                 "app.ring" -> app.ringOn = v == "1"
                 "app.phone" -> app.phoneOn = v == "1"
+                "app.watch" -> app.watchOn = v == "1"
                 "app.test" -> app.testName = v
                 "app.run" -> app.runNumber = (v.toIntOrNull() ?: bad(k, v))
                 "app.sync" -> app.syncOn = v == "1"
@@ -94,11 +99,20 @@ object Debug {
                 "ring.optical" -> ring.saveOptical = v == "1"
                 "ring.packets" -> ring.savePackets = v == "1"
                 "ring.pausehr" -> ring.pauseHr = v == "1"
+                "watch.rate" -> watch.rateHz = (v.toDoubleOrNull()?.takeIf { it > 0 } ?: bad(k, v))
+                "watch.accel" -> watch.accel = v == "1"
+                "watch.gyro" -> watch.gyro = v == "1"
+                "watch.orientation" -> watch.orientation = v == "1"
+                "watch.acceluncal" -> watch.accelUncal = v == "1"
+                "watch.gyrouncal" -> watch.gyroUncal = v == "1"
+                "watch.orient" -> watch.orientationType = (v.takeIf { it == "game" || it == "rotation" } ?: bad(k, v))
+                "watch.chart" -> watch.chart = (v.takeIf { it == "accel" || it == "gyro" || it == "orientation" } ?: bad(k, v))
                 else -> { Hub.warning("debug set: unknown key $k"); continue }
             } } catch (e: IllegalArgumentException) { Hub.warning(e.message ?: "debug set: bad value for $k"); continue }
             Log.i(TAG, "[DEBUG] set $k=$v")
         }
         AppSettings.save(ctx, app); YostSettings.save(ctx, yost); PhoneSettings.save(ctx, phone); RingSettings.save(ctx, ring)
+        WatchSettings.save(ctx, watch)
         Hub.changed()
     }
 

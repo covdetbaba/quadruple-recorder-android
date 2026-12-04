@@ -3,7 +3,7 @@ package triple.recorder
 import java.io.File
 
 /**
- * What every device type (Yost IMUs, the Colmi ring, the phone's own sensors) offers the Hub and
+ * What every device type (Yost IMUs, the Colmi ring, the phone's own sensors, the Galaxy Watch) offers the Hub and
  * the screen. The Hub only talks to [DeviceEngine]; each engine hides its own protocol.
  *
  * One clock for everything: SystemClock.elapsedRealtimeNanos(). Time zero of a recording is
@@ -14,6 +14,7 @@ enum class Kind(val label: String, val folder: String) {
     YOST("Yost IMUs", "yost"),
     RING("Ring", "ring"),
     PHONE("Phone", "phone"),
+    WATCH("Watch", "watch"),
 }
 
 /** How a device is doing, as a colour on the screen. */

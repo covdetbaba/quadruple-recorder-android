@@ -10,13 +10,15 @@ import android.view.WindowInsetsController
 /**
  * One set of the app's colours. [Pal] reads the one in use; [Palettes] holds the dark "field night" look
  * and a light one for bright daylight. Both keep one accent per device kind (Yost blue, ring mint, phone
- * violet); the light set uses deeper shades of them so they stay readable on a white card.
+ * violet, watch pink); the light set uses deeper shades of them so they stay readable on a white card.
  */
 class Palette(
     val dark: Boolean,
     val bg: Int, val surface: Int, val surface2: Int, val surface3: Int, val outline: Int, val grid: Int,
     val text: Int, val text2: Int, val muted: Int,
     val yost: Int, val ring: Int, val phone: Int,
+    /** The Galaxy Watch: a pink, apart in hue from the other kinds and from the state colours (see ThemeTest). */
+    val watch: Int,
     val mint: Int, val blue: Int, val amber: Int, val red: Int,
     /** Accent of choices that belong to no device (the General tab). */
     val neutral: Int,
@@ -35,7 +37,7 @@ object Palettes {
         bg = c(0xFF0B0E13), surface = c(0xFF131822), surface2 = c(0xFF1A202B), surface3 = c(0xFF222937),
         outline = c(0xFF262E3B), grid = c(0xFF1F2632),
         text = c(0xFFE9EDF3), text2 = c(0xFFA4AEBC), muted = c(0xFF6B7586),
-        yost = c(0xFF5AA9FF), ring = c(0xFF3DDBB4), phone = c(0xFFB79CFF),
+        yost = c(0xFF5AA9FF), ring = c(0xFF3DDBB4), phone = c(0xFFB79CFF), watch = c(0xFFFF5CC8),
         mint = c(0xFF3DDBB4), blue = c(0xFF5AA9FF), amber = c(0xFFF5B544), red = c(0xFFFF4D5E),
         neutral = c(0xFFDDE3EA), onAccent = c(0xFF0B0E13),
         thumbOff = c(0xFFB8C0CC), trackOff = c(0xFF262E3B),
@@ -47,7 +49,7 @@ object Palettes {
         bg = c(0xFFF3F5F9), surface = c(0xFFFFFFFF), surface2 = c(0xFFF0F3F7), surface3 = c(0xFFE6EAF0),
         outline = c(0xFFD6DCE5), grid = c(0xFFE8ECF2),
         text = c(0xFF121821), text2 = c(0xFF4A5466), muted = c(0xFF687386),
-        yost = c(0xFF1D6FD8), ring = c(0xFF0A8466), phone = c(0xFF7250D8),
+        yost = c(0xFF1D6FD8), ring = c(0xFF0A8466), phone = c(0xFF7250D8), watch = c(0xFFC8128C),
         mint = c(0xFF0A8466), blue = c(0xFF1D6FD8), amber = c(0xFF9E6300), red = c(0xFFD42A3C),
         neutral = c(0xFF3B4556), onAccent = c(0xFFFFFFFF),
         thumbOff = c(0xFFFFFFFF), trackOff = c(0xFFBFC6D1),

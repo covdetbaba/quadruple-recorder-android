@@ -1,5 +1,5 @@
 """
-Write synced/all_data.csv for a Triple Recorder session made before the app wrote it (before 1.3.4).
+Write synced/all_data.csv for a Quadruple Recorder session made before the app wrote it (before 1.3.4).
     python make_all_data.py <session folder> [<session folder> ...] [--force]
 
 all_data.csv puts every column of every device file in synced/ side by side, on the same rows:

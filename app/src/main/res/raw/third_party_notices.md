@@ -1,9 +1,13 @@
 # Third-party notices
 
-Triple Recorder is written in Kotlin on the Android SDK. The only third-party code inside the app (APK) is the
-Kotlin standard library and the small JetBrains annotations library it brings with it. Every Kotlin app carries the
-standard library. Both are listed below, and their license text is at the end of this file. The build tools (Android
-Gradle Plugin, Kotlin compiler, Gradle) are not part of the app.
+Quadruple Recorder (named Triple Recorder up to version 1.3.5) consists of a phone app and a watch app, both written in
+Kotlin on the Android SDK. The third-party code inside the two apps (APKs) is the Kotlin standard library with the small
+JetBrains annotations library it brings with it, and the Google Play services Wearable library with the Google Play
+services and AndroidX libraries it brings with it. Every Kotlin app carries the standard library. The Wearable library
+carries the messages and the recorded file between the phone and the watch. All of them are listed below. The Apache
+License text is at the end of this file, and the terms of Google Play services are published by Google at
+https://developer.android.com/studio/terms. The build tools (Android Gradle Plugin, Kotlin compiler, Gradle) are not
+part of the apps.
 
 The sources in the next table were read to learn how the devices talk. No code from them is copied into this
 repository. These authors' work remains theirs, under their own licenses, and the credit to them is part of the
@@ -21,8 +25,10 @@ LICENSE (Section 6): keep it in every copy and fork.
 
 | Component | Author | License | Where |
 |---|---|---|---|
-| Kotlin standard library 1.9.24 | JetBrains s.r.o. and Kotlin Programming Language contributors | Apache License 2.0 | Built into every copy of the app |
-| JetBrains Java Annotations 13.0 (`org.jetbrains:annotations`, published as IntelliJ IDEA Annotations) | JetBrains s.r.o. | Apache License 2.0 | Built into every copy of the app. The Kotlin standard library brings it with it. |
+| Kotlin standard library 1.9.24 | JetBrains s.r.o. and Kotlin Programming Language contributors | Apache License 2.0 | Built into every copy of the phone app and the watch app |
+| JetBrains Java Annotations 13.0 (`org.jetbrains:annotations`, published as IntelliJ IDEA Annotations) | JetBrains s.r.o. | Apache License 2.0 | Built into every copy of the phone app and the watch app. The Kotlin standard library brings it with it. |
+| Google Play services Wearable 18.1.0 (`com.google.android.gms:play-services-wearable`), with Base 18.0.1, Basement 18.0.0 and Tasks 18.0.1 | Google LLC | Android Software Development Kit License (https://developer.android.com/studio/terms) | Built into the phone app and the watch app. It links the two apps over the Wearable Data Layer. |
+| AndroidX libraries that Google Play services brings with it: annotation 1.1.0, arch core-common 2.0.0 and core-runtime 2.0.0, asynclayoutinflater 1.0.0, collection 1.0.0, coordinatorlayout 1.0.0, core 1.2.0, cursoradapter 1.0.0, customview 1.0.0, documentfile 1.0.0, drawerlayout 1.0.0, fragment 1.0.0, interpolator 1.0.0, legacy-support-core-ui 1.0.0, legacy-support-core-utils 1.0.0, lifecycle-common, -livedata, -livedata-core, -runtime and -viewmodel 2.0.0, loader 1.0.0, localbroadcastmanager 1.0.0, print 1.0.0, slidingpanelayout 1.0.0, swiperefreshlayout 1.0.0, versionedparcelable 1.1.0, viewpager 1.0.0 | Google LLC (The Android Open Source Project) | Apache License 2.0 | Built into the phone app and the watch app |
 | Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/`) | The Gradle authors | Apache License 2.0 | This repository, to run the build |
 
 ## Ring firmware and names
@@ -30,7 +36,7 @@ LICENSE (Section 6): keep it in every copy and fork.
 The ring firmware the app expects (Stage H, 1.01.15) is a patched build of the ring maker's own firmware. That
 firmware belongs to its maker; it is not in this repository and this repository's license does not cover it.
 
-Names of products and companies (Yost Labs, TSS-3, COLMI, Samsung, Android) belong to their owners and are used here
+Names of products and companies (Yost Labs, TSS-3, COLMI, Samsung, Galaxy Watch, Google, Wear OS, Android) belong to their owners and are used here
 only to say which devices the app works with.
 
 ## MIT License text
@@ -88,7 +94,7 @@ IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
-## Apache License 2.0 text (Kotlin standard library, JetBrains Java Annotations, Gradle wrapper)
+## Apache License 2.0 text (Kotlin standard library, JetBrains Java Annotations, AndroidX libraries, Gradle wrapper)
 
 Apache License
 

@@ -25,6 +25,8 @@ class TestEvents : EngineEvents {
     val infos = java.util.Collections.synchronizedList(ArrayList<String>())
     val warnings = java.util.Collections.synchronizedList(ArrayList<String>())
     val alerts = java.util.Collections.synchronizedList(ArrayList<String>())
+    /** An info line holding [s] was logged (safe while the engine's threads add lines). */
+    fun hasInfo(s: String) = synchronized(infos) { infos.any { s in it } }
     override fun info(text: String) { infos.add(text); println("  [INFO] $text") }
     override fun warning(text: String) { warnings.add(text); println("  [WARN] $text") }
     override fun changed() {}
@@ -320,6 +322,99 @@ class YostEngineTest {
         assertTrue(chart.connected)
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals("46", chart.settings["header"]); assertEquals("16", chart.settings["range_accel7"])
+        assertEquals(listOf<String>(), ev.unexpected())
+    }
+
+    @Test fun withTheWatchTakingPartOnlyTheChartSensorIsHeldUntilTheNextConnect() {
+        val sensors = (1..4).associate { "id$it" to FakeSensor("YL-TSS-W%02d".format(it), 900L + it) }
+        val st = YostSettings()                      //16 links: without the watch every sensor would be held
+        val ev = TestEvents()
+        val (eng, f) = engine(sensors, st, ev)
+        var watch = true
+        eng.watchTakesPart = { watch }
+        eng.watchLinks = 2                           //no more than 2 sensors connected at once (12 on the phone)
+        connectAndWait(eng)
+        val sts = eng.statuses()
+        assertEquals("the chart's sensor is held and set up", "ready", sts[0].state)
+        assertTrue(sts.drop(1).all { it.state == "checked (batch)" })
+        assertEquals("only the chart's link stays open", listOf("id1"), open(sensors))
+        assertTrue(ev.hasInfo("the Galaxy Watch takes part, so they are let go again"))
+        //Another sensor is not held: it is charted from the next Connect, and the screen is told so
+        eng.showLive("id3")
+        assertFalse(eng.charts("id3"))
+        assertTrue(ev.hasInfo("YL-TSS-W03 is charted from the next Connect: while the Galaxy Watch takes part only the chart's sensor is held."))
+        eng.showLive("id1")
+        assertTrue(eng.charts("id1"))
+
+        //Switched off after Connect: Connect's choice stands until the next Connect (Record is not blocked)
+        watch = false
+        assertNull(eng.notReadyReason())
+        val sc = session(ev)
+        assertNull(eng.start(sc))
+        assertTrue(ev.hasInfo("the Galaxy Watch no longer takes part"))
+        assertTrue(ev.hasInfo("recording onboard, 2 at a time"))
+        waitFor("every sensor recording") { eng.allRecording }
+        waitFor("radio quiet") { eng.radioQuiet }
+        assertEquals("only the chart's link is open while recording", listOf("id1"), open(sensors))
+        World.offsetUs += 10_000_000
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        assertTrue(rep.ok)
+        assertEquals(rep.details, true, rep.lossless)
+        assertTrue(rep.details, "only the chart's link held between recordings (the Galaxy Watch took part)" in rep.details)
+        assertEquals("only the chart's link is held after the download", listOf("id1"), open(sensors))
+        assertEquals("connections are opened one at a time", 1, f.maxOpening.get())
+        assertTrue("never more than 2 links + the chart's at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
+
+        //Disconnect ends Connect's choice: Record asks for Connect again
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+        assertNotNull(eng.notReadyReason())
+
+        //The next Connect without the watch holds every sensor again
+        waitFor("second connect") { eng.connect(); ev.hasInfo("Checking 4 Yost sensor(s); their links are held.") }
+        waitFor("every sensor held") { eng.notReadyReason() == null && open(sensors).size == 4 }
+        assertTrue(eng.statuses().all { it.state == "ready" })
+
+        //Switched on after that Connect: this recording holds every link as Connect left it, and the user is told
+        watch = true
+        val sc2 = session(ev)
+        assertNull(eng.start(sc2))
+        assertTrue(ev.hasInfo("the Galaxy Watch takes part but every Yost link is held"))
+        waitFor("every sensor recording again") { eng.allRecording }
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        val rep2 = eng.finish(sc2) {}
+        assertEquals(rep2.details, true, rep2.lossless)
+        assertTrue(rep2.details, "links held between recordings" in rep2.details)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
+        assertEquals(listOf<String>(), ev.unexpected())
+    }
+
+    @Test fun withTheWatchAndMoreSensorsThanLinksTheWatchCapAppliesButTheLinkLimitIsTheReason() {
+        val sensors = (1..5).associate { "id$it" to FakeSensor("YL-TSS-M%02d".format(it), 950L + it) }
+        val st = YostSettings().apply { maxLinks = 3 }
+        val ev = TestEvents()
+        val (eng, f) = engine(sensors, st, ev)
+        var watch = true
+        eng.watchTakesPart = { watch }
+        eng.watchLinks = 2
+        connectAndWait(eng)
+        assertTrue(ev.hasInfo("Checking 5 Yost sensor(s); more than 3, so they are let go again"))
+        assertFalse(ev.hasInfo("the Galaxy Watch takes part, so they are let go again"))
+        assertEquals(listOf("id1"), open(sensors))
+        watch = false
+        val sc = session(ev)
+        assertNull(eng.start(sc))
+        assertTrue("the watch's cap of 2, not the link limit of 3", ev.hasInfo("recording onboard, 2 at a time"))
+        assertFalse("Disconnect and Connect would not hold every link here", ev.hasInfo("the Galaxy Watch no longer takes part"))
+        waitFor("every sensor recording") { eng.allRecording }
+        World.offsetUs += 5_000_000
+        eng.requestStop()
+        val rep = eng.finish(sc) {}
+        assertEquals(rep.details, true, rep.lossless)
+        assertTrue(rep.details, "more sensors than links (3): started in batches" in rep.details)
+        assertTrue("never more than 2 links + the chart's at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
+        eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals(listOf<String>(), ev.unexpected())
     }
 

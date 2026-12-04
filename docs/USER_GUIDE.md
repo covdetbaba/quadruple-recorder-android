@@ -1,23 +1,31 @@
-# Triple Recorder: user guide
+# Quadruple Recorder: user guide
 
 <img src="images/screen_ready.png" width="220" alt="Ready"> <img src="images/screen_recording.png" width="220" alt="Recording"> <img src="images/screen_saved.png" width="220" alt="Saved">
 
-This guide describes the operation of Triple Recorder in a field test, the files that it writes and its
-settings. The application records 13 Yost Labs TSS-3 inertial measurement units (IMUs), referred to below as
-the Yost sensors, together with the COLMI Ring 2 (the ring) and the phone's own sensors.
+This guide describes the operation of Quadruple Recorder (named Triple Recorder up to version 1.3.5) in a
+field test, the files that it writes and its settings. The application records 13 Yost Labs TSS-3 inertial
+measurement units (IMUs), referred to below as the Yost sensors, together with the COLMI Ring 2 (the ring), the
+phone's own sensors and a Samsung Galaxy Watch (the watch). The watch runs a companion application of the same
+name, described in [Galaxy Watch](#galaxy-watch).
 
 ## Preparation for a field test
 
 1. Switch on the 13 Yost sensors and keep them within a few metres of the phone during the connection.
 2. Put the ring on (it must be off its charger). Close the QRing application, which otherwise holds the
    connection to the ring, and the earlier Modal Ring and TSS-3 Recorder applications.
-3. Open Triple Recorder. The ring does not need to appear in a scan result: Scan (or Connect) lists it from
-   the phone's paired devices.
-4. Press **Scan** (8 s). The Yost sensors appear in the blue card.
-5. Press **Connect**. Every selected device is checked, and its link is held. Wait until all chips show
+3. Put the watch on and open Quadruple Recorder on the watch. The watch application must be open before
+   **Record**. The phone finds the watch through Google Play services, without Scan.
+4. Open Quadruple Recorder on the phone. The ring does not need to appear in a scan result: Scan (or Connect)
+   lists it from the phone's paired devices.
+5. Press **Scan** (8 s). The Yost sensors appear in the blue card.
+6. Press **Connect**. Every selected device is checked, and its link is held. Wait until all chips show
    "ready" (about 20 s for 13 Yost sensors). The ring chip shows the ring's battery level, and "on charger"
-   indicates that the ring must be lifted off its charger.
-6. Optionally, tap **Test** at the top to name the test (for example, `bridge1_walk`). The run number is
+   indicates that the ring must be lifted off its charger. The watch chip shows "ready" when the watch
+   application answers. When the watch takes part, only the charted Yost sensor stays connected. The other
+   Yost sensors are checked and released, and their chips show "checked (batch)", which also means ready.
+   This keeps the watch's Bluetooth link stable (see
+   [The watch and the Yost links](#the-watch-and-the-yost-links)).
+7. Optionally, tap **Test** at the top to name the test (for example, `bridge1_walk`). The run number is
    incremented automatically after each recording. The same dialog accepts a **note** (site, set-up,
    weather, walking person). The note is written into `session.txt` of every recording until it is changed,
    and it is displayed on one line under the test name.
@@ -31,23 +39,31 @@ steps then take place automatically, in this order:
   end of the countdown.
 - The clocks of the 13 Yost sensors are set to the same time, and the sensors start recording into their own
   memory (about 2 s). The links to 12 of them are then released, and only the charted sensor remains
-  connected.
-- The ring's 100 Hz stream starts. Its Bluetooth link then has almost exclusive use of the radio.
+  connected. When the watch takes part, the 12 released sensors are first connected again, set up and
+  started, at most 12 at a time, and every device records after 26 to 34 s instead of about 5 s.
+- The watch receives its start message and records into its own memory. The phone then measures the offset
+  between the watch clock and its own clock.
+- The ring's 100 Hz stream starts once the Yost sensors and the watch have started. Its Bluetooth link then
+  has almost exclusive use of the radio.
 - The header shows "Recording" once every device is recording.
 
-The three charts display live data from one Yost sensor, the ring and the phone. To select the Yost sensor
-that is charted, press and hold its chip before **Record**. Tapping a chart removes its mean. On the chips, a
-pulsing red dot indicates recording, and a steady red dot indicates an error, for example a Yost sensor that
-failed, a ring that cannot be reached or a phone sensor that is missing. The label "recording (onboard)"
+The four charts display live data from one Yost sensor, the ring, the phone and the watch. To select the Yost
+sensor that is charted, press and hold its chip before **Record**. When the watch takes part, do this before
+**Connect**, because only the charted sensor stays connected. A choice made after Connect takes effect at the
+next Connect, and the message under the charts says so. Tapping a chart removes its mean. On the
+chips, a pulsing red dot indicates recording, and a steady red dot indicates an error, for example a Yost sensor
+that failed, a ring that cannot be reached or a phone sensor that is missing. The label "recording (onboard)"
 indicates a Yost sensor that records into its memory without a link. A tick indicates that the sensor has
 confirmed that it is still recording.
 
-Press **Stop**, or let the duration set in Settings end the recording. The ring and the phone stop first. The
-charted Yost sensor, whose link remained open, is then stopped at once. The other Yost sensors are reconnected
+Press **Stop**, or let the duration set in Settings end the recording. The ring, the phone and the watch stop
+first. The phone then measures the watch clock again, fetches the watch's file and checks it ("fetching 45 %").
+Only then is the charted Yost sensor, whose link remained open, stopped. The other Yost sensors are reconnected
 one at a time and stopped, and all Yost sensors are downloaded ("reconnecting 5 / 12", "downloading 45 %").
 With 13 sensors at 100 Hz, saving takes about two minutes per minute recorded. The measured time from Stop to
 the saved state was 2.3-2.7 min for a 60 s recording and about 3.7 min for a 120 s recording. The links remain
-held afterwards, so the next **Record** starts equally quickly. Do not switch the Yost sensors off before the
+held afterwards, so the next **Record** starts equally quickly. When the watch takes part, only the charted
+sensor's link remains held, and the next **Record** again takes 26 to 34 s to start every device. Do not switch the Yost sensors off before the
 download is complete, because their data are still stored on them.
 
 The result card states, for each device type, whether every sample was kept ("lossless") or which data were
@@ -107,8 +123,9 @@ marks for notes and video:
 - End of the countdown: a quick falling two-note "dee-doo" (0.3 s), with a heavy click. The devices are being
   started at this point, and no device is recording yet.
 - Every device recording: one long high beep (0.8 s), without vibration. This is the go cue. It occurs a few
-  seconds after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring).
-  With the phone alone, it follows the end-of-count cue after a quarter of a second.
+  seconds after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring,
+  and 5.32 s in a test that also included the watch). With the phone alone, it follows the end-of-count cue
+  after a quarter of a second.
 - Stop: two beeps (0.18 s each, 0.18 s apart).
 
 The beeps play at the phone's notification volume. Turn this volume up, and do not set the phone to silent or
@@ -131,8 +148,141 @@ two long buzzes when a device requires attention: the ring is on its charger, or
 at least the time set as *Charger alert after* in the Ring settings. It also alerts when a Yost sensor stops
 recording or was switched off and on during a recording, when the ring stream cannot start, and when a start
 at the end of the countdown fails. It also alerts when Android does not allow the application to run in the
-background. A lost Yost link and a Yost sensor that cannot be started are reported in the log without an
-alert.
+background. For the watch, it alerts when the start command does not reach the watch, when the watch does not
+start or stops recording, and when the watch is not recording 10 s after Record. A lost Yost link and a Yost
+sensor that cannot be started are reported in the log without an alert.
+
+## Galaxy Watch
+
+The watch records its accelerometer, gyroscope and orientation into its own memory through a second
+application, also named Quadruple Recorder. After **Stop**, the phone fetches the file and checks its length
+and its cyclic redundancy check (CRC-32), so a weak Bluetooth link loses no samples. The application was
+tested with a Galaxy Watch7 (model SM-L300) and requires Wear OS 3 or later. The watch must be paired to the
+phone (the Galaxy Watch7 was paired through Galaxy Wearable), and Bluetooth must be on. The phone reaches the
+watch application through Google Play services. This requires no application permission and no Scan.
+
+### Installation (once)
+
+Wear OS installs an application from outside the Play Store only over the Android Debug Bridge (adb), and
+the Galaxy Watch7 has no Universal Serial Bus (USB) data port. The watch application
+(`Quadruple_Recorder_Watch_1.4.0.apk`) is therefore installed from a personal computer (PC) over Wi-Fi, with
+adb and the tool `tools/watch_adb.py`. The steps are given in
+[Download and installation](../README.md#download-and-installation) in the README. Pairing the PC with the
+watch is required once per PC.
+
+### Before each recording
+
+Open Quadruple Recorder on the watch before **Record**. Opening it starts a service that keeps the
+application running with the watch screen off. The watch screen shows the state ("Ready for the phone",
+"Recording" with the elapsed time, "Stopping" or "Failed" with the reason), the streams with their rates and
+sample counts, the battery, the time since the phone's last message, and the recordings kept on the watch.
+The phone controls the recording, and the watch has only a **Close** button. **Close** is off while a
+recording runs or a file is being sent. While the last recording is still kept on the watch, a first tap only
+warns, and a second tap within 5 s closes the application.
+
+When the watch application is closed and the phone asks for it, the watch shows the notification "The phone
+app is asking for the watch. Tap to open Quadruple Recorder." Android may not allow the application to start
+by itself, so tap the notification or open the application.
+
+### The watch card on the main screen
+
+The watch card shows one chip for the watch and a detail line with the selected streams and rates (for
+example "accel 100 Hz · gyro 100 Hz · orient 100 Hz"). Between recordings, the chip shows one of the
+following states:
+
+| Chip | Meaning and action |
+|---|---|
+| ready | The watch application answers, and every selected sensor exists. |
+| checking | The watch was found a moment ago, or the screen became visible a moment ago. The first answer may still be on its way. Wait a moment. |
+| open the app on the watch | The watch application does not answer or is closed. Open Quadruple Recorder on the watch. |
+| watch app not installed | The watch is connected, but the watch application is missing. Install it (see above). |
+| update the watch app | The phone application and the watch application use different protocol versions. Install the same version on both. |
+| `no <sensor>` | The watch has no sensor of a selected type, for example "no uncalibrated accelerometer" on the Galaxy Watch7. Switch that option off in Settings > Watch. |
+| no sensor chosen | No watch sensor is switched on in Settings > Watch. |
+| busy | The watch is still recording or closing an earlier session. The phone asks it to stop. Try again in a moment. |
+| left out | The watch was tapped to leave it out of the recording. Tap it again to include it. |
+| out of reach | The watch was found before, but its Bluetooth link to the phone is down (see below). |
+| fetching | The phone is fetching recordings kept on the watch. The chip may show the current step instead (for example "1 of 2: fetching 45 %"). Record waits until the fetch ends. |
+
+During a recording, the chip shows "starting", "recording", "not answering" or, for example, "accel silent"
+when the watch's status shows no new samples of a stream for 2 s. After **Stop**, it shows "saving" and
+"fetching" with the percentage. "failed" indicates that the watch refused the start, stopped recording or did
+not receive the start command. If the watch is not recording 10 s after **Record**, the phone alerts, and the
+other devices no longer wait for the watch.
+
+When no watch is connected to the phone, the card reads "no watch connected · check the pairing in Galaxy
+Wearable". Tapping this line opens Settings on the Watch tab. **Record** refuses to start while the watch
+takes part and is not ready, and the screen displays the reason with the prefix "Watch:", for example
+"Watch: Open Quadruple Recorder on the watch."
+
+### Settings > Watch
+
+The switch *Galaxy Watch* in Settings > General > *Take part in Record* includes or excludes the watch (on by
+default). The Watch tab holds the following cards:
+
+- **Watch app**: how the watch takes part, how the file is checked, and the files that it produces.
+- **Recordings kept on the watch**: the number of recordings that the watch keeps, and the row **Fetch
+  recordings kept on the watch** (see below).
+- **Sensors**: Accelerometer (`accel.csv`), Gyroscope (`gyro.csv`) and Orientation (`orientation.csv`, from the
+  watch's rotation-vector sensor). All three are on by default.
+- **Rate**: 25, 50 or 100 Hz (default 100 Hz), requested from the watch's Android for each sensor. A sensor
+  whose top rate is lower runs at its top rate. Every motion sensor of the Galaxy Watch7 tops out at 100 Hz.
+- **Calibration**: *Uncalibrated accelerometer* and *Uncalibrated gyroscope* (off by default). Android then
+  removes no bias or drift, and its estimate is written in extra columns. The Galaxy Watch7 has no
+  uncalibrated accelerometer.
+- **Orientation type**: *Game · no compass* (the default) uses the accelerometer and gyroscope only, so the
+  heading does not jump near steel. *Rotation · compass* adds the compass and gives the heading from north.
+- **Chart shows**: Accel, Gyro or Orientation. The chart shows a thinned stream that the watch sends live,
+  whereas the file holds every sample. During a recording, the watch chart keeps the stream chosen at
+  **Record**.
+- **This watch's sensors**: the model, the Android version, the version of the watch application, the battery,
+  and each sensor with its top rate and its hardware buffer. The card asks the watch again every 2 s while the
+  tab is shown.
+
+### Recordings kept on the watch
+
+The watch keeps a recording until the phone has fetched it whole and confirmed it, and it keeps at most its 20
+newest recordings. A recording stays on the watch when the fetch after **Stop** failed, or when the phone
+application was closed while the recording ran. After a failed fetch, `raw/watch/info.txt` of the session says
+so. To retrieve such a recording, open Quadruple Recorder on the watch and select Settings > Watch > **Fetch
+recordings kept on the watch** on the phone, between recordings. Record waits while the fetch runs. Each
+recording is fetched and checked as at **Stop**, and the row then reports the result of each recording:
+
+- When the phone holds the clock record of the session, the CSV files and `info.txt` are written into
+  `raw/watch/` of that session in Documents. The new `info.txt` keeps what the one written at **Stop** said.
+- Otherwise, the watch's own file `watch.trw` and a short `info.txt` are written into
+  `Documents/<folder>/<name>_watch/`, without CSV files. This applies to a recording made with another phone
+  or an older version of the application, to one whose clock record was lost, and to one whose clock was not
+  measured.
+
+Every file is read back from Documents and checked before the watch deletes its copy. The synchronized files
+and `session.txt` of the session are not rebuilt.
+
+### The watch and the Yost links
+
+The watch uses classic Bluetooth, while the Yost sensors and the ring use Bluetooth Low Energy. The Yost
+sensors keep every connection at a 30 ms interval, and no sensor setting changes this. In the tests of
+2026-12-03 on the Galaxy A26, the phone's link to the watch timed out while all 13 Yost links and the ring
+were held: in 2 of 6 idle periods of two minutes after Connect, and during the Yost download after **Stop**
+in all 7 recordings. After some of these recordings the watch stayed out of reach for minutes. With only
+the charted Yost sensor held, and the other sensors started, stopped and downloaded at most 12 at a time,
+the watch link stayed up after every save and through the download in 6 of 7 recordings. In the seventh, a
+60 s recording, it dropped for less than a minute during the download and came back before the saving ended
+(see `docs/TESTS.md`).
+
+The application therefore applies this rule by itself when the watch takes part. The rule is decided at
+**Connect**. If the watch is switched on or off after Connect, the next recording runs as Connect left it,
+and the log asks for **Disconnect** and then **Connect**. The cost is a slower start, 26 to 34 s instead of
+about 5 s for 13 sensors. The ring, the Yost sensors and the watch keep every sample either way.
+
+### Watch out of reach after the Yost download
+
+The phone's Bluetooth link to the watch can still drop for a short time while the Yost sensors download after
+**Stop**. The watch's file is fetched before the Yost sensors are reconnected, so this drop does not affect the
+recording, and the watch returns once the download ends. A **Record** pressed while the watch is out of reach
+is refused with a reason instead of leaving the watch out. In that case, either wait until the watch chip
+shows "ready", or press **Disconnect** and then **Connect**, or tap the watch chip to leave the watch out of
+the next recording.
 
 ## Recordings screen
 
@@ -155,8 +305,8 @@ every 20 s), or when the application next starts.
 two options:
 
 - **One ZIP file**: the whole session is packed into `<session>.zip` with its folder structure preserved
-  (`session.txt`, `raw/yost/...`, `raw/ring/...`, `raw/phone/...`, `synced/...`), and the phone's share
-  sheet then opens. This option is intended for sending a session by e-mail, by chat or to a drive. The
+  (`session.txt`, `raw/yost/...`, `raw/ring/...`, `raw/phone/...`, `raw/watch/...`, `synced/...`), and the
+  phone's share sheet then opens. This option is intended for sending a session by e-mail, by chat or to a drive. The
   folder structure remains correct even when the session folder was renamed or moved in My Files. A dialog
   shows the packing progress. **Cancel** stops it at any moment, and nothing is then shared. If the screen is
   rebuilt in the meantime (a dark mode switch, a font size change) or turned off, the packing continues, and
@@ -170,8 +320,10 @@ how many were omitted.
 
 ## Output files
 
-The files are stored on the phone in `Documents/Triple_Recorder/<date_time>[_<test>_runNN]/`, which is
-accessible through My Files or over Universal Serial Bus (USB):
+The files are stored on the phone in `Documents/Quadruple_Recorder/<date_time>[_<test>_runNN]/`, which is
+accessible through My Files or over USB. A phone that saved settings under an earlier
+version keeps the folder set there (by default `Documents/Triple_Recorder`). The folder is set in Settings >
+General.
 
 | File | Content |
 |---|---|
@@ -184,6 +336,10 @@ accessible through My Files or over Universal Serial Bus (USB):
 | `raw/ring/<ring>/info.txt` | Segments, rate, missed samples, link quality and the verdict |
 | `raw/phone/accel.csv`, `gyro.csv`, `orientation.csv` (`mag.csv`) | Data as recorded: `t_s`, then x/y/z in g (accelerometer) or in rad/s (gyroscope), the quaternion and yaw/pitch/roll in degrees (orientation), and uT (magnetometer) |
 | `raw/phone/info.txt` | For each sensor: name, maximum rate, measured rate, gaps, axes and units |
+| `raw/watch/accel.csv`, `gyro.csv`, `orientation.csv` | Data as recorded by the watch, with the same columns as the phone's files: `t_s,x_g,y_g,z_g`, `t_s,x_rad_s,y_rad_s,z_rad_s` and `t_s,qw,qx,qy,qz,yaw_deg,pitch_deg,roll_deg` (with extra columns for the uncalibrated sensors and the rotation vector with compass). Each watch time is mapped onto the phone's clock |
+| `raw/watch/info.txt` | The watch and its sensors, the requested and measured rates, gaps, the clock measurements and the mapping with its uncertainty, the transfer (length and CRC-32 check, tries) and what became of the watch's own copy |
+| `raw/watch/clock.txt` | The mapping of watch time to `t_s`, in a form that a program can read |
+| `raw/watch/watch.trw` | Present only when the check of the fetched file did not pass: the watch's own recording file as fetched |
 | `raw/markers.csv` | The marks made during the recording (**Mark** button): number, label, `t_s` |
 
 ### Synchronized files (`synced/`)
@@ -203,18 +359,21 @@ them on one uniform time grid:
 - At 100 Hz, sample 100 is at 1.00 s, sample 200 at 2.00 s, and so on (the rate is set in Settings: 50, 100
   or 200 Hz).
 - `yost_YL-TSS-07xx.csv`, `ring.csv` (with two rings: `ring_<its raw folder>.csv`), `phone_accel.csv`,
-  `phone_gyro.csv` and `phone_orientation.csv` (and `phone_mag.csv` when the magnetometer is on) contain the
-  values of each device on that grid. The Yost time stamp column is omitted.
+  `phone_gyro.csv` and `phone_orientation.csv` (and `phone_mag.csv` when the magnetometer is on),
+  `watch_accel.csv`, `watch_gyro.csv` and `watch_orientation.csv` contain the values of each device on that
+  grid. The Yost time stamp column is omitted.
 - `all_accel.csv` contains the acceleration of every device side by side in g (columns such as
-  `yost_YL-TSS-0711_x`, `ring_x` and `phone_accel_x`), ready for a cross-check or for an alignment by a
-  hammer tap.
+  `yost_YL-TSS-0711_x`, `ring_x`, `phone_accel_x` and `watch_accel_x`), ready for a cross-check or for an
+  alignment by a hammer tap.
 - `all_data.csv` combines the synchronized device files in one file. It holds every column of every device
   file listed above, side by side on the same rows, each named `<file>_<column>`. Examples are
   `yost_YL-TSS-0711_qx` to `_qw`, then `yost_YL-TSS-0711_cAx`, `yost_YL-TSS-0711_cGx`, `ring_x_g`,
-  `phone_accel_x_g`, `phone_gyro_x_rad_s`, `phone_orientation_qw` and `phone_orientation_yaw_deg`, each
-  followed by the related columns. Every channel selected for each sensor is therefore included, with the
+  `phone_accel_x_g`, `phone_gyro_x_rad_s`, `phone_orientation_qw`, `phone_orientation_yaw_deg`,
+  `watch_accel_x_g`, `watch_gyro_x_rad_s` and `watch_orientation_qw`, each followed by the related columns.
+  With the three default watch files, the watch contributes 13 columns, from `watch_accel_x_g` to
+  `watch_orientation_roll_deg`. Every channel selected for each sensor is therefore included, with the
   same values as in that device's own file. The file is about as large as all the device files together. A
-  recording made before version 1.3.4 has no such file. On a personal computer (PC),
+  recording made before version 1.3.4 has no such file. On a PC,
   `python tools/make_all_data.py <session folder>` writes it from that recording's `synced/` files. Only
   `raw/` contains the actual sample times of each device, the Yost time stamp and the ring's optional check
   files (`optical.csv`, `packets.csv`). The same holds for the following columns of the ring's `accel.csv`:
@@ -274,11 +433,20 @@ sensor driver. Ring samples are evenly spaced at the measured rate of the chip a
 times (written to a resolution of 1 µs). Yost samples use the sensor's microsecond clock, which is set at
 **Record** and measured again at **Stop**. The drift between these two measurements is corrected linearly.
 `raw/yost/info.txt` gives the measurement round-trip time for each sensor, which bounds its offset error.
+Watch samples carry the time stamps of the watch's sensor driver on the watch's own clock. The phone measures
+the offset between the two clocks with 20 pings after the start and 20 after the stop, keeps the shortest round
+trip of each burst, and maps every watch time linearly onto the phone's clock. `raw/watch/info.txt` gives both
+measurements and the stated bound, which is half the larger of the two round trips. The round trips measured
+in the tests were 38.7 to 68.5 ms.
 
 **Phone orientation** is the output of Android's own sensor fusion (about 125 Hz), which occasionally skips
 an update. Such skips are reported but not counted as data loss, because the accelerometer and gyroscope
 data from which the orientation is computed are complete. In `synced/phone_orientation.csv`, each skip
-leaves about 0.3 s empty (`NaN`), and `info.txt` reports the number of these rows.
+leaves about 0.3 s empty (`NaN`), and `info.txt` reports the number of these rows. The watch orientation comes
+from Samsung's sensor fusion and is treated in the same way. In the second test recording of 2026-12-03 (all
+four device types, 60 s), 4 skipped updates of the watch orientation left 124 rows of
+`synced/watch_orientation.csv` empty. In the retest after the review fixes, 3 skipped updates left 93 rows
+empty.
 
 ## Settings (gear icon at the top right)
 
@@ -286,13 +454,13 @@ leaves about 0.3 s empty (`NaN`), and `info.txt` reports the number of these row
 
 Changes are saved immediately. Most changes made during a recording apply to the next recording. Changes to
 the charts, the alerts, the display over the lock screen, the touch lock, keeping the screen on and the theme
-take effect during the recording.
+take effect during the recording. The stream of the watch chart is the exception: it is fixed at **Record**.
 
-- **General:** the participating device types, the duration (until **Stop** or a set number of seconds),
-  the start countdown, the start and stop beeps, and the test name, run number, folder and note. This page
-  also contains the synchronized files (on or off, 50 / 100 / 200 Hz), display over the lock screen, the
-  touch lock, alerts (beep and vibrate), keeping the screen on, the chart width, the theme, and **About and
-  license**.
+- **General:** the participating device types (including the switch *Galaxy Watch*), the duration (until
+  **Stop** or a set number of seconds), the start countdown, the start and stop beeps, and the test name, run
+  number, folder and note. This page also contains the synchronized files (on or off, 50 / 100 / 200 Hz),
+  display over the lock screen, the touch lock, alerts (beep and vibrate), keeping the screen on, the chart
+  width, the theme, and **About and license**.
 - **Yost:** the logging rate, the number of links held at once, the channels (for all sensors, or for each
   sensor), the live chart channel and reads per second, and a catalogue of TSS-3 sensor settings. These
   settings are range, sample rate, oversampling and smoothing for each of the accelerometer, gyroscope and
@@ -311,6 +479,9 @@ take effect during the recording.
   saturation (SpO2) data, and the packet files can be switched on for checks.
 - **Phone:** the sensors used, the rate (50-500 Hz), uncalibrated accelerometer and gyroscope data,
   orientation with or without the compass, the content of the phone chart, and the phone's sensor list.
+- **Watch:** the watch sensors, their rate (25 / 50 / 100 Hz), uncalibrated accelerometer and gyroscope data,
+  the orientation type, the content of the watch chart, the watch's sensor list, and **Fetch recordings kept on
+  the watch** (see [Settings > Watch](#settings--watch)).
 
 **Theme** (General > Theme): Dark (the default, for work at night and reduced glare), Light (more legible in
 sunlight) or Follow phone (follows the phone's dark mode setting). The screens change immediately.
@@ -336,9 +507,16 @@ and the third-party notices (the same texts as `LICENSE` and `THIRD_PARTY_NOTICE
   failed, is copied to Documents as `..._recovered`. The copy takes place between recordings when the main
   screen or the Recordings screen opens or returns to the foreground, or when the Settings screen opens (at
   most every 20 s), or when the application next starts. While such a copy is in progress, **Record** does not
-  start a recording. It displays `Copying an earlier recording to Documents; try again in a moment.`, and
+  start a recording. It displays `Copying an earlier recording to Documents. Try again in a moment.`, and
   **Record** must be pressed again after the copy has finished.
 - If the result card or the Recordings screen reports in amber that the synchronized files were not written,
   the raw files are still complete. The reason is given in the card's details and in `log.txt`.
 - Only **Cancel**, the large number or Back cancels a start countdown, and each cancellation produces two
   vibrations. Two short buzzes felt in the pocket therefore indicate that nothing is recording.
+- If **Record** reports "Watch: Open Quadruple Recorder on the watch.", open the watch application and press
+  **Record** again. If the watch card reads "no watch connected", check the pairing in Galaxy Wearable and
+  that Bluetooth is on. If it reads "out of reach", see
+  [Watch out of reach after the Yost download](#watch-out-of-reach-after-the-yost-download).
+- If the watch file did not arrive whole at **Stop**, the recording stays on the watch. Fetch it with Settings >
+  Watch > **Fetch recordings kept on the watch** while the watch application is open (see
+  [Recordings kept on the watch](#recordings-kept-on-the-watch)).

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -19,6 +20,7 @@ import android.widget.TextView
 import triple.recorder.phone.PhoneSettings
 import triple.recorder.ring.Protocol
 import triple.recorder.ring.RingSettings
+import triple.recorder.watch.WatchSettings
 import triple.recorder.yost.Channels
 import triple.recorder.yost.Recorder
 import triple.recorder.yost.Slot
@@ -39,11 +41,16 @@ import kotlin.math.abs
  */
 class SettingsActivity : Activity() {
     companion object {
+        /** The tab to open: a [SettingsTabs] number, or -1 for the tab shown last. */
         const val EXTRA_TAB = "tab"
         /** The tab shown last (while the app runs). */
         @Volatile private var lastTab = 0
-        /** Where the General page was scrolled when a theme change rebuilt the screen (0 = none). */
+        /** Where the shown page was scrolled when a theme change rebuilt the screen (0 = none). */
         private var restoreScroll = 0
+        /** The saved state's key of the tab this screen shows. */
+        private const val STATE_TAB = "shown_tab"
+        /** How often the Watch tab asks the watch again and shows the answer. */
+        private const val WATCH_REFRESH_MS = 2000L
     }
 
     private lateinit var kit: Kit
@@ -69,6 +76,23 @@ class SettingsActivity : Activity() {
     private lateinit var writesText: TextView
     private var runField: EditText? = null
 
+    /** The tab this screen shows (kept in the saved state, see [SettingsTabs.first]). */
+    private var shownTab = 0
+    /** The Watch tab's views that follow the watch while the screen is in front (null until built). */
+    private var watchInfo: TextView? = null
+    private var keptRow: View? = null
+    private var keptCount: TextView? = null
+    private var keptLine: TextView? = null
+    /** elapsedRealtime of the last question to the watch from this screen (0: ask at the next tick). */
+    private var lastWatchAskMs = 0L
+    /** Twice a second while the screen is in front: the Watch tab's lines ([refreshWatch]). */
+    private val watchTick = object : Runnable {
+        override fun run() {
+            try { refreshWatch() } catch (_: Exception) {}
+            ui.postDelayed(this, 500)
+        }
+    }
+
     //================================================================= layout
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedDark = Themes.apply(this)
@@ -88,18 +112,20 @@ class SettingsActivity : Activity() {
         root.addView(header)
 
         if (Hub.phase != Hub.Phase.IDLE) root.addView(kit.text(13f, Pal.AMBER).apply {
-            text = "A recording is running: changes apply to the next one (chart settings apply now)."
+            text = WatchHelp.SETTINGS_BANNER
             setPadding(px(12), px(10), px(12), px(10))
             background = kit.rounded(Pal.alpha(Pal.AMBER, 26), 12)
         }, kit.lp(match, wrap).apply { topMargin = px(12) })
 
-        val first = intent.getIntExtra(EXTRA_TAB, -1).takeIf { it in 0..3 } ?: lastTab
-        tabs = Segmented(this, kit, listOf("General", "Yost", "Ring", "Phone"), first,
-            listOf(Pal.NEUTRAL, Pal.YOST, Pal.RING, Pal.PHONE)) { showTab(it) }
+        //a rebuild keeps the tab it showed: the intent still names the tab Settings was opened on
+        val saved = savedInstanceState?.takeIf { it.containsKey(STATE_TAB) }?.getInt(STATE_TAB)
+        val first = SettingsTabs.first(saved, intent.getIntExtra(EXTRA_TAB, -1), lastTab)
+        //accents and pages in the order of SettingsTabs.NAMES
+        tabs = Segmented(this, kit, SettingsTabs.NAMES, first, listOf(Pal.NEUTRAL, Pal.YOST, Pal.RING, Pal.PHONE, Pal.WATCH)) { showTab(it) }
         root.addView(tabs, kit.lp(match, wrap).apply { topMargin = px(14); bottomMargin = px(12) })
 
         val frame = FrameLayout(this)
-        for (build in listOf(::buildGeneral, ::buildYost, ::buildRing, ::buildPhone)) {
+        for (build in listOf(::buildGeneral, ::buildYost, ::buildRing, ::buildPhone, ::buildWatch)) {
             val col = kit.column().apply { setPadding(0, 0, 0, px(28)) }
             try { build(col) } catch (e: Exception) {
                 col.addView(kit.text(13f, Pal.RED).apply { text = "This page could not be built: ${e.message}" })
@@ -112,11 +138,16 @@ class SettingsActivity : Activity() {
         setContentView(root)
         Themes.bars(this)
         showTab(first)
-        if (restoreScroll > 0 && pages.isNotEmpty()) {
+        if (restoreScroll > 0 && first in pages.indices) {
             val y = restoreScroll
             restoreScroll = 0
-            pages[0].post { pages[0].scrollTo(0, y) }
+            pages[first].post { pages[first].scrollTo(0, y) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, shownTab)
     }
 
     override fun onStart() {
@@ -125,25 +156,31 @@ class SettingsActivity : Activity() {
         if (Themes.wantDark(this) != appliedDark) rebuildForTheme()
     }
 
-    /** The theme changed: build this screen again in the new look, at the same place. */
+    /** The theme changed: build this screen again in the new look, at the same place (the tab: onSaveInstanceState). */
     private fun rebuildForTheme() {
         if (Themes.wantDark(this) == appliedDark) return
-        restoreScroll = pages.getOrNull(0)?.scrollY ?: 0
+        restoreScroll = pages.getOrNull(shownTab)?.scrollY ?: 0
         recreate()
     }
 
     private fun showTab(i: Int) {
         lastTab = i
+        shownTab = i
         for ((k, p) in pages.withIndex()) p.visibility = if (k == i) View.VISIBLE else View.GONE
+        if (i == SettingsTabs.WATCH) lastWatchAskMs = 0L      //ask the watch at the next tick
     }
 
     override fun onResume() {
         super.onResume()
         //the Hub counts the run up after a recording: show the number it will use next
         runField?.let { f -> if (!f.hasFocus()) { val n = AppSettings.load(this).runNumber.toString(); if (f.text.toString() != n) f.setText(n) } }
+        lastWatchAskMs = 0L
+        ui.removeCallbacks(watchTick)
+        ui.postDelayed(watchTick, 500)
     }
 
     override fun onPause() {
+        ui.removeCallbacks(watchTick)
         for (f in flushers + sensorFlushers) try { f() } catch (_: Exception) {}
         super.onPause()
     }
@@ -175,6 +212,9 @@ class SettingsActivity : Activity() {
     }
     private fun phone(change: (PhoneSettings) -> Unit) {
         val s = PhoneSettings.load(this); change(s); PhoneSettings.save(this, s); flashSaved(); Hub.changed()
+    }
+    private fun watch(change: (WatchSettings) -> Unit) {
+        val s = WatchSettings.load(this); change(s); WatchSettings.save(this, s); flashSaved(); Hub.changed()
     }
 
     //================================================================= small builders
@@ -282,6 +322,7 @@ class SettingsActivity : Activity() {
         toggle(part, "Yost IMUs", "TSS-3 sensors record on their own memory; the files come over Bluetooth at Stop.", s.yostOn, Pal.YOST) { v -> app { it.yostOn = v } }
         toggle(part, "Ring", "COLMI Ring 2 accelerometer, streamed live without loss.", s.ringOn, Pal.RING) { v -> app { it.ringOn = v } }
         toggle(part, "Phone sensors", "This phone's accelerometer, gyroscope and orientation.", s.phoneOn, Pal.PHONE) { v -> app { it.phoneOn = v } }
+        toggle(part, "Galaxy Watch", WatchHelp.TOGGLE, s.watchOn, Pal.WATCH) { v -> app { it.watchOn = v } }
 
         val dur = card(page, "Duration")
         lateinit var mark: (Double?) -> Unit
@@ -408,7 +449,7 @@ class SettingsActivity : Activity() {
         }, kit.lp(match, wrap).apply { bottomMargin = kit.px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {
-            text = "Triple Recorder ${BuildConfig.VERSION_NAME} · changes are saved as you make them."
+            text = "Quadruple Recorder ${BuildConfig.VERSION_NAME} · changes are saved as you make them."
             gravity = Gravity.CENTER; setPadding(0, kit.px(6), 0, 0)
         }, kit.lp(match, wrap))
     }
@@ -438,7 +479,10 @@ class SettingsActivity : Activity() {
         }
         help(log, "Between recordings the sensors stay connected, so Record starts them in a few seconds. While they " +
             "record, only the charted sensor stays connected (the ring's 100 Hz stream needs the radio); the others " +
-            "are reconnected at Stop, one at a time, and downloaded. More sensors than this number are started in batches.")
+            "are reconnected at Stop, one at a time, and downloaded. More sensors than this number are started in batches. " +
+            "While the Galaxy Watch takes part, only the charted sensor is held, whatever this number, and Record connects " +
+            "the others again to start them (26 to 34 s for 13 sensors): more held links leave the watch's Bluetooth link too " +
+            "little radio time.")
 
         val ch = card(page, "Channels", a)
         help(ch, "Recorded by every sensor without its own list. The sensor's microsecond timestamp is always first: " +
@@ -858,4 +902,107 @@ class SettingsActivity : Activity() {
             setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(3), 1f); setTextIsSelectable(true)
         })
     }
+
+    //================================================================= Watch
+    /** The Galaxy Watch: the same streams, files and choices as the phone's own sensors (WatchSettings). */
+    private fun buildWatch(page: LinearLayout) {
+        val s = WatchSettings.load(this)
+        val a = Pal.WATCH
+
+        val howTo = card(page, "Watch app", a)
+        for (t in WatchHelp.SETTINGS) help(howTo, t)
+
+        val kept = card(page, "Recordings kept on the watch", a)
+        help(kept, WatchHelp.KEPT)
+        val row = kit.row().apply {
+            setPadding(kit.px(12), kit.px(12), kit.px(8), kit.px(12))
+            background = kit.pressable(kit.rounded(Pal.SURFACE2, 14, Pal.OUTLINE, 1), 14)
+            isClickable = true; isFocusable = true
+            contentDescription = WatchHelp.KEPT_ROW
+            setOnClickListener { Hub.fetchKept(); showKept() }
+        }
+        row.addView(Glyph(this, kit, Glyph.Kind.FILES, a), kit.lp(kit.px(22), kit.px(22)).apply { marginEnd = kit.px(12) })
+        val rowText = kit.column()
+        rowText.addView(kit.text(15f, Pal.TEXT, Faces.TITLE).apply { text = WatchHelp.KEPT_ROW })
+        keptCount = kit.text(12.5f, Pal.MUTED).apply { setPadding(0, kit.px(4), 0, 0) }
+        rowText.addView(keptCount)
+        row.addView(rowText, kit.lp(0, wrap, 1f))
+        row.addView(Glyph(this, kit, Glyph.Kind.CHEVRON_RIGHT, Pal.MUTED), kit.lp(kit.px(22), kit.px(22)))
+        kept.addView(row, kit.lp(match, wrap).apply { topMargin = kit.px(12) })
+        keptRow = row
+        keptLine = kit.text(12.5f, Pal.TEXT2).apply {
+            visibility = View.GONE; setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f); setTextIsSelectable(true)
+        }
+        kept.addView(keptLine)
+        showKept()
+
+        val sensors = card(page, "Sensors", a)
+        toggle(sensors, "Accelerometer", "accel.csv", s.accel, a) { v -> watch { it.accel = v } }
+        toggle(sensors, "Gyroscope", "gyro.csv", s.gyro, a) { v -> watch { it.gyro = v } }
+        toggle(sensors, "Orientation", "orientation.csv, from the watch's rotation-vector sensor", s.orientation, a) { v -> watch { it.orientation = v } }
+
+        val rate = card(page, "Rate", a)
+        val rates = WatchSettings.RATES
+        val nearest = rates.indices.minByOrNull { abs(rates[it] - s.rateHz) } ?: 0
+        seg(rate, rates.map { fmt(it) }, nearest, a) { i -> watch { it.rateHz = rates[i] } }
+        help(rate, WatchHelp.RATE + (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " Saved now: ${fmt(s.rateHz)} Hz." else ""))
+
+        val cal = card(page, "Calibration", a)
+        toggle(cal, "Uncalibrated accelerometer", "No bias removal by Android. The bias goes in extra columns.", s.accelUncal, a) { v -> watch { it.accelUncal = v } }
+        toggle(cal, "Uncalibrated gyroscope", "No drift removal by Android. The drift goes in extra columns.", s.gyroUncal, a) { v -> watch { it.gyroUncal = v } }
+
+        val ori = card(page, "Orientation type", a)
+        val types = listOf("game", "rotation")
+        seg(ori, listOf("Game · no compass", "Rotation · compass"), types.indexOf(s.orientationType).coerceAtLeast(0), a) { i -> watch { it.orientationType = types[i] } }
+        help(ori, "Game uses the accelerometer and gyroscope only, so the heading does not jump near steel. Rotation adds the compass and gives the heading from north.")
+
+        val chart = card(page, "Chart shows", a)
+        val charts = listOf("accel", "gyro", "orientation")
+        seg(chart, listOf("Accel", "Gyro", "Orientation"), charts.indexOf(s.chart).coerceAtLeast(0), a) { i -> watch { it.chart = charts[i] } }
+        help(chart, WatchHelp.CHART)
+
+        val info = card(page, "This watch's sensors", a)
+        watchInfo = kit.text(11.5f, Pal.TEXT2, Faces.MONO).apply {
+            this.text = watchInfoText()
+            setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(3), 1f); setTextIsSelectable(true)
+        }
+        info.addView(watchInfo)
+    }
+
+    /** What the watch's sensor card says now. Each call also asks the watch for its status ([triple.recorder.watch.WatchEngine.sensorInfo]). */
+    private fun watchInfoText(): String =
+        (try { Hub.watch.sensorInfo() } catch (e: Exception) { "Could not list them: ${e.message}" })
+            .ifBlank { "Listed here once the watch app has answered." }
+
+    /**
+     * While the Watch tab shows. The sensor card asks the watch again every 2 s and shows what is known then. Without
+     * this it kept the text from when Settings was built, often "the app does not answer" from before the first answer
+     * came, and nothing polls the watch while the main screen is paused. The kept-recordings row follows its count and
+     * its fetch twice a second.
+     */
+    private fun refreshWatch() {
+        if (shownTab != SettingsTabs.WATCH) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastWatchAskMs == 0L || now - lastWatchAskMs >= WATCH_REFRESH_MS) {
+            lastWatchAskMs = now
+            watchInfo?.let { setIfChanged(it, watchInfoText()) }
+        }
+        showKept()
+    }
+
+    /** The kept-recordings row: the count, and the fetch's progress or its summary (kept by the Hub). */
+    private fun showKept() {
+        val n = try { Hub.watch.keptOnWatch().size } catch (_: Exception) { 0 }
+        keptCount?.let { setIfChanged(it, WatchHelp.keptCount(n)) }
+        val busy = Hub.fetchingKept
+        keptRow?.let { kit.dim(it, !busy && Hub.phase == Hub.Phase.IDLE && !StartCountdown.running) }
+        keptLine?.let { v ->
+            val t = Hub.keptText?.let { if (busy) "Fetching: $it" else it }
+            if (t == null) v.visibility = View.GONE
+            else { setIfChanged(v, t); v.visibility = View.VISIBLE }
+        }
+    }
+
+    /** Sets a text only when it changed: a selectable text loses the user's selection on every set. */
+    private fun setIfChanged(v: TextView, t: String) { if (v.text.toString() != t) v.text = t }
 }

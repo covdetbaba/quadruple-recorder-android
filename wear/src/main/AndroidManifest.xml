@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <!-- keep the CPU awake while recording, so sensors without a hardware FIFO lose no event -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- the recorder runs as a sensor ("health") foreground service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <!-- motion sensors above 200 Hz. A normal permission, granted at install. On Android 14 it also meets
+         the condition of the "health" foreground service type. -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <uses-library android:name="com.google.android.wearable" android:required="false" />
+        <!-- the watch app works only together with the phone app -->
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+
+        <!-- one screen, one task: no affinity, so Wear OS shows it in recents as this app -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- runs while the app is open: listens to the phone and records -->
+        <service
+            android:name=".RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
+        <!-- answers the phone while the app is closed and asks the user to open it -->
+        <service
+            android:name=".LinkListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/rec/" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

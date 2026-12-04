@@ -725,7 +725,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         val s = r.s
         val t0 = s.t0Nanos
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
-        appendLine("Triple Recorder: phone sensors")
+        appendLine("Quadruple Recorder: phone sensors")
         appendLine("phone: ${Build.MANUFACTURER} ${Build.MODEL} ($modelName), Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
         appendLine("session: ${s.name}; recording started ${fmt.format(Date(s.wallMsAtT0))} (phone clock); stop asked at t = ${PhoneText.t(stopNs, t0)} s")
         appendLine("summary: ${PhoneText.summary(results, failure)}")

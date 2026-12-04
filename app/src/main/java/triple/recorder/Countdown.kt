@@ -185,7 +185,7 @@ object StartCountdown {
         synchronized(wakeLock) {
             try {
                 val w = wake ?: a.getSystemService(PowerManager::class.java)
-                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TripleRecorder:countdown")
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QuadrupleRecorder:countdown")
                     ?.apply { setReferenceCounted(false) }
                 wake = w
                 w?.acquire(ms)

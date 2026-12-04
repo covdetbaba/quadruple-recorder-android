@@ -12,5 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TripleRecorder"
+rootProject.name = "QuadrupleRecorder"
 include(":app")
+include(":wear")

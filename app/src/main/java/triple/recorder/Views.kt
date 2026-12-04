@@ -786,7 +786,7 @@ class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
 
 /**
  * One device kind on the main screen: its name in its colour, its devices as chips, and its
- * live chart. Off in Settings: one line, no chart, so the others get the room.
+ * live chart. Off in Settings, or no device listed: one line, no chart, so the others get the room.
  */
 @SuppressLint("ViewConstructor")
 class KindPanel(ctx: Context, private val kit: Kit, val kind: Kind,
@@ -839,14 +839,23 @@ class KindPanel(ctx: Context, private val kit: Kit, val kind: Kind,
         if (liveTitle.text.toString() != t) liveTitle.text = t
     }
 
-    /** Off in Settings: only the header and a line; the panel stops taking a share of the height. */
+    /** Off in Settings: only the header and a line, no chart ([setChart]). Back on: the screen decides the chart. */
     fun setOff(isOff: Boolean) {
-        if (off == isOff && chart.visibility == (if (isOff) GONE else VISIBLE)) return
         off = isOff
-        chart.visibility = if (isOff) GONE else VISIBLE
+        if (isOff) setChart(false)
+    }
+
+    /**
+     * The chart, or none. Without it the panel keeps only its header and its line and stops taking a share of the
+     * height. Four kinds share the screen, so a kind that is off or lists no device leaves the room to the others.
+     */
+    fun setChart(shown: Boolean) {
+        val v = if (shown) VISIBLE else GONE
+        if (chart.visibility == v) return
+        chart.visibility = v
         val lp = layoutParams as? LayoutParams ?: return
-        lp.height = if (isOff) LayoutParams.WRAP_CONTENT else 0
-        lp.weight = if (isOff) 0f else 1f
+        lp.height = if (shown) 0 else LayoutParams.WRAP_CONTENT
+        lp.weight = if (shown) 1f else 0f
         layoutParams = lp
     }
 

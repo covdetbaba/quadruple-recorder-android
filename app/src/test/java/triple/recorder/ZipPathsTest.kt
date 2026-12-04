@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Where each file of a session lands in its ZIP, and which names a share link may carry. */
 class ZipPathsTest {
     private val s = "2026-11-27_16-05-12_bridge1_run03"
-    private val f = "Triple_Recorder"
+    private val f = "Quadruple_Recorder"
 
     @Test fun keepsTheSessionFolders() {
         assertEquals("$s/session.txt", ZipPaths.entryName("Documents/$f/$s/", "session.txt", f, s))

@@ -52,6 +52,12 @@ object Synchronizer {
     const val EARLY_END_S = 10.0
     /** A device that sets the last row this much before the median last sample is named as a problem (the usual stop stagger is ~2 s). */
     const val CUT_WARN_S = 5.0
+    /**
+     * A device whose data end no earlier than this before the Stop request ended at the Stop itself: the devices that
+     * end later were stopped later by design (the Yost sensors are stopped after the watch's file is fetched), so a
+     * note in the log replaces the problem.
+     */
+    const val AT_STOP_S = 1.0
     /** The same for sample 0 after the median first sample (the ring usually starts 3-4 s after the Yost sensors). */
     const val LATE_WARN_S = 8.0
 
@@ -75,11 +81,13 @@ object Synchronizer {
      * [warn] and returns null. Problems found while writing go to [warn] and to [Result.problems].
      */
     fun run(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>>, hz: Double,
-            log: (String) -> Unit, warn: (String) -> Unit): Result? {
+            log: (String) -> Unit, warn: (String) -> Unit,
+            /** Session time (s) of the Stop request, or null when not known. */
+            stopS: Double? = null): Result? {
         val work = File(sc.dir, WORK_DIR)
         val dir = File(sc.dir, "synced")
         return try {
-            write(sc, reports, marks, hz, log, warn, work, dir)
+            write(sc, reports, marks, hz, log, warn, work, dir, stopS)
         } catch (e: Throwable) {
             clean(work); clean(dir)
             val why = if (e is OutOfMemoryError) "the app ran out of memory" else e.message?.let { "${e.javaClass.simpleName}: $it" } ?: e.javaClass.simpleName
@@ -111,7 +119,7 @@ object Synchronizer {
     }
 
     private fun write(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>>, hz: Double,
-                      log: (String) -> Unit, warn: (String) -> Unit, work: File, dir: File): Result? {
+                      log: (String) -> Unit, warn: (String) -> Unit, work: File, dir: File, stopS: Double? = null): Result? {
         if (!(hz > 0) || hz.isInfinite()) { say(warn, "${NOT_WRITTEN}the grid rate ($hz Hz) is not valid."); return null }
         val problems = ArrayList<String>()
         fun problem(text: String) { problems.add(text); say(warn, "Synchronized files: $text") }
@@ -163,9 +171,15 @@ object Synchronizer {
         val startName = names[probes.indexOf(startBy)]
         val endName = names[probes.indexOf(endBy)]
         //a device that ends (or starts) a few seconds off, but not enough to be left partial, still sets the span: say so
-        if (medLast - endBy.last > CUT_WARN_S) problem(String.format(Locale.US,
-            "%s set the last row: its data end at %.2f s session time, %.1f s before most devices; every synced file stops there (the later data are only in raw/).",
-            endName, endBy.last, medLast - endBy.last))
+        if (medLast - endBy.last > CUT_WARN_S) {
+            if (stopS != null && endBy.last >= stopS - AT_STOP_S) say(log, String.format(Locale.US,
+                "Synchronized files: %s set the last row: its data end at %.2f s session time, at the Stop (%.2f s). " +
+                "The devices stopped after it keep their later %.1f s only in raw/.",
+                endName, endBy.last, stopS, medLast - endBy.last))
+            else problem(String.format(Locale.US,
+                "%s set the last row: its data end at %.2f s session time, %.1f s before most devices; every synced file stops there (the later data are only in raw/).",
+                endName, endBy.last, medLast - endBy.last))
+        }
         if (startBy.first - medFirst > LATE_WARN_S) problem(String.format(Locale.US,
             "%s set sample 0: its data start at %.2f s session time, %.1f s after most devices; the earlier data are only in raw/.",
             startName, startBy.first, startBy.first - medFirst))
@@ -854,7 +868,7 @@ object Synchronizer {
     private fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else v.toString()
 
     private val INFO = """
-        |Synchronized files (Triple Recorder)
+        |Synchronized files (Quadruple Recorder)
         |
         |Every device of the session on ONE time grid: column "sample" counts 0, 1, 2 ... and t_s = sample / rate
         |(at 100 Hz: sample 100 = 1.00 s, sample 200 = 2.00 s). Sample 0 is the same instant in every file. It is the
@@ -884,13 +898,17 @@ object Synchronizer {
         |that stopped early keeps its own end). The files of the sensors that recorded until they were stopped were
         |then given the same number of rows when their row counts differed by 5 or fewer. The whole recording stays
         |on each Yost sensor in /DATA.
-        |all_accel.csv puts the acceleration of every device side by side (g), one column per axis.
+        |The Galaxy Watch files here are watch_accel.csv, watch_gyro.csv and watch_orientation.csv, made from
+        |raw/watch/accel.csv, gyro.csv and orientation.csv. They have the same columns as the phone files.
+        |all_accel.csv puts the acceleration of every device side by side (g), one column per axis. The watch
+        |accelerometer is there as watch_accel_x, watch_accel_y and watch_accel_z.
         |all_data.csv puts every column of every device file side by side in one file (the device files in this
         |folder, not those in raw/). Each column is named <file>_<column> (for example yost_YL-TSS-0711_qw,
-        |yost_YL-TSS-0711_cGx, phone_gyro_x_rad_s, phone_orientation_yaw_deg and ring_x_g) and holds the same values
-        |as that column in the device's file here.
+        |yost_YL-TSS-0711_cGx, phone_gyro_x_rad_s, phone_orientation_yaw_deg, ring_x_g and watch_accel_x_g) and holds
+        |the same values as that column in the device's file here. Every watch column is there too, named
+        |watch_accel_<column>, watch_gyro_<column> and watch_orientation_<column>.
         |The device files here hold every Yost channel recorded except the sensor's timestamp, every value column of
-        |the phone files, and only x_g, y_g, z_g and mag_g of a ring. Only raw/ has each device's own sample times
+        |the phone and watch files, and only x_g, y_g, z_g and mag_g of a ring. Only raw/ has each device's own sample times
         |(t_s), the Yost timestamp, the other columns of the ring's accel.csv (time_iso, unix_ms, roll_deg,
         |pitch_deg, still, x_counts, y_counts, z_counts, link, seq, slot, rx_t_s), the ring's optical.csv and
         |packets.csv (when they are recorded), and each device's info.txt.

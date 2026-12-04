@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- themed-icon version (Android 13+): the same drawing in one colour; the system tints it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M30,45 C33,29 37,29 40,45 C43,57 47,57 50,45 C53,36.3 57,36.3 60,45 C63,51 67,51 70,45 C73,41 76,41 78,45" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M31,65.5 L27.5,72 L34.5,72 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M77,65.5 L73.5,72 L80.5,72 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M28,64 Q54,75 80,64" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M41,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,69.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M67,68.1 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>

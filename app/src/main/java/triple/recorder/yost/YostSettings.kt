@@ -100,7 +100,8 @@ class YostSettings {
     /**
      * Sensors held connected between recordings (13 are held on the Galaxy A26: Connect checks and
      * sets them up in ~20 s, Record starts them in ~2.5 s; their links are closed while recording,
-     * except the chart's). More sensors than this are started in batches at Record.
+     * except the chart's). More sensors than this are started in batches at Record, and so are all of
+     * them while a Galaxy Watch takes part (only the chart's sensor is held then; see YostEngine).
      */
     var maxLinks = 16
     var general: List<Slot> = Recorder.DEFAULT_SLOTS.drop(1)
