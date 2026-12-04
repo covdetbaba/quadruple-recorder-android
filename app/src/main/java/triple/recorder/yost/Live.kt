@@ -2,7 +2,7 @@ package triple.recorder.yost
 
 /**
  * The newest live-chart readings (three values each) of one sensor and channel, identified by
- * [key]. Written by the poller thread, read by the screen; a reading for another key starts it
+ * [key]. Written by the poller thread and read by the screen. A reading for another key starts it
  * afresh, so the chart never mixes two sensors or two channels.
  */
 class LiveBuffer(private val cap: Int = 2048) {
@@ -23,7 +23,7 @@ class LiveBuffer(private val cap: Int = 2048) {
 
     @Synchronized fun clear() { n = 0; head = 0; key = "" }
 
-    /** Copy up to max newest readings, oldest first, one array per channel; returns how many. */
+    /** Copy up to max newest readings, oldest first, one array per channel. Returns how many were copied. */
     @Synchronized fun snapshot(key: String, max: Int, out: Array<FloatArray>): Int {
         if (key != this.key || out.isEmpty()) return 0
         var k = minOf(max, n)

@@ -34,7 +34,7 @@ object EmptyPanel {
         kind != Kind.WATCH && !btGranted -> "Bluetooth permission is off · tap to allow" to Tap.PERMISSION
         !btOn -> "Bluetooth is off · tap to switch it on" to Tap.BLUETOOTH_ON
         kind == Kind.WATCH -> WatchHelp.NONE_FOUND to Tap.WATCH_TAB
-        scanning -> "searching…" to Tap.NONE
+        scanning -> "searching" to Tap.NONE
         else -> "none found · Scan" to Tap.SCAN
     }
 }
@@ -53,9 +53,9 @@ object WatchHelp {
      * connected watch with the app installed takes part even while the app is closed.
      */
     const val NOTHING_TO_RECORD = "No device to record. Press Scan, then Connect, or switch the phone sensors on in " +
-        "Settings. The watch card on the main screen says what the watch needs."
+        "Settings. The watch card on the main screen shows what the watch requires."
     /** The watch card's tap could not switch Bluetooth on (no Nearby devices permission, which the watch does not need). */
-    const val BLUETOOTH_BY_HAND = "Switch Bluetooth on in the quick settings. The phone then finds the watch by itself, without Scan."
+    const val BLUETOOTH_BY_HAND = "Switch Bluetooth on in the quick settings. The phone then finds the watch automatically, without Scan."
     /** A log line when the app starts with the watch switched on. */
     const val START_LINE = "Galaxy Watch: open Quadruple Recorder on the watch before Record. The phone finds the watch without Scan."
     /** Added when Scan has nothing to look for. */
@@ -66,14 +66,14 @@ object WatchHelp {
     val SETTINGS = listOf(
         "Install Quadruple Recorder on the watch and open it before Record. The phone reaches the watch app through " +
             "Google Play services. This needs Bluetooth on, but no app permission and no Scan.",
-        "The watch records into its own memory. After Stop the phone fetches the file and checks its length and " +
-            "CRC-32, so a weak Bluetooth link loses no samples.",
+        "The watch records into its own memory. After Stop the phone fetches the file and verifies its length and " +
+            "its cyclic redundancy check (CRC-32). A weak Bluetooth link therefore loses no samples.",
         "Files: raw/watch/accel.csv, gyro.csv and orientation.csv, with the same columns as the phone's files. The " +
             "watch accelerometer goes into synced/all_accel.csv, and every watch column goes into synced/all_data.csv.",
     )
     /** Settings > Watch, under the rate. */
-    const val RATE = "Hz asked of the watch's Android for each sensor. A sensor whose top rate is lower runs at its top " +
-        "rate. Every sample keeps its own time, mapped onto the phone's clock."
+    const val RATE = "This rate in Hz is requested from Android on the watch for each sensor. A sensor whose maximum rate " +
+        "is lower runs at its maximum rate. Every sample keeps its own time, mapped onto the phone's clock."
     /**
      * Settings > Watch, under the chart choice. The watch sends live points only of the stream fixed in its start
      * message, so a change made during a recording shows from the next one (the phone and Yost charts change at once).
@@ -84,14 +84,15 @@ object WatchHelp {
     const val SETTINGS_BANNER = "A recording is running: changes apply to the next one (chart settings apply now, " +
         "except Watch > Chart shows)."
     /** Settings > Watch, the card of the recordings kept on the watch. */
-    const val KEPT = "The watch keeps a recording until the phone has fetched it whole and confirmed it, at most its " +
-        "20 newest. A recording stays there when the fetch after Stop failed, or when the phone app was closed while it ran."
+    const val KEPT = "The watch keeps a recording until the phone has fetched it completely and confirmed it. The watch " +
+        "keeps at most its 20 newest recordings. A recording remains on the watch when the fetch after Stop failed or " +
+        "when the phone app was closed during the recording."
     /** The row that fetches them. */
     const val KEPT_ROW = "Fetch recordings kept on the watch"
     /** A tap on that row while a recording runs or saves, or while the start countdown runs. */
-    const val KEPT_NOT_NOW = "Not while a recording runs or saves. Fetch them between recordings."
+    const val KEPT_NOT_NOW = "Kept recordings cannot be fetched while a recording runs or is being saved. Fetch them between recordings."
     /** Record while that fetch runs. */
-    const val KEPT_BUSY = "Fetching the recordings kept on the watch. Record when it is done."
+    const val KEPT_BUSY = "The recordings kept on the watch are being fetched. Press Record when the fetch has finished."
 
     /** The count line of that row: "3 recordings are kept on the watch." */
     fun keptCount(n: Int): String = when {
@@ -136,7 +137,7 @@ object TouchLockRule {
 
 /**
  * Settings > Show over the lock screen while recording: from the start countdown until saving ends, the main
- * screen shows (and turns the screen on) without unlocking; between recordings the lock screen protects it. Pure.
+ * screen shows (and turns the screen on) without unlocking. Between recordings the lock screen protects it. Pure.
  */
 object LockScreenRule {
     fun over(enabled: Boolean, idle: Boolean, counting: Boolean): Boolean = enabled && (!idle || counting)
@@ -189,13 +190,13 @@ object Notices {
 
     private val LIST_ITEM = Regex("^\\s*([a-z]\\.|\\d+\\.|[-*•])\\s+.*")
     private val TABLE_RULE = Regex(":?-{2,}:?")
-    /** A link in brackets, with the space before it: " (https://github.com/...)". */
+    /** A link in brackets, with the space before it, such as " (https://github.com/tahnok/colmi_r02_client)". */
     private val LINK = Regex("\\s*\\(https?://[^()\\s]*\\)")
 
     private fun inline(s: String) = s.replace("**", "").replace("`", "")
 
     /**
-     * A source name with every " (https://...)" link taken out and the rest kept:
+     * A source name with every link in brackets ([LINK]) taken out and the rest kept:
      * "colmi_r02_client (https://github.com/tahnok/colmi_r02_client), by Wesley Ellis, Copyright (c) 2024 Wesley Ellis"
      * becomes "colmi_r02_client, by Wesley Ellis, Copyright (c) 2024 Wesley Ellis".
      */
@@ -267,7 +268,7 @@ object Notices {
 
 /** Words and numbers on the screens. Pure. */
 object Fmt {
-    /** "0:45", "12:03", "1:02:03" (seconds rounded down; nothing negative). */
+    /** "0:45", "12:03", "1:02:03" (seconds rounded down, never negative). */
     fun duration(seconds: Double): String {
         val t = if (seconds.isFinite() && seconds > 0) seconds.toLong() else 0L
         return if (t >= 3600) String.format(Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)

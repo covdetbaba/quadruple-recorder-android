@@ -1,6 +1,6 @@
 package triple.recorder.yost
 
-/** The link to one sensor. BleLink implements it on the phone; tests use a simulated sensor. */
+/** The link to one sensor. BleLink implements it on the phone, and tests use a simulated sensor. */
 interface Transport {
     val name: String
     val rx: RxBuffer

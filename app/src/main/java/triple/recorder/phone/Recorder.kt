@@ -50,7 +50,7 @@ class StreamResult(
     val rows: Long,
     /** Why the file is incomplete, or null. */
     val error: String?,
-    /** Samples refused after the stop (a late event; 0 when the stop was clean). */
+    /** Samples refused after the stop (a late event, 0 when the stop was clean). */
     val lateDrops: Long,
     /** Samples still in memory that never reached the file (writer died or stalled). */
     val unwritten: Long,
@@ -88,7 +88,7 @@ class PhoneRecorder(
 ) {
     val streams: List<RecStream> = specs.map { RecStream(it, File(dir, it.stream.fileName), chunkSize) }
     private var thread: Thread? = null
-    /** The writer thread itself failed (interrupted, out of memory...), or null. */
+    /** The writer thread itself failed (for example interrupted or out of memory), or null. */
     @Volatile var failure: String? = null; private set
 
     /** Create the files and write their headers. Throws when a file cannot be made (nothing recorded). */

@@ -8,9 +8,9 @@ import kotlin.concurrent.withLock
 /**
  * The TSS-3 command protocol, as implemented by the Yost Labs Python API (yostlabs 2026.10.27):
  *  - binary command: 0xF9, command number, little-endian parameters, checksum (num + sum(params)) % 256
- *  - reply: a header (fields chosen by the "header" setting) then the data; the header's
+ *  - reply: a header (fields chosen by the "header" setting), then the data. The header's
  *    checksum is sum(data) % 256 and its echo is the command number
- *  - settings in ASCII: "?key;key\n" -> "key=value;key=value\r\n", "!key=value;...\n" -> "err,count\r\n"
+ *  - settings in ASCII: "?key;key\n" -> "key=value;key=value\r\n", "!key=value;key=value\n" -> "err,count\r\n"
  */
 object Tss3 {
     const val START_WITH_HEADER = 0xF9
@@ -128,7 +128,7 @@ class Tss3Sensor(val link: Transport, val io: ReentrantLock = ReentrantLock()) {
         private set
     @Volatile var replyTimeoutMs = 5000L
     @Volatile var sends = 3
-    /** Quiet time before a repeated request; Download uses it between re-reads. */
+    /** Quiet time before a repeated request. Download uses it between re-reads. */
     @Volatile var retryQuietMs = 200L
 
     private fun alive() = link.connected
@@ -179,7 +179,7 @@ class Tss3Sensor(val link: Transport, val io: ReentrantLock = ReentrantLock()) {
             drain(300, 5000)
             if (!header.usable) { init(); return false }
             val now = try { readSettings("header")["header"]?.trim()?.toIntOrNull() }
-                      catch (e: LateReplyException) { null }   //cannot tell; the next command will
+                      catch (e: LateReplyException) { null }   //cannot tell here. The next command will tell.
             if (now == null || now == Tss3.APP_HEADER) return false
             val (err, _) = writeSettings(listOf("header" to Tss3.APP_HEADER.toString()))
             if (err != 0) throw CommandFailedException("${link.name} refused the header setting (error $err)")
@@ -188,7 +188,7 @@ class Tss3Sensor(val link: Transport, val io: ReentrantLock = ReentrantLock()) {
     }
 
     //------------------------------------------------------------ binary commands
-    /** @param tries how often the request is sent when no reply comes; 1 for requests that must not be repeated blind. */
+    /** @param tries how often the request is sent when no reply comes. It is 1 for requests that must not be repeated blind. */
     fun command(cmd: Int, params: ByteArray = ByteArray(0), maxLen: Int = 0,
                 timeoutMs: Long = replyTimeoutMs, tries: Int = sends): ByteArray {
         io.withLock {
@@ -247,7 +247,7 @@ class Tss3Sensor(val link: Transport, val io: ReentrantLock = ReentrantLock()) {
     /** One three-float reading (39 corrected accel g, 38 corrected gyro, 7 untared Euler radians). */
     fun vector3(cmd: Int, timeoutMs: Long = replyTimeoutMs, tries: Int = sends): FloatArray {
         val d = command(cmd, maxLen = 12, timeoutMs = timeoutMs, tries = tries)
-        if (d.size < 12) throw CommandFailedException("${link.name}: short reply to command $cmd")
+        if (d.size < 12) throw CommandFailedException("${link.name}: incomplete reply to command $cmd")
         val bb = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
         return floatArrayOf(bb.getFloat(0), bb.getFloat(4), bb.getFloat(8))
     }
@@ -271,7 +271,7 @@ class Tss3Sensor(val link: Transport, val io: ReentrantLock = ReentrantLock()) {
                 val type = d[0].toInt() and 0xFF
                 if (type == 128) break
                 if (type == 255) throw CommandFailedException("${link.name}: directory listing failed")
-                val nul = (1 until d.size).firstOrNull { d[it].toInt() == 0 } ?: throw CommandFailedException("bad directory entry")
+                val nul = (1 until d.size).firstOrNull { d[it].toInt() == 0 } ?: throw CommandFailedException("invalid directory entry")
                 val name = String(d, 1, nul - 1, Charsets.US_ASCII)
                 val size = if (d.size >= nul + 9) Tss3.readU64(d, nul + 1) else 0L
                 items.add(DirItem(type == 1, name, size))

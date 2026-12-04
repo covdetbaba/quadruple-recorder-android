@@ -44,7 +44,7 @@ class CueTest {
 
     @Test fun aCueWaitsForTheOneBeforeItInsteadOfRunningIntoIt() {
         assertEquals(1_000L, CuePlayer.startAt(1_000, 0))
-        //phone alone: every device records ~0.25 s into the end-of-count cue; the go beep follows it after the gap
+        //phone alone: every device records ~0.25 s into the end-of-count cue. The go beep follows it after the gap
         val end = 10_000L + Cue.COUNT_END.lengthMs
         assertEquals(end + CuePlayer.GAP_MS, CuePlayer.startAt(10_260, end))
         assertEquals(end + CuePlayer.GAP_MS, CuePlayer.startAt(end + 100, end))

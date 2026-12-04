@@ -176,7 +176,7 @@ class Glyph(ctx: Context, private val kit: Kit, kind: Kind, color: Int = Pal.TEX
 }
 
 /**
- * The lock button over a locked screen: a short tap only shows how to unlock ([onShort]); holding it for
+ * The lock button over a locked screen. A short tap only shows how to unlock ([onShort]). Holding it for
  * [holdMs] fills a ring and then unlocks ([onDone]). A screen reader's double tap unlocks at once.
  */
 @SuppressLint("ViewConstructor")
@@ -367,7 +367,7 @@ class BatteryView(ctx: Context, private val kit: Kit) : View(ctx) {
     }
 }
 
-/** A state dot; while recording it breathes gently, while busy it blinks softly. */
+/** A state dot. While recording it pulses gently, and while busy it blinks softly. */
 class PulseDot(ctx: Context, private val kit: Kit) : View(ctx) {
     var color = Pal.MUTED
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -397,8 +397,8 @@ class PulseDot(ctx: Context, private val kit: Kit) : View(ctx) {
 
 /**
  * One device on a kind's card: state dot, short name, battery, and a tiny line of state and detail.
- * Dimmed when the user left the device out; outlined in the kind's colour when it is the one
- * the chart shows.
+ * It is dimmed when the user left the device out, and outlined in the kind's colour when it is the
+ * device the chart shows.
  */
 @SuppressLint("ViewConstructor")
 class DeviceChip(ctx: Context, private val kit: Kit, private val accent: Int) : LinearLayout(ctx) {
@@ -528,7 +528,7 @@ class LiveChart(ctx: Context, private val kit: Kit, private val accent: Int) : V
     init {
         isClickable = true
         setOnClickListener { meanRemoved = !meanRemoved; lo = Float.NaN; invalidate() }
-        contentDescription = "Live chart; tap to remove the mean"
+        contentDescription = "Live chart. Tap to remove the mean."
     }
 
     /**
@@ -739,7 +739,7 @@ class RecordPill(ctx: Context, private val kit: Kit) : View(ctx) {
                 c.drawRoundRect(box, r, r, p)
             }
         }
-        //mark + text, centred together; the text shrinks when it would not fit (narrow phone, large font)
+        //mark and text, centred together. The text shrinks when it would not fit (narrow phone, large font)
         val markW = h * 0.36f
         txt.color = when (mode) {
             Mode.READY -> 0xFFFFFFFF.toInt(); Mode.NOT_READY -> Pal.TEXT2; Mode.RECORDING -> Pal.TEXT; Mode.COUNTDOWN -> Pal.RED; else -> Pal.BLUE
@@ -869,7 +869,7 @@ class KindPanel(ctx: Context, private val kit: Kit, val kind: Kind,
             message.visibility = VISIBLE
         } else message.visibility = GONE
         chipScroll.visibility = if (list.isEmpty()) GONE else VISIBLE
-        //same devices in the same order: update; otherwise rebuild the row
+        //the same devices in the same order are updated. Otherwise the row is rebuilt
         val same = chips.size == list.size && chips.indices.all { chips[it].id == list[it].id }
         if (!same) {
             chipRow.removeAllViews()

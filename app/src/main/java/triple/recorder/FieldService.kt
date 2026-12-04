@@ -77,7 +77,7 @@ class FieldService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW))
         val n = build(this, lastText)
-        //connectedDevice needs the Nearby devices permission; without it (phone sensors only) the
+        //connectedDevice needs the Nearby devices permission. Without it (phone sensors only) the
         //service runs as a sensor service, so a phone-only recording also survives the screen going off
         val bt = checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
                  android.os.Build.VERSION.SDK_INT < 31

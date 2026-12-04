@@ -51,7 +51,7 @@ class SampleBuffer(val width: Int, private val chunkSize: Int = 4096) {
     /** Samples waiting for the writer. */
     val pending: Long get() = (added - taken).coerceAtLeast(0)
 
-    /** Producer: copy one sample; values past [n] (or past the array) become NaN. False after close(). */
+    /** Producer: copy one sample. Values past [n] (or past the array) become NaN. False after close(). */
     fun put(tNs: Long, values: FloatArray, n: Int): Boolean {
         if (closed) { lateDrops++; return false }
         var c = tail
@@ -77,7 +77,7 @@ class SampleBuffer(val width: Int, private val chunkSize: Int = 4096) {
         return true
     }
 
-    /** Consumer: hand every published sample to [sink], oldest first; returns how many. */
+    /** Consumer: hand every published sample to [sink], oldest first. Returns how many were handed over. */
     fun drain(sink: Sink): Int {
         var n = 0
         while (true) {

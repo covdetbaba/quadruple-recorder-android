@@ -22,10 +22,10 @@ import kotlin.math.sin
  * The start and stop sounds (Settings > Start and stop beeps), made to be told apart by ear alone, with the
  * phone in a trouser pocket:
  *
- * - [TICK]: each countdown second, one short beep;
+ * - [TICK]: each countdown second, one short beep.
  * - [COUNT_END]: the end of the countdown (the devices are being started, not yet recording), a quick falling
- *   two-note "dee-doo";
- * - [GO]: every device records, one long high beep;
+ *   two-note "dee-doo".
+ * - [GO]: every device records, one long high beep.
  * - [STOP]: Stop, two beeps with a gap.
  *
  * Alerts (Settings > Beep and vibrate) keep their own double chirp and two buzzes in [Hub.alert].
@@ -44,7 +44,7 @@ enum class Cue(val steps: List<CueStep>, val buzz: Buzz) {
 }
 
 /**
- * The vibration that goes with a sound. The countdown vibrates even with the beeps off; the go beep and Stop
+ * The vibration that goes with a sound. The countdown vibrates even with the beeps off. The go beep and Stop
  * do not vibrate.
  */
 enum class Buzz {
@@ -99,7 +99,7 @@ object SoundCheck {
         }
         if (doNotDisturb) out.add("Do Not Disturb is on. The real cues will not be heard.")
         if (ringerMode != SILENT && ringerMode != VIBRATE && (volume <= 0 || muted))
-            out.add("Notification volume is 0. The real cues will not be heard. Turn it up with the volume keys.")
+            out.add("Notification volume is 0. The real cues will not be heard. Increase it with the volume keys.")
         return out
     }
 

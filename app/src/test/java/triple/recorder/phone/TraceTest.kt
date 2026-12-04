@@ -8,7 +8,7 @@ class TraceTest {
     private var now = 0L
     private fun trace(capacity: Int = 1000) = Trace("Phone · accel", "g", listOf("x", "y", "z"), capacity, nowNs = { now })
 
-    /** Feeds [seconds] of [hz] events; each kept point carries its event index in x. Returns events fed. */
+    /** Feeds [seconds] of [hz] events. Each kept point carries its event index in x. Returns the number of events fed. */
     private fun feed(tr: Trace, hz: Double, seconds: Double, startNs: Long = 0L): Int {
         val n = (hz * seconds).toInt()
         val step = (1e9 / hz).toLong()

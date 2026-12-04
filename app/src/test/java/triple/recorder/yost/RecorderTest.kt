@@ -7,7 +7,7 @@ import org.junit.Test
 
 class ProtocolTest {
     @Test fun frameAndChecksum() {
-        //stopStreaming with header: F9 56 56 ; setCursor(300) checksum = 179 + 44 + 1
+        //stopStreaming with header: F9 56 56. setCursor(300): checksum = 179 + 44 + 1
         assertArrayEquals(byteArrayOf(0xF9.toByte(), 86, 86), Tss3.frame(86))
         val f = Tss3.frame(179, Tss3.u64(300))
         assertEquals(0xF9.toByte(), f[0]); assertEquals(179.toByte(), f[1])
@@ -137,8 +137,8 @@ class SessionTest {
     }
 
     @Test fun stopsSecondsApartStillGiveEqualFiles() {
-        //12 sensors through 7 links: released while recording, stopped one by one a second apart;
-        //one stop reply is lost (the repeat is refused because it already stopped)
+        //12 sensors through 7 links: released while recording, stopped one by one a second apart.
+        //One stop reply is lost (the repeat is refused because it already stopped).
         val sensors = (1..12).associate { "id$it" to FakeSensor("YL-TSS-S%02d".format(it), 300L + it) }
         for (s in sensors.values) s.onStop = { World.offsetUs += 1_000_000 }
         sensors["id4"]!!.loseStopReply = true
@@ -170,7 +170,7 @@ class SessionTest {
     }
 
     @Test fun channelsWithIdsAndPerSensorLists() {
-        //All sensors: the general list; YL-TSS-P02: its own list with a "by id" channel (accel 9)
+        //The sensors use the general list, and YL-TSS-P02 uses its own list with a "by id" channel (accel 9)
         val sensors = (1..3).associate { "id$it" to FakeSensor("YL-TSS-P%02d".format(it), 500L + it) }
         val own = listOf(Slot(55, 9), Slot(202))
         val ev = CollectEvents()

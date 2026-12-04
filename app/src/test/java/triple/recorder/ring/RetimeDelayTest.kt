@@ -15,7 +15,7 @@ import java.util.Locale
 class RetimeDelayTest {
     private val header = "time_iso,unix_ms,t_s,x_g,y_g,z_g,mag_g,roll_deg,pitch_deg,still,x_counts,y_counts,z_counts,link,seq,slot,rx_t_s"
 
-    /** 60 s at 100 Hz in 0.104 s ticks; between [slowFrom] and [slowTo] the link delivers only half the ticks' worth. */
+    /** 60 s at 100 Hz in 0.104 s ticks. Between [slowFrom] and [slowTo] the link delivers only half the ticks' worth. */
     private fun csv(slowFrom: Double, slowTo: Double): File {
         val sb = StringBuilder(header).append('\n')
         var seq = 0L
@@ -28,7 +28,7 @@ class RetimeDelayTest {
             val fresh = due - produced
             produced = due
             backlog += fresh / 100.0
-            //a healthy link sends everything each tick; a starved one only half a tick's worth
+            //a healthy link sends everything each tick, whereas a starved one sends only half a tick's worth
             val send = if (t in slowFrom..slowTo) minOf(backlog, 0.052) else backlog
             backlog -= send
             val n = Math.round(send * 100.0)

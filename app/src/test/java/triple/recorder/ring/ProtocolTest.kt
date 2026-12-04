@@ -28,7 +28,7 @@ class ProtocolTest {
         assertFalse(Protocol.readvertises("RT12CR2_1.00.99_260929"))
         assertFalse(Protocol.rateSelectable("RT12CR2_1.00.97_260929"))
         assertFalse(Protocol.rateSelectable(null))
-        //later patched images (odd 1.01.NN) are known without a list; recovery images (even) are stock code
+        //later patched images (odd 1.01.NN) are known without a list. Recovery images (even) are stock code
         assertTrue(Protocol.rateSelectable("RT12CR2_1.01.15_260929") && Protocol.readvertises("RT12CR2_1.01.15_260929"))
         assertFalse(Protocol.readvertises("RT12CR2_1.01.16_260929"))
         assertFalse(Protocol.readvertises("RT12CR2_1.00.02_260929"))
@@ -108,7 +108,7 @@ class ProtocolTest {
     }
 
     @Test fun r02TwelveBitDecodeHasTheSignFixed() {
-        //edgeimpulse sample row: its own decoder printed accZ = -1859; the true 12-bit value is +189
+        //edgeimpulse sample row: its own decoder printed accZ = -1859, but the true 12-bit value is +189
         val r = Protocol.parse(u("a10312030b0d170400000000000000ec"), Protocol.Layout.R02) as Protocol.Reply.Accel
         assertEquals(Protocol.Reply.Accel(372, 291, 189), r)
         assertEquals(0.99, Protocol.motion(r, Protocol.Layout.R02).mag, 0.01)

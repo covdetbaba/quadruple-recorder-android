@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  * Why it is built this way: on this phone (Galaxy A26) the accelerometer and gyroscope have no
  * hardware FIFO, so every event must be taken the moment Android delivers it. The listeners run on
  * their own high-priority thread and only copy the timestamp and values into a buffer
- * ([PhoneRecorder]); a separate writer thread formats the CSV files. The Hub holds a partial wake
+ * ([PhoneRecorder]). A separate writer thread formats the CSV files. The Hub holds a partial wake
  * lock while recording, because a sleeping CPU would lose samples.
  *
  * Nothing is held between recordings (connected is always false). While the screen is visible and
@@ -98,7 +98,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         val topHz: Double = sensor?.minDelay?.let { if (it > 0) 1e6 / it else 0.0 } ?: 0.0
         /** Rate asked of Android: the setting, or the sensor's top rate when that is lower. */
         val hz: Double = if (topHz > 0) min(settingHz, topHz) else settingHz
-        /** Sampling period for registerListener; never 0..3 (those mean Android's named delays). */
+        /** Sampling period for registerListener, never 0..3 (those mean Android's named delays). */
         val periodUs: Int = max((1e6 / hz).roundToInt(), max(sensor?.minDelay ?: 0, 4))
     }
 
@@ -234,7 +234,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
     }
 
     //------------------------------------------------------------------ sensor thread
-    /** The thread every listener runs on. Created once; raised to the highest priority Android allows. */
+    /** The thread every listener runs on. It is created once and raised to the highest priority Android allows. */
     private fun sensorHandler(): Handler = synchronized(lock) {
         handler?.let { return it }
         //HandlerThread sets its priority itself and would die if that threw: start at default, raise below
@@ -290,7 +290,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         @Volatile var firstDelayNs = Long.MIN_VALUE
         @Volatile var accuracy = Int.MIN_VALUE
         @Volatile var stalls = 0
-        val accuracyLog = ArrayList<String>()           //guarded by itself; a few entries at most
+        val accuracyLog = ArrayList<String>()           //guarded by itself, a few entries at most
     }
 
     private inner class Recording(val s: SessionContext, val core: PhoneRecorder, val parts: List<Part>) {
@@ -399,7 +399,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
                 changed = true
             } else if (quiet <= STALL_NS && p.stalled) {
                 p.stalled = false
-                events.info("Phone ${p.choice.what}: data again.")
+                events.info("Phone ${p.choice.what}: data resumed.")
                 changed = true
             }
         }
@@ -408,9 +408,9 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
     }
 
     override fun start(s: SessionContext): String? {
-        val sm = sm ?: return "Android gave no sensor service."
+        val sm = sm ?: return "Android provided no sensor service."
         var refused: Choice? = null
-        //the lock covers the switch from preview to recording; log and screen calls come after it
+        //the lock covers the switch from preview to recording. Log and screen calls come after it
         val r = synchronized(lock) {
             if (rec != null) return "The phone is still saving the last recording."
             val c = settings(fresh = true)
@@ -522,7 +522,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
             }
             val results = r.core.results()
             val warnings = warningsFor(r, results, forcedClose, writerStalled)
-            val failure = r.core.failure ?: if (writerStalled) "the writer stopped moving" else null
+            val failure = r.core.failure ?: if (writerStalled) "the writer stopped making progress" else null
             val lossless = results.isNotEmpty() && results.all { it.lossless } && failure == null
             val info = infoText(r, results, stopNs, lossless, failure, warnings)
             val dir = s.folder(Kind.PHONE)
@@ -560,14 +560,14 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
             }
             if (q.samples > 20 && q.rateHz < 0.9 * p.choice.hz) {
                 val capped = p.choice.hz > 205 && q.rateHz in 180.0..220.0
-                out.add("$name ran at ${PhoneText.f(q.rateHz, 1)} Hz, ${PhoneText.hz(p.choice.hz)} Hz was asked." +
+                out.add("$name ran at ${PhoneText.f(q.rateHz, 1)} Hz, although ${PhoneText.hz(p.choice.hz)} Hz was requested." +
                     if (capped) " Android caps motion sensors at 200 Hz while the microphone is blocked in Quick settings (Android 12 and later): allow the microphone and record again." else "")
             }
             if (p.stalls > 0) out.add("$name stopped delivering ${p.stalls} time(s) for more than 1 s.")
             res.error?.let { out.add("$name: $it") }
         }
-        if (forcedClose) out.add("the sensor thread did not answer the stop within 3 s; the buffers were closed from the saving thread.")
-        if (writerStalled) out.add("writing stopped moving for 30 s and was given up; the files are incomplete.")
+        if (forcedClose) out.add("the sensor thread did not respond to the stop request within 3 s, so the buffers were closed from the saving thread.")
+        if (writerStalled) out.add("writing made no progress for 30 s and was abandoned, so the files are incomplete.")
         if (r.callbackErrors > 0) out.add("${r.callbackErrors} sensor event(s) could not be handled (${r.lastCallbackError}).")
         return out
     }
@@ -661,7 +661,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
 
     //------------------------------------------------------------------ texts
     private fun describe(s: Sensor): String {
-        val top = if (s.minDelay > 0) "top ${PhoneText.hz(1e6 / s.minDelay)} Hz" else "on change"
+        val top = if (s.minDelay > 0) "maximum ${PhoneText.hz(1e6 / s.minDelay)} Hz" else "on change"
         val fifo = if (s.fifoMaxEventCount > 0) "FIFO ${s.fifoMaxEventCount} events" else "no FIFO (no batching)"
         val wake = if (s.isWakeUpSensor) "wake-up" else "non-wake-up"
         return "${s.name} · ${s.vendor} · $top · $fifo · $wake"
@@ -669,7 +669,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
 
     /** Sensors this phone has for the chosen kinds, with names and top rates (for Settings). */
     fun sensorInfo(): String {
-        if (sm == null) return "Android gave no sensor service."
+        if (sm == null) return "Android provided no sensor service."
         val rows = listOf(
             Sensor.TYPE_ACCELEROMETER to "Accelerometer",
             Sensor.TYPE_ACCELEROMETER_UNCALIBRATED to "Accelerometer, uncalibrated",
@@ -686,7 +686,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
                 val s = sensor(type)
                 appendLine("$label: " + (if (s == null) "none" else describe(s)))
             }
-            append("Above 200 Hz Android needs the microphone allowed in Quick settings (Android 12 and later cap motion sensors at 200 Hz while it is blocked).")
+            append("Above 200 Hz, Android requires the microphone to be allowed in Quick settings (Android 12 and later cap motion sensors at 200 Hz while it is blocked).")
         }
     }
 
@@ -727,7 +727,7 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
         appendLine("Quadruple Recorder: phone sensors")
         appendLine("phone: ${Build.MANUFACTURER} ${Build.MODEL} ($modelName), Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-        appendLine("session: ${s.name}; recording started ${fmt.format(Date(s.wallMsAtT0))} (phone clock); stop asked at t = ${PhoneText.t(stopNs, t0)} s")
+        appendLine("session: ${s.name}, recording started ${fmt.format(Date(s.wallMsAtT0))} (phone clock), stop requested at t = ${PhoneText.t(stopNs, t0)} s")
         appendLine("summary: ${PhoneText.summary(results, failure)}")
         appendLine()
         appendLine("RESULT: " + if (lossless) "lossless: no gap in any chosen sensor's timestamps, and every delivered sample is a row." else "NOT LOSSLESS (see below).")
@@ -738,16 +738,16 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
         appendLine("TIME")
         appendLine("  t_s = (event timestamp - t0) / 1e9, seconds with 9 decimals.")
         appendLine("  t0 = SystemClock.elapsedRealtimeNanos() at the start of the recording (the moment Record started the devices,")
-        appendLine("  after the countdown when one was set). Every device's raw file counts from it; the synchronized files (synced/)")
+        appendLine("  after the countdown when one was set). Every device's raw file counts from it. The synchronized files (synced/)")
         appendLine("  count from their own sample 0 instead.")
         appendLine("  The event timestamp is the sample time set by the sensor driver, not the time the app received it.")
-        appendLine("  Rows are in the order Android delivered them. Every delivered event is one row, also any just before t = 0.")
+        appendLine("  Rows are in the order Android delivered them. Every delivered event is one row, including any event shortly before t = 0.")
         for (p in r.parts) {
             val d = p.firstDelayNs
             val line = when {
                 d == Long.MIN_VALUE -> "no event, clock not checked"
                 p.offsetNs == 0L -> "timestamps on elapsedRealtimeNanos (first event delivered ${PhoneText.f(d / 1e6, 3)} ms after its timestamp)"
-                else -> "timestamps were ${PhoneText.f(d / 1e9, 3)} s off elapsedRealtimeNanos at the first event: " +
+                else -> "timestamps differed from elapsedRealtimeNanos by ${PhoneText.f(d / 1e9, 3)} s at the first event: " +
                     "an offset of ${p.offsetNs} ns (measured, includes the delivery delay) was added to every timestamp"
             }
             appendLine("  ${p.choice.stream.key}: $line")
@@ -767,21 +767,21 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
             when (sp.stream) {
                 PhoneStream.ACCEL -> {
                     appendLine("    acceleration including gravity, in g (Android's m/s^2 divided by 9.80665), 7 decimals.")
-                    if (sp.extra) appendLine("    uncalibrated: x_g.. without Android's bias removal; bias_x_g.. = Android's bias estimate (calibrated = x_g - bias_x_g).")
+                    if (sp.extra) appendLine("    uncalibrated: x_g, y_g, z_g without Android's bias removal. bias_x_g, bias_y_g, bias_z_g = Android's bias estimate (calibrated = x_g - bias_x_g).")
                 }
                 PhoneStream.GYRO -> {
                     appendLine("    angular rate in rad/s, 7 decimals.")
-                    if (sp.extra) appendLine("    uncalibrated: x_rad_s.. without drift removal; drift_x_rad_s.. = Android's drift estimate (calibrated = x - drift_x).")
+                    if (sp.extra) appendLine("    uncalibrated: x_rad_s, y_rad_s, z_rad_s without drift removal. drift_x_rad_s, drift_y_rad_s, drift_z_rad_s = Android's drift estimate (calibrated = x - drift_x).")
                 }
                 PhoneStream.ORIENTATION -> {
                     if (sp.extra) appendLine("    rotation vector (accelerometer + gyroscope + compass): world frame x = east, y = magnetic north, z = up.")
                     else appendLine("    game rotation vector (accelerometer + gyroscope, no compass): world z = up, the heading (yaw) zero is arbitrary, no magnetic jumps.")
-                    appendLine("    qw, qx, qy, qz: unit quaternion turning device axes into world axes (qw from the sensor; computed as sqrt(1 - qx^2 - qy^2 - qz^2) if missing), 7 decimals.")
+                    appendLine("    qw, qx, qy, qz: unit quaternion rotating device axes into world axes (qw from the sensor, or computed as sqrt(1 - qx^2 - qy^2 - qz^2) if missing), 7 decimals.")
                     appendLine("    yaw_deg, pitch_deg, roll_deg: SensorManager.getOrientation of the same rotation, 4 decimals.")
-                    appendLine("      yaw (azimuth) = rotation about -z, grows clockwise seen from above like a compass heading, -180..180.")
+                    appendLine("      yaw (azimuth) = rotation about -z, increases clockwise as seen from above like a compass heading, -180..180.")
                     appendLine("      pitch = rotation about -x, positive when the top edge tips down, -90..90.")
                     appendLine("      roll = rotation about y, positive when the right edge tips down, -180..180.")
-                    if (sp.extra) appendLine("    heading_accuracy_deg: Android's estimated heading accuracy (NaN when it gives none), 3 decimals.")
+                    if (sp.extra) appendLine("    heading_accuracy_deg: Android's estimated heading accuracy (NaN when none is provided), 3 decimals.")
                 }
                 PhoneStream.MAG -> appendLine("    magnetic field in microtesla (uT), calibrated by Android (hard iron removed), 4 decimals.")
             }
@@ -801,26 +801,26 @@ class PhoneEngine(private val ctx: Context, private val events: EngineEvents) : 
                 val rangeG = if (ch.stream == PhoneStream.ACCEL) " (+-${PhoneText.f(sn.maximumRange / G, 2)} g)" else ""
                 appendLine("    ${sn.name}, ${sn.vendor}, version ${sn.version}, Android type ${sn.stringType}")
                 appendLine("    resolution ${sn.resolution} $u$inG, max range +-${sn.maximumRange} $u$rangeG")
-                appendLine("    top rate " + (if (sn.minDelay > 0) "${PhoneText.f(1e6 / sn.minDelay, 1)} Hz (min delay ${sn.minDelay} us)" else "not given") +
+                appendLine("    maximum rate " + (if (sn.minDelay > 0) "${PhoneText.f(1e6 / sn.minDelay, 1)} Hz (min delay ${sn.minDelay} us)" else "not given") +
                     (if (sn.maxDelay > 0) ", slowest ${PhoneText.f(1e6 / sn.maxDelay, 2)} Hz" else "") +
-                    "; FIFO ${sn.fifoReservedEventCount} reserved / ${sn.fifoMaxEventCount} max events" +
+                    ", FIFO ${sn.fifoReservedEventCount} reserved / ${sn.fifoMaxEventCount} max events" +
                     (if (sn.fifoMaxEventCount == 0) " (no batching)" else "") +
-                    "; " + (if (sn.isWakeUpSensor) "wake-up" else "non-wake-up"))
+                    ", " + (if (sn.isWakeUpSensor) "wake-up" else "non-wake-up"))
             }
-            appendLine("    asked ${PhoneText.f(ch.hz, 1)} Hz (setting ${PhoneText.hz(ch.settingHz)} Hz" +
-                (if (ch.topHz > 0 && ch.topHz < ch.settingHz) ", sensor top ${PhoneText.hz(ch.topHz)} Hz" else "") +
+            appendLine("    requested ${PhoneText.f(ch.hz, 1)} Hz (setting ${PhoneText.hz(ch.settingHz)} Hz" +
+                (if (ch.topHz > 0 && ch.topHz < ch.settingHz) ", sensor maximum ${PhoneText.hz(ch.topHz)} Hz" else "") +
                 "): sampling period ${ch.periodUs} us, max report latency 0 (no batching)")
             for (l in PhoneText.qualityLines(res, t0)) appendLine("    $l")
             val acc = synchronized(p.accuracyLog) { p.accuracyLog.toList() }
-            if (acc.isNotEmpty()) appendLine("    accuracy reported by Android: " + acc.joinToString("; "))
+            if (acc.isNotEmpty()) appendLine("    accuracy reported by Android: " + acc.joinToString(", "))
         }
         appendLine()
 
         appendLine("RECORDING")
-        appendLine("  Listeners on their own thread, priority $sensorThreadPriority; each event is only copied there.")
+        appendLine("  The listeners run on their own thread (priority $sensorThreadPriority), and each event is only copied there.")
         appendLine("  A separate thread writes the files (64 KB buffers, flushed about every second).")
         appendLine("  The CPU was held awake for the whole recording (partial wake lock): this phone's motion sensors have no FIFO.")
-        appendLine("  Quaternion to Euler math: $eulerCheck.")
+        appendLine("  Quaternion-to-Euler conversion: $eulerCheck.")
         appendLine("  Gap rule: an interval (rounded to 1 us) longer than ${IntervalStats.GAP_FACTOR} x the median interval of that sensor.")
     }
 }

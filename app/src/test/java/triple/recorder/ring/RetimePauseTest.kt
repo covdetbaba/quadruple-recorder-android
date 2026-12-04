@@ -16,8 +16,8 @@ class RetimePauseTest {
     private val header = "time_iso,unix_ms,t_s,x_g,y_g,z_g,mag_g,roll_deg,pitch_deg,still,x_counts,y_counts,z_counts,link,seq,slot,rx_t_s"
 
     /**
-     * 60 s at [chipHz]; packets of 2 samples sent as produced, except between [pauseFrom] and [pauseTo] when
-     * nothing arrives; afterwards the backlog comes at [catchUp] packets per second. [lostAtPause] samples are
+     * 60 s at [chipHz], with packets of 2 samples sent as produced, except between [pauseFrom] and [pauseTo] when
+     * nothing arrives. Afterwards the backlog comes at [catchUp] packets per second. [lostAtPause] samples are
      * dropped at the source during the pause without a jump in seq.
      */
     private fun csv(chipHz: Double, pauseFrom: Double, pauseTo: Double, catchUp: Double, lostAtPause: Int): File {
@@ -37,7 +37,7 @@ class RetimePauseTest {
                 queue.addLast(pt)
             }
             if (t in pauseFrom..pauseTo) continue
-            //normal: everything produced goes out within a few ms; catching up: catchUp packets per second
+            //normal: everything produced goes out within a few ms. Catching up: catchUp packets per second
             sendCredit += catchUp * 0.005
             while (queue.size >= 2 && (queue.first() > t - 0.02 || sendCredit >= 1.0)) {
                 if (queue.first() <= t - 0.02) sendCredit -= 1.0

@@ -149,7 +149,7 @@ class SynchronizerTest {
     }
 
     @Test fun aGapIsLeftEmptyNeverFilledIn() {
-        //a ring-like 100.27 Hz source with 1, 4 and 100 samples missing; a sine, so a made-up value cannot pass
+        //a ring-like 100.27 Hz source with 1, 4 and 100 samples missing. It is a sine, so a made-up value cannot pass
         val rate = 100.27
         val all = grid(0.0, rate, 3000)
         val missing = (500 until 501) + (1200 until 1204) + (2000 until 2100)
@@ -414,7 +414,7 @@ class SynchronizerTest {
         val sc = session()
         val f = File(sc.dir, "raw/yost/s.csv")
         f.parentFile.mkdirs()
-        //two columns with the same name: the position decides; rows out of order are sorted
+        //two columns with the same name: the position decides. Rows out of order are sorted
         val rows = (0 until 600).map { it / 100.0 }.shuffled(java.util.Random(1))
         f.writeText("t_s,time64,v,v,big,state\n" + rows.joinToString("") {
             String.format(Locale.US, "%.6f,%d,%.6f,%.6f,%s,%d\n", it, 123, 2.0 + it, 5.0, "30.41234567890123", 20261127) })
@@ -487,7 +487,7 @@ class SynchronizerTest {
 
     @Test fun allDataHoldsEveryRecordedColumnOfEveryDevice() {
         val sc = session()
-        //a Yost sensor with q, cA, cG and a count; the phone's gyroscope and orientation; a ring that started 20 s late
+        //a Yost sensor with q, cA, cG and a count, the phone's gyroscope and orientation, and a ring that started 20 s late
         val y = File(sc.dir, "raw/yost/S1.csv")
         csv(y, "qx,qy,qz,qw,cAx,cAy,cAz,cGx,cGy,cGz,battery", span(0.8, 40.0, 100.0)) {
             val a = 0.3 * sin(2 * PI * 0.5 * it)
@@ -609,7 +609,7 @@ class SynchronizerTest {
                 throw AssertionError("no error for $pair")
             } catch (x: java.io.IOException) { assertTrue(x.message, x.message!!.contains(why)) }
         }
-        //a file with no value columns adds nothing; all_accel picks its columns, a missing one is NaN
+        //a file with no value columns adds nothing. all_accel picks its columns, and a missing one is NaN
         Synchronizer.merge(listOf(a, e), File(d, "all.csv"), listOf("a_x"), File(d, "acc.csv"), listOf(0 to 2, 0 to 5, 1 to 2), listOf("p", "q", "r"))
         assertEquals("sample,t_s,a_x\n0,0.00,1\n1,0.01,2\n", File(d, "all.csv").readText())
         assertEquals("sample,t_s,p,q,r\n0,0.00,1,NaN,NaN\n1,0.01,2,NaN,NaN\n", File(d, "acc.csv").readText())

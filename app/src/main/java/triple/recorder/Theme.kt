@@ -8,9 +8,9 @@ import android.view.View
 import android.view.WindowInsetsController
 
 /**
- * One set of the app's colours. [Pal] reads the one in use; [Palettes] holds the dark "field night" look
+ * One set of the app's colours. [Pal] reads the one in use, and [Palettes] holds the dark "field night" look
  * and a light one for bright daylight. Both keep one accent per device kind (Yost blue, ring mint, phone
- * violet, watch pink); the light set uses deeper shades of them so they stay readable on a white card.
+ * violet, watch pink). The light set uses deeper shades of them so they stay readable on a white card.
  */
 class Palette(
     val dark: Boolean,

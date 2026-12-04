@@ -24,7 +24,7 @@ import kotlin.math.sqrt
  * So each column is resampled onto the common grid with a band-limited (windowed-sinc) kernel over the real sample
  * times. The kernel has the same length in time for every device that is at least as fast as the grid, so every
  * device gets the same response. A grid point is only computed where the device's samples cover the kernel's whole
- * window; anywhere else (a gap, or before / after that device's data) the value is NaN, never made up.
+ * window. Anywhere else (a gap, or before or after that device's data), the value is NaN and is never made up.
  * The raw files are only read, never changed.
  *
  * Memory: one source at a time, read into arrays of its exact size (values as floats, the devices record floats),
@@ -33,7 +33,7 @@ import kotlin.math.sqrt
 object Synchronizer {
     /**
      * What was written: grid start on the session clock, rows, rate, files, lines for session.txt, and the problems
-     * found while writing (plain sentences; each was also passed to warn).
+     * found while writing (plain sentences, each of which was also passed to warn).
      */
     class Result(val startS: Double, val rows: Int, val hz: Double, val files: List<String>, val lines: String,
                  val problems: List<String>)
@@ -61,7 +61,7 @@ object Synchronizer {
     /** The same for sample 0 after the median first sample (the ring usually starts 3-4 s after the Yost sensors). */
     const val LATE_WARN_S = 8.0
 
-    /** The folder the files are written into; renamed to synced/ only when everything was written. */
+    /** The folder the files are written into. It is renamed to synced/ only when everything was written. */
     internal const val WORK_DIR = "synced.incomplete"
     /** The acceleration of every device side by side. */
     internal const val ALL_ACCEL = "all_accel.csv"
@@ -72,12 +72,12 @@ object Synchronizer {
      */
     internal const val ALL_DATA = "all_data.csv"
     private const val NOT_WRITTEN = "Synchronized files not written: "
-    /** A float holds 9 significant decimal digits; a value written with more came from a double. */
+    /** A float holds 9 significant decimal digits. A value written with more came from a double. */
     private const val FLOAT_DIGITS = 9
 
     /**
      * Writes synced/ for [reports]' sources. Never throws: on any failure (also out of memory) it removes what it
-     * wrote, calls [warn] with the reason and returns null; when it cannot write (no sources, too short) it calls
+     * wrote, calls [warn] with the reason and returns null. When it cannot write (no sources, too short), it calls
      * [warn] and returns null. Problems found while writing go to [warn] and to [Result.problems].
      */
     fun run(sc: SessionContext, reports: List<EngineReport>, marks: List<Pair<Double, String>>, hz: Double,
@@ -91,7 +91,7 @@ object Synchronizer {
         } catch (e: Throwable) {
             clean(work); clean(dir)
             val why = if (e is OutOfMemoryError) "the app ran out of memory" else e.message?.let { "${e.javaClass.simpleName}: $it" } ?: e.javaClass.simpleName
-            say(warn, "$NOT_WRITTEN$why. The raw files are complete; synced/ was removed.")
+            say(warn, "$NOT_WRITTEN$why. The raw files are complete, and synced/ was removed.")
             null
         }
     }
@@ -124,7 +124,7 @@ object Synchronizer {
         val problems = ArrayList<String>()
         fun problem(text: String) { problems.add(text); say(warn, "Synchronized files: $text") }
         val sources = reports.flatMap { it.sources }
-        if (sources.isEmpty()) { say(warn, "${NOT_WRITTEN}no device handed over a recorded file."); return null }
+        if (sources.isEmpty()) { say(warn, "${NOT_WRITTEN}no device provided a recorded file."); return null }
 
         //---- pass 1: each file's rows, data span and own rate (its times only)
         val probes = ArrayList<Probe>()
@@ -135,7 +135,7 @@ object Synchronizer {
                 !src.file.exists() -> problem("${src.label} left out: its file ${src.file.name} is missing.")
                 p == null -> problem("${src.label} left out: its file has fewer than 2 rows with a time (${src.timeColumn}).")
                 p.rate < MIN_SOURCE_HZ -> problem(String.format(Locale.US,
-                    "%s left out: it recorded at %.2f Hz, under the %s Hz the grid needs (stock ring firmware streams about 1 Hz).",
+                    "%s left out: it recorded at %.2f Hz, below the %s Hz the grid requires (stock ring firmware streams at about 1 Hz).",
                     src.label, p.rate, fmt(MIN_SOURCE_HZ)))
                 else -> probes.add(p)
             }
@@ -155,7 +155,7 @@ object Synchronizer {
         val start = startBy.first + startBy.margin(hz)
         val end = endBy.last - endBy.margin(hz)
         if (!(end > start)) {
-            say(warn, String.format(Locale.US, "%sthe devices recorded together for too short a time (%s's data ends at %.2f s, %s's starts at %.2f s; each needs %.2f s more at both ends for the resampling).",
+            say(warn, String.format(Locale.US, "%sthe devices recorded together for too short a time (%s's data ends at %.2f s, %s's starts at %.2f s, and each needs %.2f s more at both ends for the resampling).",
                 NOT_WRITTEN, endBy.src.label, endBy.last, startBy.src.label, startBy.first, max(startBy.margin(hz), endBy.margin(hz))))
             return null
         }
@@ -166,7 +166,7 @@ object Synchronizer {
 
         //---- every source onto the grid, one at a time, each into its own file
         clean(work); clean(dir)
-        if (!work.mkdirs()) throw IOException("could not make the folder $WORK_DIR")
+        if (!work.mkdirs()) throw IOException("could not create the folder $WORK_DIR")
         val names = uniqueFileNames(probes.map { safe(it.src.label) })
         val startName = names[probes.indexOf(startBy)]
         val endName = names[probes.indexOf(endBy)]
@@ -177,11 +177,11 @@ object Synchronizer {
                 "The devices stopped after it keep their later %.1f s only in raw/.",
                 endName, endBy.last, stopS, medLast - endBy.last))
             else problem(String.format(Locale.US,
-                "%s set the last row: its data end at %.2f s session time, %.1f s before most devices; every synced file stops there (the later data are only in raw/).",
+                "%s set the last row: its data end at %.2f s session time, %.1f s before most devices. Every synced file stops there (the later data are only in raw/).",
                 endName, endBy.last, medLast - endBy.last))
         }
         if (startBy.first - medFirst > LATE_WARN_S) problem(String.format(Locale.US,
-            "%s set sample 0: its data start at %.2f s session time, %.1f s after most devices; the earlier data are only in raw/.",
+            "%s set sample 0: its data start at %.2f s session time, %.1f s after most devices. The earlier data are only in raw/.",
             startName, startBy.first, startBy.first - medFirst))
         val notes = ArrayList<String>()
         for ((i, p) in probes.withIndex()) if (names[i] != safe(p.src.label)) {
@@ -252,12 +252,12 @@ object Synchronizer {
             File(work, "markers.csv").writeText(sb.toString())
             written.add("markers.csv")
             if (outside.isNotEmpty()) problem("${outside.size} mark(s) outside the synced files, in_synced = 0 in markers.csv " +
-                "(their time is in raw/markers.csv): " + outside.joinToString("; ") + ".")
+                "(their time is in raw/markers.csv): " + outside.joinToString(", ") + ".")
         }
 
         //---- info.txt, then the folder becomes synced/ in one step
         val lines = buildString {
-            appendLine(String.format(Locale.US, "one grid for every device: sample k at t = k / %s s; %d rows (%.2f s)", fmt(hz), n, (n - 1) / hz))
+            appendLine(String.format(Locale.US, "one grid for every device: sample k at t = k / %s s, %d rows (%.2f s)", fmt(hz), n, (n - 1) / hz))
             appendLine(String.format(Locale.US, "sample 0 = session time %.4f s: the latest first sample plus kernel margin of the devices that set the span (set by %s: data from %.3f s, plus %.3f s for its kernel)",
                 start, startName, startBy.first, startBy.margin(hz)))
             appendLine(String.format(Locale.US, "last row = session time %.4f s (set by %s: data to %.3f s, minus %.3f s for its kernel)",
@@ -267,17 +267,17 @@ object Synchronizer {
                 HALF_TAPS, HALF_TAPS / hz, CUTOFF_SHARE * 100))
             appendLine(String.format(Locale.US, "a value is NaN where a device's samples do not cover that window (a step over %.1f x its interval, " +
                 "or before / after its data): never filled in", GAP_FACTOR))
-            appendLine("quaternions kept unit and sign-continuous, angles unwrapped; counts and states take the nearest sample; the files as recorded are unchanged in raw/")
+            appendLine("quaternions kept unit and sign-continuous, angles unwrapped, counts and states taken from the nearest sample. The files as recorded are unchanged in raw/")
             appendLine("devices (own measured rate, data on the session clock, cutoff, values left empty):")
             for (s in sourceLines) appendLine("  $s")
             for (s in notes) appendLine("note: $s")
             appendLine("files: " + written.joinToString(", "))
         }
-        //the problems go into info.txt here; session.txt lists Result.problems itself (once, as "problem:" lines)
+        //the problems go into info.txt here, while session.txt lists Result.problems itself (once, as "problem:" lines)
         File(work, "info.txt").writeText(INFO + "\n" + lines +
             (if (problems.isEmpty()) "problems: none\n" else "problems:\n" + problems.joinToString("") { "  $it\n" }))
         if (!work.renameTo(dir)) throw IOException("could not rename $WORK_DIR to synced")
-        say(log, String.format(Locale.US, "Synchronized files: %d file(s), %d rows at %s Hz from t = 0 (session time %.3f s; sample 0 set by %s, the last row by %s)%s.",
+        say(log, String.format(Locale.US, "Synchronized files: %d file(s), %d rows at %s Hz from t = 0 (session time %.3f s, sample 0 set by %s, the last row by %s)%s.",
             written.size, n, fmt(hz), start, startName, endName,
             if (problems.isEmpty()) "" else ", ${problems.size} problem(s)"))
         return Result(start, n, hz, written.toList(), lines, problems.toList())
@@ -294,7 +294,7 @@ object Synchronizer {
 
     //------------------------------------------------------------------ reading
     /** One column of a source in memory: floats (what the devices record), or doubles for a column that needs them
-     *  (counts and states, copied exactly; values written with more digits than a float holds). */
+     *  (counts and states, copied exactly, and values written with more digits than a float holds). */
     internal class Column private constructor(private var f: FloatArray?, private var d: DoubleArray?) {
         constructor(n: Int, wide: Boolean) : this(if (wide) null else FloatArray(n), if (wide) DoubleArray(n) else null)
 
@@ -308,7 +308,7 @@ object Synchronizer {
             if (dd != null) dd[i] = v else f!![i] = v.toFloat()
         }
 
-        /** Sum of w[j] * this[lo + j] for j < m; NaN if any of these values is NaN. */
+        /** Sum of w[j] * this[lo + j] for j < m. NaN if any of these values is NaN. */
         fun weighted(w: DoubleArray, m: Int, lo: Int): Double {
             var s = 0.0
             val dd = d
@@ -359,7 +359,7 @@ object Synchronizer {
         }
     }
 
-    /** The first look at a source: rows, data span and its own rate (1 / median interval); null if unusable. */
+    /** The first look at a source: rows, data span and its own rate (1 / median interval). null if unusable. */
     internal fun probe(src: SyncSource): Probe? {
         val h = header(src.file) ?: return null
         val ti = h.indexOf(src.timeColumn).takeIf { it >= 0 } ?: return null
@@ -377,7 +377,7 @@ object Synchronizer {
         return Probe(src, m, ts.first(), ts.last(), rate)
     }
 
-    /** 1 / the median of the positive intervals of ascending [t] (a pause or gap does not pull it down); NaN if none. */
+    /** 1 / the median of the positive intervals of ascending [t] (a pause or gap does not pull it down). NaN if none. */
     internal fun medianRate(t: DoubleArray): Double {
         var c = 0
         for (i in 1 until t.size) if (t[i] > t[i - 1]) c++
@@ -390,7 +390,7 @@ object Synchronizer {
     }
 
     /**
-     * The source in memory, in arrays of its exact size ([rows] = rows with a time, from [probe]; counted here when
+     * The source in memory, in arrays of its exact size ([rows] = rows with a time, from [probe], or counted here when
      * not given). Rows out of time order are sorted (the kernel walks forward in time).
      */
     internal fun read(src: SyncSource, rows: Int = -1): Table? {
@@ -461,7 +461,7 @@ object Synchronizer {
     /**
      * Numbers as written by the engines, without a String per field: sign, digits, a point. Exactly what
      * java.lang.Double.parseDouble gives (up to 15 significant digits the value is mantissa / 10^decimals, both
-     * exact, so the one rounding is the same); anything else (exponents, NaN, longer numbers) goes to parseDouble.
+     * exact, so the one rounding is the same). Anything else (exponents, NaN, longer numbers) goes to parseDouble.
      * [digits] = significant digits of the last number (more than a float holds: the column keeps doubles).
      */
     internal class NumParser {
@@ -522,11 +522,11 @@ object Synchronizer {
      *
      * Kernel: Blackman-windowed sinc over +-halfS = HALF_TAPS / min(inHz, hz) seconds, cutoff CUTOFF_SHARE x half of
      * min(inHz, hz), each sample weighted by its share of the time axis (half the intervals to its neighbours): a
-     * first-order correction for uneven spacing, not an exact one. The timestamps are taken as the true sample times;
-     * a sample off its regular time by d seconds leaves a local error of the order of 2*pi*f*d on a component at f
+     * first-order correction for uneven spacing, not an exact one. The timestamps are taken as the true sample times.
+     * A sample off its regular time by d seconds leaves a local error of the order of 2*pi*f*d on a component at f
      * (measured jitter: Yost 0.03-0.04 ms rms with rare single steps up to 0.9 ms, phone 0.1 ms, ring none: under
      * 0.5 % of a 20 Hz component on average). Such rows are not NaN. A row is computed only where the window is covered: samples within
-     * GAP_FACTOR intervals of both window edges and no step longer than that inside it; otherwise SIGNAL, ANGLE and
+     * GAP_FACTOR intervals of both window edges and no step longer than that inside it. Otherwise, SIGNAL, ANGLE and
      * QUAT values are NaN. NEAREST takes the nearest sample if it lies within halfS, else NaN.
      */
     internal fun resampleRows(table: Table, specs: List<ColSpec>, start: Double, hz: Double, n: Int, inHz: Double, sink: RowSink) {
@@ -543,7 +543,7 @@ object Synchronizer {
         val gaps = IntArray(nGaps)
         nGaps = 0
         for (j in 1 until size) if (t[j] - t[j - 1] > gapS) gaps[nGaps++] = j
-        //column kinds; four QUAT columns of one group are one quaternion (fewer: plain signals)
+        //column kinds. Four QUAT columns of one group are one quaternion (fewer: plain signals)
         val kind = IntArray(specs.size) { c ->
             when (specs[c].mode) {
                 ColMode.ANGLE_DEG, ColMode.ANGLE_RAD -> K_ANGLE
@@ -641,7 +641,7 @@ object Synchronizer {
         return s
     }
 
-    /** Every column of [table] on the grid, as arrays (tests; the files are written row by row). */
+    /** Every column of [table] on the grid, as arrays (for the tests, since the files are written row by row). */
     internal fun resample(table: Table, specs: List<ColSpec>, start: Double, hz: Double, n: Int, inHz: Double): List<DoubleArray> {
         val out = specs.map { DoubleArray(n) }
         resampleRows(table, specs, start, hz, n, inHz) { k, _, row -> for (c in row.indices) out[c][k] = wrapped(specs[c], row[c]) }
@@ -717,7 +717,7 @@ object Synchronizer {
 
     /**
      * all_data.csv ([data], if not null): every column of every synced file ([files], in this order) side by side,
-     * named [dataNames]; and all_accel.csv ([accel], if not null): the accelerometer columns [accelCols] (file index, column in that
+     * named [dataNames]. all_accel.csv ([accel], if not null): the accelerometer columns [accelCols] (file index, column in that
      * file), named [accelNames]. The synced files are read back once, row by row, and their values copied as written
      * (no number is parsed or rewritten). Every file must hold the same sample on the same row: anything else throws.
      */
@@ -804,7 +804,7 @@ object Synchronizer {
         } catch (e: IOException) {
             if (data.exists() && !data.delete()) throw IOException("could not remove ${data.name} (${e.message})")
             if (acc != null && acc.exists() && !acc.delete()) throw IOException("could not remove ${acc.name} (${e.message})")
-            problem("${data.name} not written (${e.message ?: e.javaClass.simpleName}); every other synced file is complete, " +
+            problem("${data.name} not written (${e.message ?: e.javaClass.simpleName}). Every other synced file is complete, " +
                 "and tools/make_all_data.py builds it from them on a PC.")
             //again without all_data.csv: writes all_accel.csv, and in any case checks that the device files line up
             //(a mismatch between them is not a full phone: it throws, as before)
@@ -850,7 +850,7 @@ object Synchronizer {
     }
 
     /**
-     * One file name per source: the label, or label_2, label_3 ... when it is taken. Compared without case (the
+     * One file name per source: the label, or label_2, label_3 and so on when it is taken. Compared without case (the
      * phone's shared storage does not tell Ring.csv from ring.csv) and never one of the folder's own files.
      */
     internal fun uniqueFileNames(labels: List<String>): List<String> {
@@ -870,7 +870,7 @@ object Synchronizer {
     private val INFO = """
         |Synchronized files (Quadruple Recorder)
         |
-        |Every device of the session on ONE time grid: column "sample" counts 0, 1, 2 ... and t_s = sample / rate
+        |Every device of the session is on a single time grid: column "sample" counts 0, 1, 2 and so on, and t_s = sample / rate
         |(at 100 Hz: sample 100 = 1.00 s, sample 200 = 2.00 s). Sample 0 is the same instant in every file. It is the
         |latest, over the devices that set the span (all except those named below as having started late or ended
         |early), of a device's first sample plus its kernel margin. The margin is the device's kernel half-width plus
@@ -878,25 +878,25 @@ object Synchronizer {
         |the device that set it. Every device file, all_accel.csv and all_data.csv starts at sample 0, and all of them
         |have the same number of rows.
         |
-        |How: each device records on its own clock at its own rate (each one's measured rate is listed below), and
+        |Method: each device records on its own clock at its own rate (each one's measured rate is listed below), and
         |every raw file is timed on the session clock (t_s from the start of the recording). Each column is resampled from its
         |real sample times onto the grid with a band-limited (windowed-sinc) kernel of the same length in time for
-        |every device at least as fast as the grid, so all of them get the same response (flat to about 35 % of the
+        |every device at least as fast as the grid, so all of them have the same response (flat to about 35 % of the
         |grid rate) and a faster device cannot alias. A value is computed only where the device's samples cover the
-        |whole kernel; where they do not (a gap in its file, or before / after its data) it is NaN, never filled in.
-        |Quaternions stay unit and sign-continuous, angles are unwrapped and wrapped back, counts and states take the
-        |nearest sample.
+        |whole kernel. Where they do not (a gap in its file, or before or after its data), it is NaN and is never filled in.
+        |Quaternions remain unit and sign-continuous, angles are unwrapped and wrapped back, counts and states take the
+        |value of the nearest sample.
         |
         |A device whose data start more than ${fmt(LATE_START_S)} s after the median first sample of the device files that could
         |be read and were recorded at 5 Hz or more, or end more than ${fmt(EARLY_END_S)} s before their median last sample, does
-        |not set the span and does not cut the others short.
+        |not set the span and does not truncate the others.
         |Its file is NaN outside its data, and the problems below name it.
         |
         |These files are derived from the files in raw/, which remain the reference and are not changed here. The Yost
-        |files in raw/yost/ were already cut when they were written: to the stretch from the latest first sample of
+        |files in raw/yost/ were already trimmed when they were written: to the interval from the latest first sample of
         |all Yost sensors to the earliest last sample of the sensors that recorded until they were stopped (a sensor
         |that stopped early keeps its own end). The files of the sensors that recorded until they were stopped were
-        |then given the same number of rows when their row counts differed by 5 or fewer. The whole recording stays
+        |then given the same number of rows when their row counts differed by 5 or fewer. The whole recording remains
         |on each Yost sensor in /DATA.
         |The Galaxy Watch files here are watch_accel.csv, watch_gyro.csv and watch_orientation.csv, made from
         |raw/watch/accel.csv, gyro.csv and orientation.csv. They have the same columns as the phone files.
@@ -913,6 +913,6 @@ object Synchronizer {
         |pitch_deg, still, x_counts, y_counts, z_counts, link, seq, slot, rx_t_s), the ring's optical.csv and
         |packets.csv (when they are recorded), and each device's info.txt.
         |markers.csv (if any marks were made) gives each mark's session time, synced time, sample, and in_synced
-        |(1 = that sample is in the files; 0 = the mark was before sample 0 or after the last row).
+        |(1 = that sample is in the files, 0 = the mark was before sample 0 or after the last row).
         |""".trimMargin()
 }

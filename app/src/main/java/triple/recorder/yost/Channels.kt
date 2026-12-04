@@ -86,7 +86,7 @@ object Channels {
         Channel(250, "Button State"),
     )
 
-    /** The desktop suite allows 16 slots; the timestamp always takes the first. */
+    /** The desktop suite allows 16 slots. The timestamp always takes the first. */
     const val MAX_SLOTS = 16
 
     fun byCmd(cmd: Int): Channel? = ALL.firstOrNull { it.cmd == cmd }
@@ -94,15 +94,15 @@ object Channels {
         val c = byCmd(slot.cmd) ?: return if (slot.cmd == 94) "Timestamp" else "Command ${slot.cmd}"
         return if (c.idKind != null) "${c.name} (${c.idKind} ${slot.param ?: "?"})" else c.name
     }
-    /** Problems that would make the sensor refuse the list, in words; empty if the list is fine. */
+    /** Problems that would make the sensor refuse the list, in words, or an empty list if the list is fine. */
     fun problems(slots: List<Slot>): List<String> {
         val out = ArrayList<String>()
         if (slots.none { it.cmd != 94 }) out.add("Choose at least one channel besides the timestamp.")
-        if (slots.size > MAX_SLOTS) out.add("At most ${MAX_SLOTS - 1} channels besides the timestamp.")
+        if (slots.size > MAX_SLOTS) out.add("At most ${MAX_SLOTS - 1} channels are allowed besides the timestamp.")
         for (s in slots) {
             val c = byCmd(s.cmd)
             if (s.cmd != 94 && c == null) out.add("Command ${s.cmd} cannot be recorded.")
-            if (c?.idKind != null && s.param == null) out.add("${c.name} needs a ${c.idKind} id.")
+            if (c?.idKind != null && s.param == null) out.add("${c.name} requires a component id (${c.idKind}).")
         }
         return out
     }

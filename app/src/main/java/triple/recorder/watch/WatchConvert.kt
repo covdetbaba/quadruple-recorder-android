@@ -132,7 +132,7 @@ class WatchConverter(
         val r = rec ?: return WatchConversion(summary, emptyList(), emptyList(), failure ?: "the watch file has no header", checks, accLog, skipped)
         r.closeProducers()
         progress("writing files")
-        if (!joinWriter(r, progress)) failure = failure ?: "writing stopped moving for ${writerStallMs / 1000} s and was given up, the files are incomplete"
+        if (!joinWriter(r, progress)) failure = failure ?: "the CSV writer made no progress for ${writerStallMs / 1000} s and was stopped, so the files are incomplete"
         r.failure?.let { failure = failure ?: it }
         return WatchConversion(summary, used, r.results(), failure, checks, accLog, skipped)
     }

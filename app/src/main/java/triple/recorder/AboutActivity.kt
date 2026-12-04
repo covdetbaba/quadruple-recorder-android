@@ -15,7 +15,8 @@ import android.widget.ScrollView
 
 /**
  * About and license: version, copyright, the license in short and in full (the repository's LICENSE, copied to
- * res/raw), the third-party notices (THIRD_PARTY_NOTICES.md, likewise), links.
+ * res/raw) with the contributors (CONTRIBUTORS.md, likewise), the third-party notices (THIRD_PARTY_NOTICES.md,
+ * likewise), links.
  */
 class AboutActivity : Activity() {
     companion object {
@@ -65,7 +66,8 @@ class AboutActivity : Activity() {
             setPadding(0, px(6), 0, 0)
         })
         hero.addView(kit.text(13.5f, Pal.TEXT2).apply {
-            text = "One Record button for 13 Yost IMUs, a COLMI ring, this phone's own sensors and a Galaxy Watch, on one clock."
+            text = "The application records 13 Yost inertial measurement units (IMUs), a COLMI ring, this phone's own sensors and a " +
+                "Galaxy Watch, with one Record button and on one clock."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         page.addView(hero)
@@ -75,7 +77,7 @@ class AboutActivity : Activity() {
         lic.addView(kit.text(14.5f, Pal.TEXT, Faces.TITLE).apply { text = COPYRIGHT; setPadding(0, px(12), 0, 0) })
         lic.addView(kit.text(13.5f, Pal.TEXT2).apply { text = LICENSE_SHORT; setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f) })
         lic.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "Results published with it are cited as: \"$CITE\". Permission requests go to the author through GitHub."
+            text = "Results published with it are cited as: \"$CITE\". Permission requests are sent to the author through GitHub."
             setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
         lic.addView(kit.pill("Read the full license", Pal.MINT) { longText("License", licenseText) },
@@ -84,8 +86,9 @@ class AboutActivity : Activity() {
         //data
         val data = section(page, "Your data", Pal.PHONE)
         data.addView(kit.text(13.5f, Pal.TEXT2).apply {
-            text = "Recordings stay on this phone, in Documents, until you share them. The app has no internet access and " +
-                "sends nothing anywhere. Bluetooth is used only to reach the sensors and the ring; it never derives your location. " +
+            text = "Recordings stay on this phone, in Documents, until the user shares them. The app has no internet access and " +
+                "sends nothing anywhere. Bluetooth is used only to reach the sensors and the ring. It is never used to derive " +
+                "the user's location. " +
                 "The Galaxy Watch is reached through Google Play services on the phone and the watch (the Wearable Data Layer), " +
                 "which carries the watch app's recording to this phone."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
@@ -94,12 +97,13 @@ class AboutActivity : Activity() {
         //third-party notices: the rows of THIRD_PARTY_NOTICES.md
         val third = section(page, "Third-party notices", Pal.YOST)
         third.addView(kit.text(13f, Pal.TEXT2).apply {
-            text = "Kotlin on the Android SDK. The third-party code inside the phone app and the watch app is the Kotlin " +
-                "standard library and the small JetBrains annotations library it brings with it (both JetBrains, Apache " +
-                "License 2.0), and the Google Play services Wearable library with the libraries it brings with it (Google: " +
+            text = "The apps are written in Kotlin on the Android Software Development Kit (SDK). The third-party code inside " +
+                "the phone app and the watch app is the Kotlin " +
+                "standard library and the small JetBrains annotations library on which it depends (both JetBrains, Apache " +
+                "License 2.0), and the Google Play services Wearable library with the libraries on which it depends (Google: " +
                 "Play services under the Android Software Development Kit License, AndroidX under the Apache License 2.0). " +
                 "The apps use the Google libraries only for the link between the phone and the Galaxy Watch. The app, and " +
-                "the ring firmware it expects, were written from what the authors listed below published about the " +
+                "the ring firmware it expects, were written from information that the authors listed below published about the " +
                 "devices. Their work remains theirs, and none of their code is copied."
             setPadding(0, px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
@@ -131,14 +135,17 @@ class AboutActivity : Activity() {
         loadTexts()
     }
 
-    /** The license and the notices from res/raw, off the main thread; then the list of sources. */
+    /** Reads the license and the notices from res/raw off the main thread, then shows the list of sources. */
     private fun loadTexts() {
         val res = resources
         kotlin.concurrent.thread(name = "about") {
             fun raw(id: Int) = try { res.openRawResource(id).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
             val license = raw(R.raw.license)
             val notices = raw(R.raw.third_party_notices)
-            licenseText = Notices.unwrap(license).ifEmpty { "$COPYRIGHT\n\n$LICENSE_SHORT" }
+            val contributors = Notices.plain(raw(R.raw.contributors))
+            //the contributors' credits are part of the license notice (LICENSE Section 7), so they follow it
+            licenseText = Notices.unwrap(license).ifEmpty { "$COPYRIGHT\n\n$LICENSE_SHORT" } +
+                (if (contributors.isEmpty()) "" else "\n\n* * *\n\n$contributors")
             noticesText = Notices.plain(notices).ifEmpty { "See THIRD_PARTY_NOTICES.md in the repository." }
             val sources = Notices.sources(notices)
             runOnUiThread { if (!isDestroyed) showSources(sources) }
@@ -176,14 +183,14 @@ class AboutActivity : Activity() {
     }
 
     private fun longText(title: String, body: String) {
-        if (body.isEmpty()) { snack.show("Still reading the text; try again in a moment.", Pal.TEXT2); return }
+        if (body.isEmpty()) { snack.show("The text is still being read. Try again in a moment.", Pal.TEXT2); return }
         val t = kit.text(13f, Pal.TEXT2).apply { text = body; setLineSpacing(kit.pxf(3), 1f); setTextIsSelectable(true); setPadding(0, kit.px(4), 0, kit.px(8)) }
         kit.dialog(title, t).setPositiveButton("OK", null).show()
     }
 
     private fun open(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (_: Exception) { copy(url); snack.show("No browser to open the link; it was copied instead.", Pal.AMBER) }
+        catch (_: Exception) { copy(url); snack.show("No browser is available to open the link. The link was copied instead.", Pal.AMBER) }
     }
 
     private fun copy(text: String) {

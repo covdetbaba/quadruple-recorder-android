@@ -79,13 +79,13 @@ class WatchRulesTest {
 
     @Test
     fun whyTheWatchKeepsItsCopy() {
-        assertEquals("it was still open there when the phone asked for it", WatchText.keptWhy(true, 1, null, false, false))
+        assertEquals("it was still open there when the phone requested it", WatchText.keptWhy(true, 1, null, false, false))
         assertEquals("the watch app was closed", WatchText.keptWhy(false, 0, "the watch app was closed", false, false))
         assertEquals("the phone has the whole file but could not place it on the session clock", WatchText.keptWhy(false, 1, null, true, false))
         assertEquals("not every sample of it became a row in the CSV files", WatchText.keptWhy(false, 1, null, true, true))
         //the watch app stopped while it recorded: every sample is a row, but the file has no end record
-        assertEquals("the file it sent is incomplete, see RESULT above", WatchText.keptWhy(false, 1, null, true, true, fileComplete = false))
-        assertEquals("the phone did not get it whole", WatchText.keptWhy(false, 3, "timeout", false, false))
+        assertEquals("the file it sent is incomplete, as reported under RESULT above", WatchText.keptWhy(false, 1, null, true, true, fileComplete = false))
+        assertEquals("the phone did not receive the complete file", WatchText.keptWhy(false, 3, "timeout", false, false))
         assertTrue(WatchText.KEPT_HINT.contains(WatchText.FETCH_KEPT))
     }
 }

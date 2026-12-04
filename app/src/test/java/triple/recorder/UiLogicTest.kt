@@ -109,7 +109,7 @@ class UiLogicTest {
     }
 
     @Test fun aFailedStartKeepsTheCardOfTheRecordingBefore() {
-        //saved: s1 with 3 marks and synced files; the facts are taken then (or at the latest before the next Record)
+        //saved: s1 with 3 marks and synced files. The facts are taken then (or at the latest before the next Record)
         assertTrue(CardFacts.needCapture(idle = true, session = "s1", kept = null))
         val kept = CardFacts("s1", 3, 6001, 100.0, emptyList(), null)
         //Record pressed, the Hub clears its marks, a sensor does not answer: back to idle, still s1
@@ -156,7 +156,7 @@ class UiLogicTest {
         for (k in listOf(Kind.YOST, Kind.RING)) {
             assertEquals("Bluetooth permission is off · tap to allow" to EmptyPanel.Tap.PERMISSION, EmptyPanel.of(k, false, true, false))
             assertEquals("Bluetooth is off · tap to switch it on" to EmptyPanel.Tap.BLUETOOTH_ON, EmptyPanel.of(k, true, false, false))
-            assertEquals("searching…" to EmptyPanel.Tap.NONE, EmptyPanel.of(k, true, true, true))
+            assertEquals("searching" to EmptyPanel.Tap.NONE, EmptyPanel.of(k, true, true, true))
             assertEquals("none found · Scan" to EmptyPanel.Tap.SCAN, EmptyPanel.of(k, true, true, false))
         }
         //the phone needs neither Bluetooth nor its permission

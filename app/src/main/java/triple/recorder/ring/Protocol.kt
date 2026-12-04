@@ -43,8 +43,8 @@ object Protocol {
     fun readvertises(fw: String?) = fw != null && patchedMinor(fw)?.let { it % 2 == 1 } == true
 
     /**
-     * Our patched images from Stage C on are 1.01.NN with NN odd (1.01.01 .. 1.01.13 = Stage G, 1.01.15 = Stage H, ...);
-     * the even ones are recovery images with the stock code. Null when the version is not 1.01.NN.
+     * The project's patched images from Stage C on are 1.01.NN with NN odd (1.01.01 .. 1.01.13 = Stage G, 1.01.15 = Stage H,
+     * and so on). The even ones are recovery images with the stock code. Null when the version is not 1.01.NN.
      */
     fun patchedMinor(fw: String): Int? = Regex("""_1\.01\.(\d\d)_""").find(fw)?.groupValues?.get(1)?.toIntOrNull()
     /** How long to wait before asking for the charger: the ring reconnects by itself within about a minute. */
@@ -85,7 +85,7 @@ object Protocol {
         data class Accel(val x: Int, val y: Int, val z: Int) : Reply()
         /**
          * Stage A firmware (RT12CR2 1.00.91): two consecutive buffered samples. [slot] = position of the first
-         * one in the ring's 82-sample buffer; the second is slot + 1 (mod 82). Packets overlap; de-duplicate by slot.
+         * one in the ring's 82-sample buffer. The second is slot + 1 (mod 82). Packets overlap, so they are de-duplicated by slot.
          */
         data class AccelPair(val slot: Int, val a: Accel, val b: Accel,
                              val nominalHz: Double = ODR_HZ, val foreign: Boolean = false) : Reply()
@@ -105,7 +105,7 @@ object Protocol {
                 0x03 -> if (layout == Layout.INT16) Reply.Accel(layout.axis(b[2], b[3]), layout.axis(b[4], b[5]), layout.axis(b[6], b[7]))
                         else Reply.Accel(layout.axis(b[6], b[7]), layout.axis(b[2], b[3]), layout.axis(b[4], b[5]))
                 //Stage A2 (1.00.93): every new sample once, whole pairs at even slots, little-endian.
-                //Stage B (1.00.95): the same at 100 Hz; 0x17 = the firmware had changed the chip setup (drop)
+                //Stage B (1.00.95): the same at 100 Hz. 0x17 = the firmware had changed the chip setup (drop)
                 0x14, 0x16, 0x17 -> if (b[2] % 6 != 0 || b[2] / 3 >= RING_SLOTS) Reply.Bad
                         else Reply.AccelPair(b[2] / 3,
                             Reply.Accel(Layout.INT16.axis(b[4], b[3]), Layout.INT16.axis(b[6], b[5]), Layout.INT16.axis(b[8], b[7])),

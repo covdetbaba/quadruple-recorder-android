@@ -79,14 +79,14 @@ class CountdownClock(val seconds: Int, val startMs: Long) {
  * foreground service is started at the press too, while the app is still in front: Android may refuse to start
  * it from the background when the count ends in a pocket.
  *
- * Only a deliberate tap cancels it (the Cancel button, the big number or Back, not in the first half second);
- * a cancel says "Start cancelled" in the log and vibrates briefly. Main thread only, except [clock].
+ * Only a deliberate tap cancels it (the Cancel button, the big number or Back, not in the first half second).
+ * A cancel says "Start cancelled" in the log and vibrates briefly. Main thread only, except [clock].
  */
 object StartCountdown {
     interface Listener {
         /** Started, cancelled or the number changed. */
         fun countdownChanged()
-        /** Record was sent; [problem] is why nothing started (null = recording). */
+        /** Record was sent. [problem] is why nothing started (null = recording). */
         fun countdownFinished(problem: String?)
     }
 
@@ -97,7 +97,7 @@ object StartCountdown {
     var listener: Listener? = null
     private var app: Context? = null
     private var shown = -1
-    /** Settings > Start and stop beeps, read at the press; the vibration ticks either way. */
+    /** Settings > Start and stop beeps, read at the press. The vibration ticks either way. */
     private var beeps = true
     private val wakeLock = Any()
     private var wake: PowerManager.WakeLock? = null
@@ -127,7 +127,7 @@ object StartCountdown {
         return true
     }
 
-    /** Stop counting; nothing is recorded. Returns false when no count was running. */
+    /** Stop counting. Nothing is recorded. Returns false when no count was running. */
     fun cancel(): Boolean {
         if (clock == null) return false
         clock = null
@@ -213,7 +213,7 @@ object StartCountdown {
         if (triesLeft > 0) main.postDelayed({ releaseService(a, triesLeft - 1) }, 1000)
     }
 
-    /** [go] = the end of the count: the falling two-note cue and a heavy click; otherwise a short tick (see [Cue]). */
+    /** [go] = the end of the count: the falling two-note cue and a heavy click. Otherwise the cue is a short tick (see [Cue]). */
     private fun cue(go: Boolean) {
         val c = if (go) Cue.COUNT_END else Cue.TICK
         if (beeps) CuePlayer.play(c)

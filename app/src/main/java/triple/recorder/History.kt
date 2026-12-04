@@ -19,7 +19,7 @@ object History {
      * recordings that the phone has not fetched, so an older one may be gone. One still there can be fetched later
      * ([triple.recorder.watch.WatchEngine.fetchKept]): its CSV files go into this session's folder.
      */
-    const val WATCH_KEPT = "The watch recording of it may still be on the watch (the watch app keeps its 20 newest recordings " +
+    const val WATCH_KEPT = "The watch recording of this session may still be on the watch (the watch app keeps its 20 newest recordings " +
         "that the phone has not fetched). " + triple.recorder.watch.WatchText.KEPT_HINT
 
     class Entry(
@@ -40,7 +40,7 @@ object History {
         /**
          * The synchronized files in a few words when something is to be said: why they were not written
          * ("not written: the devices recorded together for too short a time"), or the problems found while writing
-         * them ("synced: ...; ..."). Empty when they were written without a problem, or switched off.
+         * them ("synced: " followed by the problems). Empty when they were written without a problem, or switched off.
          */
         val syncNote: String = "",
     ) {
@@ -108,8 +108,8 @@ object History {
     }
 
     /**
-     * [all] (newest first) with [e] in the place of the entry named [replaces] or [e].name (each name once); with no
-     * such entry, [e] goes before the first older one (by [Entry.wallMs]; first when its time is not known). At most [MAX].
+     * [all] (newest first) with [e] in the place of the entry named [replaces] or [e].name (each name once). With no
+     * such entry, [e] goes before the first older one (by [Entry.wallMs], or first when its time is not known). At most [MAX].
      */
     fun placed(all: List<Entry>, e: Entry, replaces: String? = null): List<Entry> {
         val names = setOfNotNull(e.name, replaces)
@@ -179,7 +179,10 @@ object History {
         }
     }
 
-    /** "2026-11-27_16-05-12..." -> that moment on this phone's clock (null: the name has no such start). */
+    /**
+     * The moment, on this phone's clock, of a name that starts with a time stamp such as "2026-11-27_16-05-12" (null: the
+     * name has no such start).
+     */
     fun stampMs(name: String): Long? {
         if (name.length < 19) return null
         return try {
@@ -190,7 +193,7 @@ object History {
     /** Why a device of an unfinished session has no verdict. */
     fun unfinishedSummary(label: String, left: Leftover): String =
         "not checked: the app stopped before the end of saving" + when {
-            label == Kind.YOST.label && left.yostOnSensors -> "; the recordings are on the sensors (/DATA)"
+            label == Kind.YOST.label && left.yostOnSensors -> ", and the recordings are on the sensors (/DATA)"
             label == Kind.WATCH.label && left.watchOnWatch -> ", and the recording may still be on the watch"
             else -> ""
         }

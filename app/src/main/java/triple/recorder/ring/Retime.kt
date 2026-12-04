@@ -27,9 +27,9 @@ internal object Retime {
     private class Fit(val start: Int, val end: Int, val a: Double, val rate: Double)
 
     /**
-     * Re-time [f] (accel.csv) in place; returns the segments, empty when there was nothing to re-time.
+     * Re-time [f] (accel.csv) in place. Returns the segments, empty when there was nothing to re-time.
      * [maxDelayS], when given, receives in [0] the longest arrival delay of a sample behind the fitted
-     * timeline of its segment (seconds; only segments long enough to be fitted). The ring's send queue
+     * timeline of its segment (in seconds, only for segments long enough to be fitted). The ring's send queue
      * holds about 2.5 s of samples: a delay beyond that means the queue overflowed while the Bluetooth
      * link was starved, and samples were lost even if the sample numbers show no jump.
      */
@@ -119,7 +119,7 @@ internal object Retime {
                 }
                 fit = lineFit(use) ?: fit
                 val g = fit
-                //the chip's clock is within a few % of nominal; a fit further off comes from late bursts at the start
+                //the chip's clock is within a few % of nominal. A fit further off comes from late bursts at the start
                 if (g != null && g.second > 0 && 1 / g.second in (0.97 * nominalHz)..(1.03 * nominalHz)) { rate = 1 / g.second; a = g.first; fitted = true }
                 else a = pts.minOf { it.second - it.first / rate }      //nominal rate on the least-delayed burst
             }
@@ -207,7 +207,7 @@ internal object Retime {
         return if (g.second > 0 && 1 / g.second in (0.97 * nominalHz)..(1.03 * nominalHz)) g else null
     }
 
-    /** Least-squares line y = a + b x through (x, y) points; null if degenerate. */
+    /** Least-squares line y = a + b x through (x, y) points. Returns null if degenerate. */
     private fun lineFit(p: List<Pair<Double, Double>>): Pair<Double, Double>? {
         if (p.size < 2) return null
         val mx = p.sumOf { it.first } / p.size; val my = p.sumOf { it.second } / p.size

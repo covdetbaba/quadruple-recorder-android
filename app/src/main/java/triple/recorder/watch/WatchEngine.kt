@@ -97,7 +97,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         private const val CHANNEL_S = 20L
         /** The watch's chart preview listener samples at 50 Hz (PREVIEW_PERIOD_US of the watch app). */
         private const val PREVIEW_HZ = 50.0
-        private const val KEPT_BUSY = "The phone is fetching recordings kept on the watch. Try again when it is done."
+        private const val KEPT_BUSY = "The phone is fetching recordings kept on the watch. Try again when the fetch is complete."
     }
 
     private val linkThread = HandlerThread("watch-link").apply { start() }
@@ -436,7 +436,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         if (changed) {
             when {
                 next == null -> if (old != null) events.info("Watch: ${old.name} is no longer connected.")
-                !next.reachable -> events.warning("Watch: ${next.name} is out of reach of the phone (its Bluetooth link is down).")
+                !next.reachable -> events.warning("Watch: ${next.name} is out of reach of the phone: its Bluetooth link is disconnected.")
                 next.hasApp && old != null && old.id == next.id && !old.reachable -> events.info("Watch: ${next.name} is in reach again.")
                 next.hasApp -> events.info("Watch: found ${next.name} with ${WatchText.APP}.")
                 else -> events.info("Watch: ${next.name} is connected, but ${WatchText.APP} is not installed on it.")
@@ -519,7 +519,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
             tone = Tone.BUSY
             state = keptPhase ?: "fetching"
         } else if (!n.reachable) {
-            detail = "the watch's link to the phone is down"
+            detail = "the watch's link to the phone is disconnected"
             tone = if (chosen) Tone.WARN else Tone.OFF
             state = if (chosen) "out of reach" else "left out"
         } else {
@@ -635,7 +635,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         thread(name = "watch-start") { sendStart(r) }
         startMonitor(r)
         kick()
-        events.info("Watch: " + cs.joinToString(", ") { "${it.what} ${PhoneText.hz(it.hz)} Hz" } + ", asked of ${n.name}.")
+        events.info("Watch: " + cs.joinToString(", ") { "${it.what} ${PhoneText.hz(it.hz)} Hz" } + ", requested from ${n.name}.")
         events.changed()
         return null
     }
@@ -668,7 +668,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
                 //the start measurement places the file on the session clock even if the app stops before Stop
                 if (sync != null && !r.stopRequested) savePending(r, WatchClockFile.Inputs(sync, null, null), 0L, final = false)
                 if (sync != null) events.info("Watch clock after the start: ${sync.text()}.")
-                else if (!r.stopRequested) events.warning("Watch: no ping was answered after the start. The stop measurement has to do.")
+                else if (!r.stopRequested) events.warning("Watch: no ping was answered after the start. Only the stop measurement remains for the clock mapping.")
             } finally {
                 r.burstDone = true
                 r.burstEnded.countDown()
@@ -725,7 +725,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
                 if (m and bit != 0 && r.reportedMask and bit == 0) {
                     r.stalls[i]++
                     events.warning("Watch $what: no new samples for 2 s (from the watch's status).")
-                } else if (m and bit == 0 && r.reportedMask and bit != 0) events.info("Watch $what: data again.")
+                } else if (m and bit == 0 && r.reportedMask and bit != 0) events.info("Watch $what: new samples arrive again.")
             }
             r.reportedMask = m
             events.changed()
@@ -805,14 +805,14 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
             if (got != null && (got.ok || got.result == FetchHeader.NO_SUCH)) break
             if (Thread.currentThread().isInterrupted) break
             if (tries < FETCH_TRIES) {
-                events.info("Watch: fetching the file failed ($error), trying again.")
+                events.info("Watch: fetching the file failed ($error). The phone tries again.")
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
             }
         }
         return Fetched(result, error, tries, bytes, secs)
     }
 
-    /** One try: open the channel, read the file. A watchdog closes the channel when no byte moved for 30 s. */
+    /** One attempt: open the channel and read the file. A watchdog closes the channel when no byte has arrived for 30 s. */
     private fun fetchOnce(c: Clients, nodeId: String, name: String, dest: File, counter: AtomicLong, onPct: (Int) -> Unit): FetchResult {
         val channel = Tasks.await(c.channels.openChannel(nodeId, WatchLink.FETCH + name), CHANNEL_S, TimeUnit.SECONDS)
         val done = AtomicBoolean(false)
@@ -849,7 +849,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
                 if (pct != lastPct) { lastPct = pct; onPct(pct) }
             }
         } catch (e: IOException) {
-            if (timedOut.get()) throw IOException("no byte moved for ${FETCH_IDLE_MS / 1000} s, the channel was closed")
+            if (timedOut.get()) throw IOException("no byte arrived for ${FETCH_IDLE_MS / 1000} s, so the channel was closed")
             throw e
         } finally {
             done.set(true)
@@ -892,7 +892,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
             //the watch did not record (it never named this session, or it refused the START): no file to measure or fetch
             if (neverStarted.get() || WatchVerdict.refusedStart(r.recordingAtNs, r.status)) {
                 if (neverStarted.get()) warnings.add("the watch did not record this session (it answered with another session after the stop).")
-                return report(r, s, stopNs, null, Fetched(null, "not fetched, the watch did not record", 0, 0, 0.0),
+                return report(r, s, stopNs, null, Fetched(null, "not fetched because the watch did not record", 0, 0, 0.0),
                     WatchClockFile.Inputs(null, null, null), false, stopped, warnings, progress)
             }
             progress("measuring the watch clock")
@@ -926,7 +926,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
                     stopped = waitStopped(r, never2)
                     if (never2.get()) {
                         warnings.add("the watch did not record this session (it has no such file and answered with another session).")
-                        return report(r, s, stopNs, null, Fetched(null, "not fetched, the watch did not record", 0, 0, 0.0),
+                        return report(r, s, stopNs, null, Fetched(null, "not fetched because the watch did not record", 0, 0, 0.0),
                             WatchClockFile.Inputs(null, null, null), false, false, warnings, progress)
                     }
                     if (stopped) fetched = fetchRec(r, dest, progress)
@@ -935,10 +935,10 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
             if (!stopped) warnings.add("the watch did not confirm the stop within ${STOP_WAIT_MS / 1000} s.")
             else if (askedAgain) warnings.add("the watch confirmed the stop only when the phone asked again before the fetch (the first requests did not reach it).")
             val res = fetched.result
-            if (fetched.tries > 0 && (res == null || !res.ok)) warnings.add("the watch file did not arrive whole: " + (res?.text() ?: fetched.error ?: "no answer") + ".")
+            if (fetched.tries > 0 && (res == null || !res.ok)) warnings.add("the watch file did not arrive complete: " + (res?.text() ?: fetched.error ?: "no answer") + ".")
             var conv: WatchConversion? = null
             if (fit.start == null) {
-                warnings.add("the watch clock could not be measured (no ping and no status answered), so the watch file was not turned into CSV files.")
+                warnings.add("the watch clock could not be measured (no ping and no status answered), so the watch file was not converted into CSV files.")
             } else if (fetched.tries > 0 && dest.isFile && dest.length() > 0 && res?.result != FetchHeader.NO_SUCH) {
                 progress("writing files")
                 conv = WatchConverter(dir, s.t0Nanos, fit).convert(FileInputStream(dest), dest.length(), progress)
@@ -1093,7 +1093,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         if (Looper.myLooper() == Looper.getMainLooper()) return "Fetching runs on a worker thread, not on the main thread."
         if (!keptBusy.compareAndSet(false, true)) return "The phone is already fetching recordings kept on the watch."
         try {
-            if (rec != null) return "Not while the watch records or saves a recording. Try again after it."
+            if (rec != null) return "Kept recordings cannot be fetched while the watch records or saves a recording. Try again after that recording is saved."
             val n = node ?: return "No watch with ${WatchText.APP} was found."
             if (!n.hasApp) return "${WatchText.APP} is not installed on ${n.name}."
             if (!n.reachable) return WatchText.outOfReach(n.name)
@@ -1165,7 +1165,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
                 WatchPending.delete(pendingDir, name)
                 return "$name: the watch no longer has it." to false
             }
-            if (res == null || !res.ok) return "$name: it did not arrive whole (${res?.text() ?: fetched.error ?: "no answer"}). It stays on the watch." to false
+            if (res == null || !res.ok) return "$name: it did not arrive complete (${res?.text() ?: fetched.error ?: "no answer"}). It stays on the watch." to false
             val p = WatchPending.load(pendingDir, name)
             return if (p != null && p.fit().start != null) keptIntoSession(n, name, p, dest, fetched, work, progress)
                    else keptAsFile(n, name, p, dest, res, work, progress)
@@ -1179,7 +1179,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         progress("confirming to the watch")
         val confirmed = sendWait(n.id, WatchLink.DONE, WatchLink.nameBytes(name))
         if (confirmed) WatchPending.delete(pendingDir, name)
-        return if (confirmed) "Deleted on the watch."
+        return if (confirmed) "The recording was deleted on the watch."
                else "The confirmation did not reach the watch (${lastSendError ?: "no reason given"}), so the watch keeps its copy."
     }
 
@@ -1241,7 +1241,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         WatchDocuments.updateHistory(ctx, t, w.newUris, if (w.error == null) lossless to "fetched later: " + WatchText.summary(info) else null)
         if (w.error != null) return "$name: copying to Documents failed (${w.error}). It stays on the watch." to false
         val verdict = if (lossless) "lossless" else "not lossless, see its info.txt"
-        return "$name: ${conv.results.size} CSV files written into ${t.path}/raw/${Kind.WATCH.folder}/ ($verdict). " +
+        return "$name: ${conv.results.size} CSV files were written into ${t.path}/raw/${Kind.WATCH.folder}/ ($verdict). " +
             "The synchronized files of the session are not rebuilt. " + confirmKept(n, name, progress) to true
     }
 
@@ -1262,7 +1262,7 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         val w = WatchDocuments.put(ctx, out, t, emptyMap(), work)
         if (w.error != null) return "$name: copying to Documents failed (${w.error}). It stays on the watch." to false
         val short = if (p == null) "the phone has no clock record of it" else "its clock was not measured"
-        return "$name: saved as ${t.path}/watch.trw with an info.txt. No CSV files, because $short. " +
+        return "$name: saved as ${t.path}/watch.trw with an info.txt. No CSV files were written because $short. " +
             confirmKept(n, name, progress) to true
     }
 
@@ -1301,8 +1301,8 @@ class WatchEngine(private val ctx: Context, private val events: EngineEvents) : 
         val st = status
         val app = WatchText.APP
         return when {
-            n == null && apiProblem != null -> "No watch found. The Wearable Data Layer of Google Play services did not answer (${apiProblem})."
-            n == null -> "No watch is connected to this phone. Check that the watch is paired in Galaxy Wearable, that its Bluetooth is on and that it is in reach. The watch also needs $app installed."
+            n == null && apiProblem != null -> "No watch was found. The Wearable Data Layer of Google Play services did not answer (${apiProblem})."
+            n == null -> "No watch is connected to this phone. Check that the watch is paired in Galaxy Wearable, that its Bluetooth is on and that it is in reach. $app must also be installed on the watch."
             !n.hasApp -> "${n.name} is connected, but $app is not installed on it. Install it on the watch, then open it there."
             protocolProblem != null && statusAgeMs() <= WatchText.ANSWER_MS ->
                 "${n.name}: the watch app does not match this app (${protocolProblem}). Install the same version on the phone and the watch."

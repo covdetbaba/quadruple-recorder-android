@@ -4,10 +4,10 @@ import java.io.File
 
 /**
  * What every device type (Yost IMUs, the Colmi ring, the phone's own sensors, the Galaxy Watch) offers the Hub and
- * the screen. The Hub only talks to [DeviceEngine]; each engine hides its own protocol.
+ * the screen. The Hub communicates only with [DeviceEngine]. Each engine hides its own protocol.
  *
  * One clock for everything: SystemClock.elapsedRealtimeNanos(). Time zero of a recording is
- * [SessionContext.t0Nanos] (the start of the recording, after the countdown when one is set); every t_s column
+ * [SessionContext.t0Nanos] (the start of the recording, after the countdown when one is set). Every t_s column
  * in raw/ counts from it. The synchronized files (synced/) count from their own sample 0.
  */
 enum class Kind(val label: String, val folder: String) {
@@ -33,7 +33,7 @@ data class DeviceStatus(
     val battery: Int? = null,
     val charging: Boolean? = null,
     val rssi: Int? = null,
-    /** Second line, small: firmware, rate, samples so far... */
+    /** Second line, small: for example firmware, rate and samples so far. */
     val detail: String = "",
     /** False when the user left this device out of the recording (tap on its chip). */
     val chosen: Boolean = true,
@@ -47,11 +47,11 @@ interface LiveSource {
     val unit: String
     /** One name per trace, e.g. x, y, z. At most 4. */
     val channels: List<String>
-    /** Copy up to [max] newest samples, oldest first, one array per channel; returns how many. */
+    /** Copy up to [max] newest samples, oldest first, one array per channel. Returns how many were copied. */
     fun snapshot(max: Int, out: Array<FloatArray>): Int
     /** Chart points per second arriving now (0 when unknown): chartSeconds x rateHz points span the chart. */
     val rateHz: Double
-    /** The device's own sample rate, for the label (the phone thins its chart points; others show every point). */
+    /** The device's own sample rate, for the label (the phone thins its chart points, while the others show every point). */
     val sampleHz: Double get() = rateHz
     /** Milliseconds since the newest sample (Long.MAX_VALUE when none yet). */
     val ageMs: Long
@@ -73,7 +73,7 @@ interface EngineEvents {
 class SessionContext(
     /** Folder name of the session, e.g. "2026-11-27_16-05-12_bridge1_run03". */
     val name: String,
-    /** App-private folder of this session; an engine writes only into folder(kind) (raw/<kind>). */
+    /** App-private folder of this session. An engine writes only into folder(kind) (raw/<kind>). */
     val dir: File,
     /** SystemClock.elapsedRealtimeNanos() at the start of the recording: time zero of every t_s column in raw/. */
     val t0Nanos: Long,
@@ -99,7 +99,7 @@ enum class ColMode {
 
 /** One column to carry into the synchronized file: its header name, how to resample it, and the name it gets there. */
 class ColSpec(val name: String, val mode: ColMode, val outName: String = name, val group: Int = 0, val accel: Boolean = false,
-              /** The column's position in the CSV (0 = first); -1 = find it by [name]. */
+              /** The column's position in the CSV (0 = first). -1 = find it by [name]. */
               val index: Int = -1)
 
 /**
@@ -113,11 +113,11 @@ class EngineReport(
     val kind: Kind,
     /** Files were written. */
     val ok: Boolean,
-    /** true = every device of this kind kept every sample; false = something was lost; null = not known. */
+    /** true = every device of this kind kept every sample. false = something was lost. null = not known. */
     val lossless: Boolean?,
     /** One line for the screen: "3 sensors · 6003 rows each · no gaps". */
     val summary: String,
-    /** Lines for session.txt (settings used, per-device results, clock sync...). */
+    /** Lines for session.txt (for example the settings used, per-device results and clock synchronization). */
     val details: String,
     /** The recorded files the synchronizer puts on the common grid (empty: none). */
     val sources: List<SyncSource> = emptyList(),
@@ -136,7 +136,7 @@ interface DeviceEngine {
     /** Leave a device out of recordings, or take it back in. */
     fun choose(id: String, chosen: Boolean) {}
 
-    /** Connect / hold the chosen devices (returns at once; work runs on the engine's threads). */
+    /** Connect or hold the chosen devices. Returns at once, and the work runs on the engine's threads. */
     fun connect() {}
     /** Let every device go (restoring anything the app changed on it). Returns at once. */
     fun disconnect() {}
@@ -161,7 +161,7 @@ interface DeviceEngine {
     val radioQuiet: Boolean get() = true
     /** Seconds of data so far: the smallest over this kind's recording devices (for auto-stop). */
     val dataSeconds: Double
-    /** Ask every device to stop; returns at once. */
+    /** Ask every device to stop. Returns at once. */
     fun requestStop()
     /** Blocking: stop, download, write the files under s.folder(kind), and report. */
     fun finish(s: SessionContext, progress: (String) -> Unit): EngineReport

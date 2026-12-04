@@ -28,7 +28,7 @@ interface HubListener {
     /** Something changed (phase, a device's status): redraw. */
     fun changed()
     fun logLine(line: String, warn: Boolean)
-    /** A recording was saved (ok) or could not be copied to Documents (not ok); also when the recovery copied it later. */
+    /** A recording was saved (ok) or could not be copied to Documents (not ok). Also called when the recovery copied it later. */
     fun saved(session: String, reports: List<EngineReport>, files: List<Uri>, ok: Boolean)
 }
 
@@ -43,8 +43,8 @@ interface HubListener {
  * files, session.txt and log.txt are written and the session is copied to Documents/<folder>.
  *
  * What a recording the app does not live to save keeps (app killed, phone restarted): session.txt is written at
- * Record and again once every device has finished, log.txt and raw/markers.csv grow line by line; the next start of
- * the app (or of any of its screens) copies the folder to Documents/<folder>/<name>_recovered and lists it in History.
+ * Record and again once every device has finished, and log.txt and raw/markers.csv grow line by line. The next start
+ * of the app (or of any of its screens) copies the folder to Documents/<folder>/<name>_recovered and lists it in History.
  */
 object Hub : EngineEvents {
     enum class Phase { IDLE, STARTING, RECORDING, SAVING }
@@ -69,7 +69,7 @@ object Hub : EngineEvents {
     @Volatile var parts: List<DeviceEngine> = emptyList(); private set
     /** elapsedRealtimeNanos when every taking-part engine was recording (0 = not yet). */
     @Volatile var allRecordingNanos = 0L; private set
-    /** Saving progress, one line per kind (the devices' own steps; the Hub's are in [saveStep]). */
+    /** Saving progress, one line per kind (the devices' own steps, while the Hub's are in [saveStep]). */
     private val progressLines = ProgressLines()
     val progress: Map<Kind, String> get() = progressLines.map
     /**
@@ -77,11 +77,11 @@ object Hub : EngineEvents {
      * "copying to Documents" (null: nothing of its own now).
      */
     @Volatile var saveStep: String? = null; private set
-    /** Run-only duration (debug hook); null = from Settings. */
+    /** Run-only duration (debug hook). null = from Settings. */
     @Volatile var durationOverrideS: Double? = null
     @Volatile var durationS = 0.0; private set
 
-    //---- the last saved recording, for the result card; a Record that fails to start leaves all of it as it was
+    //---- the last saved recording, for the result card. A Record that fails to start leaves all of it as it was
     @Volatile var lastSession = ""; private set
     @Volatile var lastFolder = ""; private set
     @Volatile var lastReports: List<EngineReport> = emptyList(); private set
@@ -92,7 +92,7 @@ object Hub : EngineEvents {
     @Volatile var lastSync: Synchronizer.Result? = null; private set
     /**
      * Why the last session has no synchronized files, in a few words ("not written: the devices recorded together for
-     * too short a time"); null when they were written (problems: lastSync.problems) or switched off. Set at every save.
+     * too short a time"). null when they were written (problems: lastSync.problems) or switched off. Set at every save.
      */
     @Volatile var lastSyncNote: String? = null; private set
     /** Marks of the last saved session. */
@@ -109,7 +109,7 @@ object Hub : EngineEvents {
     @Volatile private var sessionCues = true
 
     private val logLines = ArrayList<String>()
-    /** log.txt of the running session, a line at a time (guarded by logLines); null between recordings. */
+    /** log.txt of the running session, a line at a time (guarded by logLines). null between recordings. */
     private var logFile: Writer? = null
     private var logFileBroken = false
 
@@ -202,7 +202,7 @@ object Hub : EngineEvents {
     /** One Bluetooth scan for all device types. Returns a problem or null. */
     fun scan(ctx: Context, seconds: Int = 8): String? {
         setUp(ctx)
-        if (phase != Phase.IDLE) return "Not while recording."
+        if (phase != Phase.IDLE) return "Scanning is not possible while recording."
         val sc = scanner ?: Scanner(ctx.applicationContext).also { scanner = it }
         if (!sc.bluetoothOn) return "Bluetooth is off. Switch it on, then Scan."
         engines.forEach { it.scanStarted() }
@@ -216,7 +216,7 @@ object Hub : EngineEvents {
             sc.start(onFound = { address, name, rssi ->
                 for (e in engines) if (enabled(e.kind) && e.offer(address, name, rssi)) { changed(); break }
             }, onFailed = { code ->
-                warning("Bluetooth scan failed (Android error $code). Wait half a minute, then Scan again.")
+                warning("Bluetooth scan failed (Android error $code). Wait 30 s, then Scan again.")
                 main.post { stopScan() }
             })
         } catch (e: Exception) { return "Scan failed: ${e.message}" }
@@ -234,7 +234,7 @@ object Hub : EngineEvents {
 
     val anyConnected: Boolean get() = ready && engines.any { it.connected }
 
-    /** Hold every chosen device connected (Yost: checked and held up to the link limit; ring: held). */
+    /** Hold every chosen device connected (Yost: checked and held up to the link limit, ring: held). */
     fun connect(ctx: Context) {
         setUp(ctx)
         if (phase != Phase.IDLE) return
@@ -263,8 +263,8 @@ object Hub : EngineEvents {
 
     /** Why Record cannot start now, or null. */
     fun notReadyReason(): String? {
-        if (!ready) return "Starting up."
-        if (phase != Phase.IDLE) return if (phase == Phase.SAVING) "Still saving the last recording." else "A recording is running."
+        if (!ready) return "The app is still starting."
+        if (phase != Phase.IDLE) return if (phase == Phase.SAVING) "The last recording is still being saved." else "A recording is running."
         if (recovering) return "Copying an earlier recording to Documents. Try again in a moment."
         if (fetchingKept) return WatchHelp.KEPT_BUSY
         val parts = takingPart()
@@ -312,7 +312,7 @@ object Hub : EngineEvents {
             FieldService.start(a)
             FieldService.setAwake(true)
             info("Session $name: " + list.joinToString(" + ") { it.kind.label } +
-                 (if (durationS > 0) ", stops by itself ${AppSettings.fmt(durationS)} s after every device records." else ", until Stop."))
+                 (if (durationS > 0) ", stops automatically ${AppSettings.fmt(durationS)} s after every device is recording." else ", until Stop."))
             //Yost first: its sensors need a few round trips each, on their own threads. The ring's stream
             //waits until every other engine's Bluetooth start-up is over (radioQuiet): measured on the
             //Galaxy A26, a streaming ring loses samples while other links are busy. The watch's start-up
@@ -334,7 +334,7 @@ object Hub : EngineEvents {
                     warning("${e.kind.label} could not start: $problem. Nothing was recorded.")
                     for (o in started) try { o.requestStop() } catch (_: Exception) {}
                     //SAVING until the started devices are stopped again: Connect, Disconnect and Record wait for it.
-                    //The last recording's result (lastSession, lastSync, lastSyncNote, lastMarkCount...) is left alone.
+                    //The last recording's result (lastSession, lastSync, lastSyncNote, lastMarkCount and the rest) is left alone.
                     phase = Phase.SAVING
                     session = null
                     book = null
@@ -374,11 +374,11 @@ object Hub : EngineEvents {
             if (pendingRing !== r || session !== sc || phase != Phase.STARTING) return
             pendingRing = null
         }
-        if (!quiet) warning("Ring: the other devices were still starting after 3 min; its stream starts now anyway.")
+        if (!quiet) warning("Ring: the other devices were still starting after 3 min. Its stream starts now regardless.")
         val problem = try { r.start(sc) } catch (x: Exception) { x.message ?: x.javaClass.simpleName }
         if (problem != null) {
             synchronized(this) { parts = parts.filter { it !== r } }
-            alert("Ring could not start: $problem. The other devices go on recording.")
+            alert("Ring could not start: $problem. The other devices continue recording.")
         } else info(String.format(Locale.US, "Ring: stream started at t = %.2f s.", (SystemClock.elapsedRealtimeNanos() - sc.t0Nanos) / 1e9))
         changed()
     }
@@ -409,7 +409,7 @@ object Hub : EngineEvents {
             if (!fgChecked && now - sc.t0Nanos > 1_500_000_000L) {
                 fgChecked = true
                 FieldService.foregroundProblem?.let {
-                    alert("Android did not let the app run in the background ($it). Keep the screen on until Stop, or the phone's sensors may stop.")
+                    alert("Android did not allow the app to run in the background ($it). Keep the screen on until Stop, or the phone's sensors may stop.")
                 }
             }
             if (durationS > 0 && allRecordingNanos > 0 && (now - allRecordingNanos) / 1e9 >= durationS) {
@@ -438,11 +438,11 @@ object Hub : EngineEvents {
     /** Marks of the recording running or being saved (null between recordings, and after a Record that did not start). */
     @Volatile private var book: MarkBook? = null
 
-    /** Marks of the recording running or being saved; between recordings, those of the last one saved. */
+    /** Marks of the recording running or being saved. Between recordings, those of the last one saved. */
     val markCount: Int get() = book?.let { b -> synchronized(b) { b.list.size } } ?: lastMarkCount
 
     /**
-     * Mark this moment (a hammer tap, the start of a walk...): appended to raw/markers.csv at once with its session
+     * Mark this moment (for example a hammer tap or the start of a walk): appended to raw/markers.csv at once with its session
      * time (the file outlives the app) and, in the synchronized files, given its sample number. Returns the session
      * time in s, or null when nothing is recording.
      */
@@ -462,7 +462,7 @@ object Hub : EngineEvents {
             b.list.size
         }
         info(String.format(Locale.US, "Mark %d (%s) at t = %.3f s.", n, text, t))
-        problem?.let { warning("Mark $n is kept in memory only for now (raw/markers.csv: $it); it is written at the end of saving.") }
+        problem?.let { warning("Mark $n is currently kept only in memory (raw/markers.csv: $it). It is written at the end of saving.") }
         changed()
         return t
     }
@@ -479,7 +479,7 @@ object Hub : EngineEvents {
     @Volatile private var stoppedByDuration = false
 
     //------------------------------------------------------------------ stop and save
-    /** Stop every device, download, write and copy the session. Returns at once; saving runs on its own thread. */
+    /** Stop every device, download, write and copy the session. Returns at once, and saving runs on its own thread. */
     fun stop(ctx: Context, byDuration: Boolean = false) {
         val a = ctx.applicationContext
         val sc: SessionContext
@@ -489,7 +489,7 @@ object Hub : EngineEvents {
             sc = session ?: return
             phase = Phase.SAVING
             stoppedByDuration = byDuration
-            pendingRing?.let { r -> pendingRing = null; parts = parts.filter { it !== r }; info("Ring: not started (Stop came first).") }
+            pendingRing?.let { r -> pendingRing = null; parts = parts.filter { it !== r }; info("Ring: not started (the recording was stopped before its stream started).") }
             list = parts
         }
         val stopNanos = SystemClock.elapsedRealtimeNanos()
@@ -533,7 +533,7 @@ object Hub : EngineEvents {
             files = f; ok = k
         } catch (x: Throwable) {
             //whatever stopped the save, the recording stays in the app's storage and is copied out later
-            warning("Saving stopped: ${x.message ?: x.javaClass.simpleName}. The recording stays in the app's storage. It is copied to Documents between recordings, when the main screen or Recordings comes to the front or Settings opens (at most one try every 20 s).")
+            warning("Saving stopped: ${x.message ?: x.javaClass.simpleName}. The recording remains in the app's storage. It is copied to Documents between recordings, when the main screen or Recordings comes to the foreground or Settings opens (at most one attempt every 20 s).")
             if (markList.isEmpty()) markList = closeMarks(sc)
             closeSessionLog()
         } finally {
@@ -574,7 +574,7 @@ object Hub : EngineEvents {
         }
     }
 
-    /** Stop and finish every engine (stream-type devices first), each on its own thread; their reports. */
+    /** Stop and finish every engine (stream-type devices first), each on its own thread. Returns their reports. */
     private fun finishAll(sc: SessionContext, list: List<DeviceEngine>): List<EngineReport> {
         //Stream-type devices (ring, phone) stop first, and the watch with them: its stop is one small message.
         //Engines with Bluetooth work at Stop go after the ring has stopped streaming, so that work never costs the
@@ -600,7 +600,7 @@ object Hub : EngineEvents {
             }
         }
         val firstWorkers = first.map { finishOn(it) }
-        //the ring's stream is off once its finish has joined the sessions (seconds); wait for that, at most 20 s
+        //the ring's stream is off once its finish has joined the sessions (seconds). Wait for that, at most 20 s
         first.filter { it.kind == Kind.RING }.forEach { r -> firstWorkers[first.indexOf(r)].join(20_000) }
         //the watch's stop, clock measurement and file fetch, before the Yost sensors reconnect (at most 15 min:
         //the watch engine gives up by itself long before that when the watch does not answer)
@@ -630,7 +630,7 @@ object Hub : EngineEvents {
         val result = try {
             Synchronizer.run(sc, done, markList, sessionSyncHz, log = { info(it) }, warn = { synchronized(reasons) { reasons.add(it) }; warning(it) }, stopS = stopS)
         } catch (x: Throwable) {
-            //run() promises not to throw; if it does anyway (memory), the save goes on without synchronized files
+            //run() promises not to throw. If it does anyway (memory), the save goes on without synchronized files
             val why = "Could not write the synchronized files: ${x.message ?: x.javaClass.simpleName}"
             synchronized(reasons) { reasons.add(why) }
             warning(why)
@@ -667,7 +667,7 @@ object Hub : EngineEvents {
         durationSetting = durationS,
         syncOn = sessionSyncOn,
         syncHz = sessionSyncHz,
-        appLine = "Quadruple Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}); phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
+        appLine = "Quadruple Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
         note = sessionNote,
     )
 
@@ -682,9 +682,9 @@ object Hub : EngineEvents {
         info("Saved to Documents/$rel (${uris.size} files).")
         uris to true
     } catch (e: Exception) {
-        warning("Could not copy to Documents: ${e.message}. Nothing half-copied was left there: the data are still in the app's storage " +
-            "and are copied between recordings, when the main screen or Recordings comes to the front or Settings opens " +
-            "(at most one try every 20 s).")
+        warning("Could not copy to Documents: ${e.message}. No partial copy was left there. The data remain in the app's storage " +
+            "and are copied between recordings, when the main screen or Recordings comes to the foreground or Settings opens " +
+            "(at most one attempt every 20 s).")
         emptyList<Uri>() to false
     }
 
@@ -704,7 +704,7 @@ object Hub : EngineEvents {
         recoverNow()
     }
 
-    /** Copy out any session left in the app's storage now (between recordings; debug hook too). */
+    /** Copy out any session left in the app's storage now (between recordings, also used as a debug hook). */
     fun recoverNow() {
         val a = app ?: return
         if (phase != Phase.IDLE || recovering) return
@@ -748,9 +748,9 @@ object Hub : EngineEvents {
             if (old != null || left.text?.finished == true)
                 warning("Copied ${d.name} to Documents/$folder/$name: it could not be copied when it was saved.")
             else warning("Recovered an unfinished recording: Documents/$folder/$name." +
-                (if (left.yostOnSensors) " Yost recordings of it are still on the sensors (/DATA)." else "") +
+                (if (left.yostOnSensors) " The Yost recordings of this session are still on the sensors (/DATA)." else "") +
                 (if (left.watchOnWatch) " " + History.WATCH_KEPT else ""))
-            //the Share tile follows when nothing else is shown; the result card only when it shows this very recording
+            //the Share tile follows when nothing else is shown. The result card follows only when it shows this very recording
             //(a recording recovered after the app was killed has no result card: no "Saved" for it)
             val follows = synchronized(lastLock) {
                 val same = lastSession == d.name
@@ -759,7 +759,7 @@ object Hub : EngineEvents {
             }
             if (follows && phase == Phase.IDLE) listener?.saved(name, lastReports, uris, true) else changed()
         } catch (e: Exception) {
-            warning("Could not copy ${d.name} to Documents: ${e.message}. It stays in the app's storage. The app tries again between recordings, when the main screen or Recordings comes to the front or Settings opens (at most one try every 20 s).")
+            warning("Could not copy ${d.name} to Documents: ${e.message}. It remains in the app's storage. The app retries the copy between recordings, when the main screen or Recordings comes to the foreground or Settings opens (at most one attempt every 20 s).")
         }
     }
 
@@ -826,7 +826,7 @@ internal class ProgressLines {
 
 /**
  * raw/markers.csv: one line per mark, appended the moment the mark is made (a recording the app does not live to save
- * keeps its marks); the end of saving makes sure it holds each mark exactly once.
+ * keeps its marks). The end of saving makes sure it holds each mark exactly once.
  */
 internal object MarkFile {
     const val PATH = "raw/markers.csv"
@@ -840,7 +840,7 @@ internal object MarkFile {
     fun text(marks: List<Pair<Double, String>>): String =
         HEADER + marks.withIndex().joinToString("") { (i, m) -> line(i + 1, m.second, m.first) }
 
-    /** Append mark number [n]; the header goes first when the file is new. */
+    /** Append mark number [n]. The header goes first when the file is new. */
     fun append(f: File, n: Int, label: String, tS: Double) {
         f.parentFile?.mkdirs()
         val fresh = !f.isFile || f.length() == 0L
@@ -865,14 +865,14 @@ internal object MarkFile {
 /**
  * session.txt, kept apart from the Hub's Android parts so what it says can be checked on a PC. The Hub writes it at
  * Record (with a status line: not finished), again once every device has finished (before the synchronized files),
- * and a last time at the end of saving; the recovery of a session the app did not finish reads it back ([parse]).
+ * and a last time at the end of saving. The recovery of a session the app did not finish reads it back ([parse]).
  */
 object SessionText {
     const val STARTED_FORMAT = "yyyy-MM-dd HH:mm:ss.SSS Z"
     const val STATUS = "status: NOT FINISHED"
     const val STATUS_RECORDING = "recording."
-    const val STATUS_STOPPING = "stopped; the devices are finishing (downloading and writing their files)."
-    const val STATUS_SYNCING = "every device has finished; the synchronized files are being written."
+    const val STATUS_STOPPING = "stopped. The devices are finishing (downloading and writing their files)."
+    const val STATUS_SYNCING = "every device has finished, and the synchronized files are being written."
     const val BEING_WRITTEN = "being written"
     /** Starts each line naming a problem of the synchronized files. */
     const val PROBLEM = "problem: "
@@ -921,7 +921,7 @@ object SessionText {
     /** History's note: the note when the files are missing, else the problems found while writing them. */
     fun historyNote(note: String?, problems: List<String>): String = when {
         note != null -> note
-        problems.isNotEmpty() -> "synced: " + problems.joinToString("; ") { reason(it) }
+        problems.isNotEmpty() -> "synced: " + problems.joinToString(". ") { reason(it) }
         else -> ""
     }
 
@@ -946,8 +946,8 @@ object SessionText {
         appendLine("devices: " + f.devices.joinToString(" + ").ifEmpty { "none" })
         if (status != null) {
             appendLine("$STATUS: $status")
-            appendLine("        This file is written again at the end of saving. If it still says this, the app stopped (it was")
-            appendLine("        closed by Android, or the phone restarted) before then: the files are what was written until then.")
+            appendLine("        This file is written again at the end of saving. If this status line remains, the app stopped (it was")
+            appendLine("        closed by Android, or the phone restarted) before then. The files contain what was written until then.")
         }
         appendLine("time zero: t = 0 is the start of the recording, the moment Record started the devices (after the")
         appendLine("           countdown, when one was set), on the phone's elapsed-time clock. Every t_s column in raw/")
@@ -965,8 +965,8 @@ object SessionText {
         if (f.note.isNotEmpty()) appendLine("note: ${f.note}")
         appendLine()
         appendLine("FOLDERS")
-        appendLine("  raw/      the files as recorded, t_s from t = 0: raw/yost/, raw/ring/<ring>/, raw/phone/, raw/watch/;")
-        appendLine("            raw/markers.csv has the marks, a line each as it was made")
+        appendLine("  raw/      the files as recorded, t_s from t = 0: raw/yost/, raw/ring/<ring>/, raw/phone/, raw/watch/.")
+        appendLine("            raw/markers.csv has the marks, one line per mark as it was made")
         appendLine("  synced/   every device on one grid from sample 0 (made from raw/ at the end of saving)")
         appendLine("  log.txt   the app's log of this recording")
         if (reports == null) return@buildString
@@ -975,12 +975,12 @@ object SessionText {
         appendLine("SYNCHRONIZED FILES (synced/)")
         when {
             sync != null -> {
-                appendLine(String.format(Locale.US, "  rows: %d at %s Hz; sample 0 = session time t = %.4f s", sync.rows, fmt(sync.hz), sync.startS))
+                appendLine(String.format(Locale.US, "  rows: %d at %s Hz, sample 0 = session time t = %.4f s", sync.rows, fmt(sync.hz), sync.startS))
                 if (sync.lines.isNotBlank()) appendLine(sync.lines.trimEnd().prependIndent("  "))
                 if (sync.problems.isEmpty()) appendLine("  problems: none")
                 else for (p in sync.problems) appendLine("  $PROBLEM$p")
             }
-            syncPending -> appendLine("  $BEING_WRITTEN; if this line stays, the app stopped while writing them and synced/ is left out")
+            syncPending -> appendLine("  $BEING_WRITTEN. If this line remains, the app stopped while writing them, and synced/ is left out")
             !f.syncOn -> appendLine("  $NOTE_SWITCHED_OFF")
             else -> appendLine("  " + (syncNote ?: "not written: no reason was given (see log.txt)"))
         }

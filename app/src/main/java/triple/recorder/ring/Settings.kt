@@ -6,10 +6,10 @@ import java.util.Locale
 /** Recording settings, kept between uses (laid out like TSS-3 Recorder's). */
 class RingSettings {
     var rateHz = 100.0                  //asked of the ring at Start (patched firmware 1.00.99): 12.5, 25, 50 or 100
-    var durationS = 0.0                 //seconds of data; 0 = until Stop
+    var durationS = 0.0                 //seconds of data, 0 = until Stop
     var folder = "Ring_logs"            //inside Documents
-    var saveOptical = false             //optical.csv (raw PPG / SpO2); off: Quadruple Recorder records the accelerometer only
-    var savePackets = false             //packets.csv (every notification as hex); off unless checking the firmware
+    var saveOptical = false             //optical.csv (raw PPG / SpO2). Off: Quadruple Recorder records the accelerometer only
+    var savePackets = false             //packets.csv (every notification as hex), off unless checking the firmware
     var alerts = true                   //beep + vibrate for "lift it" and "touch it to the charger"
     var pauseHr = true                  //pause the ring's own heart-rate log while recording (lossless 100 Hz)
     var watchdogS = 4.0                 //no data this long: send the start command again

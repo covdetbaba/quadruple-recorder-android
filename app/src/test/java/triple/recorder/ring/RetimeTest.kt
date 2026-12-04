@@ -60,7 +60,7 @@ class RetimeTest {
         assertFalse(File(b, "accel.csv.retime").exists())
     }
 
-    /** Every column equal; t_s (column 2) of a buffered row with 6 decimals, within 0.5 ms of the 3-decimal one. */
+    /** Every column equal, except t_s (column 2) of a buffered row: 6 decimals, within 0.5 ms of the 3-decimal one. */
     private fun sameExceptTime(old: List<String>, new: List<String>) {
         assertEquals(old.size, new.size)
         assertEquals(old[0], new[0])
@@ -75,7 +75,7 @@ class RetimeTest {
     }
 
     @Test fun ringTimesKeepMicroseconds() {
-        //99.7 Hz: with 1 ms rounding the steps would be 10 and 11 ms; with 1 us they are all 1 / rate
+        //99.7 Hz: with 1 ms rounding the steps would be 10 and 11 ms, whereas with 1 us they are all 1 / rate
         val f = File(Files.createTempDirectory("retimeE").toFile(), "accel.csv")
         f.writeText(synthetic(3L, 99.7, 100.0))
         val segs = Retime.run(f, 0L, 100.0)

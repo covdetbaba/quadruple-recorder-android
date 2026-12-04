@@ -29,7 +29,7 @@ class FakeRing(@Volatile var charging: Boolean = false, private val periodMs: Lo
         val x = 16 * slot; val y = -16 * slot; val z = 8192
         return intArrayOf(x shr 8 and 0xFF, x and 0xFF, y shr 8 and 0xFF, y and 0xFF, z shr 8 and 0xFF, z and 0xFF)
     }
-    //Stage A2 behaviour: only new whole pairs (A1 14, little-endian); the accelerometer can pause and then
+    //Stage A2 behaviour: only new whole pairs (A1 14, little-endian). The accelerometer can pause and then
     //dump a burst of wake-mode samples (+-2 g: 1 g reads 16384)
     @Volatile var a2 = false
     @Volatile var pauseTicks = 0
@@ -199,7 +199,7 @@ class SessionTest {
         assertTrue(Protocol.hex(Protocol.RAW_OFF) in ring.written)
         val rows = accelRows(dir)
         assertTrue(rows.size >= 20)
-        //second fake packet is the still reading; chip axes x, y, z = -0.491 / -0.094 / -0.873 g
+        //second fake packet is the still reading. Chip axes x, y, z = -0.491 / -0.094 / -0.873 g
         val cols = rows[1].split(',')
         assertEquals("-0.49072", cols[3]); assertEquals("-0.09375", cols[4]); assertEquals("-0.87256", cols[5])
         assertEquals("1", cols[9])
@@ -266,7 +266,7 @@ class SessionTest {
         s.start()
         assertTrue(waitFor(3000) { s.samples >= 3 })
         assertEquals(1, ring.connects)
-        assertEquals(3, ev.lines.count { "connect try" in it })
+        assertEquals(3, ev.lines.count { "connection attempt" in it })
         finish(s)
     }
 
@@ -278,7 +278,7 @@ class SessionTest {
         s.start()
         assertTrue(waitFor(4000) { s.link == 2 && s.samples >= 8 })
         finish(s)
-        //first connect is direct; reconnect tries go direct, wait, direct, wait...
+        //the first connect is direct. Reconnect attempts alternate between direct and waiting (direct, wait, direct, wait)
         assertEquals(listOf(false, false, true, false, true), ring.modes.toList())
     }
 
@@ -422,7 +422,7 @@ class SessionTest {
     }
 
     @Test fun stageB3StreamsAtTheRateAskedFor() {
-        //firmware 1.00.99 takes the rate from A1 04 <CTRL1 code>; at 25 Hz its A1 16 ticks must not be read as wake bursts
+        //firmware 1.00.99 takes the rate from A1 04 <CTRL1 code>. At 25 Hz its A1 16 ticks must not be read as wake bursts
         val ring = FakeRing(periodMs = 200); val ev = Events()
         ring.a2 = true; ring.a2Subtype = 0x16; ring.perTick = 5; ring.fw = "RT12CR2_1.00.99_260929"
         val dir = Files.createTempDirectory("ringtest").toFile()

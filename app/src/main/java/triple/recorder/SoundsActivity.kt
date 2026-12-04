@@ -37,11 +37,11 @@ object SoundDemo {
     val END: List<Step> = listOf(Step(0, "stopped", Mood.STOP, Cue.STOP), Step(2_500, IDLE, Mood.IDLE))
 
     val ITEMS: List<Item> = listOf(
-        Item("Countdown second", "Short beep and a light tick. One each second.", Cue.TICK),
+        Item("Countdown second", "A short beep and a light tick, once each second.", Cue.TICK),
         Item("End of countdown: NOT GO yet", "Dee-doo and a strong click. The devices are starting.", Cue.COUNT_END),
         Item("GO: every device records", "One long beep. Start the trial now.", Cue.GO),
         Item("Stop: the recording ended", "Two beeps.", Cue.STOP),
-        Item("Alert: a device needs you", "Two chirps and two buzzes.", null, alert = true))
+        Item("Alert: a device needs attention", "Two chirps and two buzzes.", null, alert = true))
 
     /** One sound as a sequence: its own caption while it plays. */
     fun single(item: Item): List<Step> = listOf(
@@ -101,8 +101,8 @@ class SoundsActivity : Activity() {
         col.addView(ScrollView(this).apply { addView(page); isVerticalScrollBarEnabled = false }, kit.lp(kit.match, 0, 1f))
 
         page.addView(kit.text(14f, Pal.TEXT2).apply {
-            text = "The same sounds and vibrations as in a record. Nothing records and no device is touched. " +
-                "The volume keys set the notification volume here. Put the phone in a pocket to check that you hear them."
+            text = "This screen plays the same sounds and vibrations as in a record. Nothing is recorded and no device is accessed. " +
+                "The volume keys set the notification volume here. Put the phone in a pocket to check that they are audible."
             setLineSpacing(kit.pxf(2), 1f); setPadding(0, 0, 0, px(12))
         })
 
@@ -114,7 +114,7 @@ class SoundsActivity : Activity() {
         stage.addView(kit.pill("Play a start, as in a record", Pal.MINT, filled = true) { run(SoundDemo.START) },
             kit.lp(kit.match, kit.wrap))
         stage.addView(kit.text(12.5f, Pal.MUTED).apply {
-            text = "10 countdown beeps, the dee-doo, about 4 s of quiet, then the long GO beep."
+            text = "It plays 10 countdown beeps, the dee-doo, about 4 s of silence and then the long GO beep."
             gravity = Gravity.CENTER; setPadding(0, px(6), 0, 0)
         })
         stage.addView(kit.pill("Play the end", Pal.TEXT) { run(SoundDemo.END) },
@@ -241,10 +241,10 @@ class SoundsActivity : Activity() {
         head.addView(kit.text(15f, Pal.TEXT, Faces.TITLE).apply { text = SoundCheck.volumeText(this@SoundsActivity) }, kit.lp(0, kit.wrap, 1f))
         status.addView(head)
         val lines = ArrayList<Pair<String, Int>>()
-        if (problems.isEmpty()) lines.add("The phone lets the cues be heard. Turn the volume up for a pocket." to Pal.TEXT2)
+        if (problems.isEmpty()) lines.add("The phone settings allow the cues to be heard. Increase the volume for use in a pocket." to Pal.TEXT2)
         else problems.forEach { lines.add(it to Pal.RED) }
         if (s != null && !s.cues) lines.add("Start and stop beeps is off in Settings. In a record the countdown only vibrates, and GO and Stop are silent." to Pal.AMBER)
-        if (s != null && !s.alerts) lines.add("Beep and vibrate is off in Settings. A real alert only shows on the screen." to Pal.AMBER)
+        if (s != null && !s.alerts) lines.add("Beep and vibrate is off in Settings. A real alert is only shown on the screen." to Pal.AMBER)
         for ((t, c) in lines) status.addView(kit.text(14f, c).apply {
             text = t; setPadding(0, px(8), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
         })
@@ -259,7 +259,7 @@ class SoundsActivity : Activity() {
     }
 
     override fun onPause() {
-        //a sequence goes on (the phone may be going into a pocket); only the status checks stop
+        //a sequence continues (the phone may be going into a pocket). Only the status checks stop
         resumed = false
         ui.removeCallbacks(checkRun)
         super.onPause()

@@ -22,8 +22,8 @@ import java.util.Locale
 object WatchText {
     /** Record refused: a watch found before is out of reach now. */
     fun outOfReach(name: String): String =
-        "$name is out of reach of the phone: its Bluetooth link is down. Heavy Bluetooth traffic, for example 13 Yost " +
-        "sensors downloading after Stop, can drop it for a minute or two. Wait until its card says ready, or tap " +
+        "$name is out of reach of the phone: its Bluetooth link is disconnected. Heavy Bluetooth traffic, for example 13 Yost " +
+        "sensors downloading after Stop, can interrupt this link for one to two minutes. Wait until its card shows ready, or tap " +
         "Disconnect and then Connect, or tap the watch to leave it out."
 
     /** The name of the watch app in texts that tell the user to open or install it. */
@@ -33,7 +33,7 @@ object WatchText {
     /** The Settings action that fetches the recordings the watch kept ([WatchEngine.fetchKept]). Settings names it the same. */
     const val FETCH_KEPT = "Fetch recordings kept on the watch"
     /** How the user gets a recording the watch kept. */
-    const val KEPT_HINT = "To get it, open $APP on the watch and use $FETCH_KEPT in Settings."
+    const val KEPT_HINT = "To retrieve it, open $APP on the watch and use $FETCH_KEPT in Settings."
 
     /** The watch app answers with this hint when it is closed (its listener service answers, its recorder does not run). */
     fun saysOpenApp(s: Status?): Boolean = s != null && s.message.contains("Open $APP", ignoreCase = true)
@@ -106,12 +106,12 @@ object WatchText {
      * while it recorded leaves a file without one).
      */
     fun keptWhy(noSuch: Boolean, tries: Int, error: String?, fetchOk: Boolean, converted: Boolean, fileComplete: Boolean = true): String = when {
-        noSuch -> "it was still open there when the phone asked for it"
+        noSuch -> "it was still open there when the phone requested it"
         tries == 0 -> error ?: "the phone could not fetch it"
         fetchOk && !converted -> "the phone has the whole file but could not place it on the session clock"
-        fetchOk && !fileComplete -> "the file it sent is incomplete, see RESULT above"
+        fetchOk && !fileComplete -> "the file it sent is incomplete, as reported under RESULT above"
         fetchOk -> "not every sample of it became a row in the CSV files"
-        else -> "the phone did not get it whole"
+        else -> "the phone did not receive the complete file"
     }
 
     /** "accel 100 Hz · gyro (uncal) 100 Hz · orient 100 Hz", or why there is nothing. */
@@ -255,7 +255,7 @@ object WatchText {
         appendLine("Quadruple Recorder: Galaxy Watch")
         appendLine("watch: ${i.watchName}, model ${i.model.ifEmpty { "not given" }}, Android ${i.android.ifEmpty { "not given" }}, watch app ${i.appVersion.ifEmpty { "not given" }}")
         appendLine("session: ${s.name}. Recording started ${fmt.format(Date(s.wallMsAtT0))} (phone clock)." +
-            (if (i.stopNs != 0L) " Stop asked at t = ${PhoneText.t(i.stopNs, t0)} s." else ""))
+            (if (i.stopNs != 0L) " The stop was requested at t = ${PhoneText.t(i.stopNs, t0)} s." else ""))
         appendLine("summary: ${summary(i)}")
         if (i.fetchedLaterMs != 0L) {
             appendLine("fetched later: ${fmt.format(Date(i.fetchedLaterMs))} (phone clock), with $FETCH_KEPT. The file had stayed")
@@ -264,7 +264,8 @@ object WatchText {
         }
         appendLine()
 
-        appendLine("RESULT: " + if (i.lossless) "lossless. The whole watch file arrived (length and CRC-32 checked), it holds every sample its end " +
+        appendLine("RESULT: " + if (i.lossless) "lossless. The whole watch file arrived, and its length and 32-bit cyclic redundancy check (CRC-32) " +
+            "were verified. It holds every sample its end " +
             "record announces, and every sample is a row with no gap in the accelerometer or gyroscope timestamps." else "NOT LOSSLESS (see below).")
         for (w in i.warnings) appendLine("  $w")
         appendLine()
@@ -275,9 +276,9 @@ object WatchText {
         appendLine("  the devices, after the countdown when one was set). Every device's raw file counts from it. The synchronized")
         appendLine("  files (synced/) count from their own sample 0 instead.")
         appendLine("  The watch stamps each sample with the sensor driver's timestamp on its own clock, the watch's")
-        appendLine("  SystemClock.elapsedRealtimeNanos(). The phone measured the offset between the two clocks with a burst of")
-        appendLine("  20 ping messages after the start and another after the stop. Of each burst it kept the try with the")
-        appendLine("  shortest round trip (NTP style: the watch read its clock half way through that round trip).")
+        appendLine("  SystemClock.elapsedRealtimeNanos(). The phone measured the offset between the two clocks with a burst of 20 ping")
+        appendLine("  messages after the start and another after the stop. From each burst it kept the attempt with the shortest round trip. As")
+        appendLine("  in the Network Time Protocol (NTP), the watch is assumed to have read its clock halfway through that round trip.")
         appendLine("  mapping: watch time = session time + o1 + k (session time - m1), so session time = (watch time - o1 + k m1) / (1 + k),")
         appendLine("  in us, with o1 the offset measured at session time m1 and k the drift.")
         appendLine("  start measurement: " + (i.startSync?.text() ?: "none (no ping was answered)"))
@@ -295,8 +296,9 @@ object WatchText {
                 val spanUs = (e.atUs - s.atUs).toDouble()
                 val plusMinus = if (spanUs > 0) (s.rttUs + e.rttUs) / 2.0 / spanUs * 1e6 else Double.NaN
                 appendLine("  drift k: ${f(ppm, 2)} ppm, known to +-${f(plusMinus, 0)} ppm from these two measurements. " +
-                    "A quartz clock drifts by some tens of ppm, so a larger value here is measurement error, not a clock rate. " +
-                    "Either way the mapping stays within the uncertainty below at every moment of the recording.")
+                    "A quartz clock drifts by some tens of ppm, so a larger value here reflects measurement error rather than the clock rate. " +
+                    "In either case, with a constant drift between the two measurements, the mapping stays within the uncertainty below " +
+                    "at every moment of the recording.")
             }
             else -> {
                 //with the stop measurement alone, ClockFit holds it as its start and says "no measurement at the stop"
@@ -327,13 +329,13 @@ object WatchText {
                 val line = when {
                     k == null -> "no clock check record (no event)"
                     k.offsetNs == 0L -> "timestamps on elapsedRealtimeNanos (first event delivered ${f((k.nowNs - k.eventNs) / 1e6, 3)} ms after its timestamp)"
-                    else -> "timestamps were ${f((k.nowNs - k.eventNs) / 1e9, 3)} s off elapsedRealtimeNanos at the first event. " +
+                    else -> "timestamps differed by ${f((k.nowNs - k.eventNs) / 1e9, 3)} s from elapsedRealtimeNanos at the first event. " +
                         "The watch added an offset of ${k.offsetNs} ns (measured, includes the delivery delay) to every timestamp."
                 }
                 appendLine("    ${key(fs.stream)}: $line")
             }
         }
-        appendLine("  Rows are in the order the watch recorded them. Every sample of the watch file is one row, also any just before t = 0.")
+        appendLine("  Rows are in the order the watch recorded them. Every sample of the watch file is one row, including any sample recorded shortly before t = 0.")
         appendLine()
 
         appendLine("AXES AND UNITS")
@@ -359,18 +361,18 @@ object WatchText {
                 PhoneStream.ORIENTATION -> {
                     if (sp.extra) appendLine("    rotation vector (accelerometer + gyroscope + compass): world frame x = east, y = magnetic north, z = up.")
                     else appendLine("    game rotation vector (accelerometer + gyroscope, no compass): world z = up, the heading (yaw) zero is arbitrary, no magnetic jumps.")
-                    appendLine("    qw, qx, qy, qz: unit quaternion turning watch axes into world axes (qw from the sensor, computed as sqrt(1 - qx^2 - qy^2 - qz^2) if missing), 7 decimals.")
+                    appendLine("    qw, qx, qy, qz: unit quaternion rotating watch axes into world axes (qw from the sensor, computed as sqrt(1 - qx^2 - qy^2 - qz^2) if missing), 7 decimals.")
                     appendLine("    yaw_deg, pitch_deg, roll_deg: SensorManager.getOrientation of the same rotation, 4 decimals.")
-                    appendLine("      yaw (azimuth) = rotation about -z, grows clockwise seen from above like a compass heading, -180 to 180.")
+                    appendLine("      yaw (azimuth) = rotation about -z, increases clockwise as seen from above, like a compass heading, -180 to 180.")
                     appendLine("      pitch = rotation about -x, positive when the 12 o'clock edge tips down, -90 to 90.")
                     appendLine("      roll = rotation about y, positive when the 3 o'clock edge tips down, -180 to 180.")
-                    if (sp.extra) appendLine("    heading_accuracy_deg: Android's estimated heading accuracy (NaN when it gives none), 3 decimals.")
+                    if (sp.extra) appendLine("    heading_accuracy_deg: Android's estimated heading accuracy (NaN when it reports none), 3 decimals.")
                 }
                 PhoneStream.MAG -> {}
             }
         }
         if (i.keptFile != null) appendLine("  ${i.keptFile}: the watch's own recording file as fetched (format TRW1 of the app), kept because the check above did not pass.")
-        if (i.clockFile != null) appendLine("  ${i.clockFile}: the mapping of watch time to t_s above, in a form a program can read (its first lines say how).")
+        if (i.clockFile != null) appendLine("  ${i.clockFile}: the mapping of watch time to t_s above, in a machine-readable form (its first lines explain how to read it).")
         appendLine("  info.txt: this file.")
         appendLine()
 
@@ -388,14 +390,14 @@ object WatchText {
                     ", max range +-${info.maxRange} $u" + (if (accel) " (+-${f(info.maxRange / G, 2)} g)" else ""))
                 appendLine("    top rate " + (if (info.minDelayUs > 0) "${f(info.topHz, 1)} Hz (min delay ${info.minDelayUs} us)" else "not given") +
                     (if (info.maxDelayUs > 0) ", slowest ${f(1e6 / info.maxDelayUs, 2)} Hz" else "") +
-                    ", FIFO ${info.fifoReserved} reserved / ${info.fifoMax} max events" + (if (info.fifoMax == 0) " (no batching)" else "") +
+                    ", first-in-first-out (FIFO) buffer ${info.fifoReserved} reserved / ${info.fifoMax} max events" + (if (info.fifoMax == 0) " (no batching)" else "") +
                     ", " + (if (info.wakeUp) "wake-up" else "non-wake-up"))
             }
             val asked = if (fs.periodUs > 0) 1e6 / fs.periodUs else 0.0
             appendLine("    asked ${f(asked, 1)} Hz (setting ${PhoneText.hz(i.settingHz)} Hz" +
                 (if (info.topHz > 0 && info.topHz < i.settingHz) ", sensor top ${PhoneText.hz(info.topHz)} Hz" else "") +
                 "): sampling period ${fs.periodUs} us, max report latency " +
-                (if (fs.latencyUs > 0) "${f(fs.latencyUs / 1000.0, 0)} ms (events wait in the sensor FIFO and arrive in batches, their timestamps stay those of the samples)" else "0 (no batching)"))
+                (if (fs.latencyUs > 0) "${f(fs.latencyUs / 1000.0, 0)} ms (events wait in the sensor FIFO and arrive in batches. Their timestamps remain those of the samples)" else "0 (no batching)"))
             if (res != null) for (l in PhoneText.qualityLines(res, t0)) appendLine("    $l")
             val counted = c.summary?.counts?.get(fs.stream)
             val announced = c.summary?.endCounts?.get(fs.stream)
@@ -427,8 +429,8 @@ object WatchText {
         appendLine("  the watch's copy: ${i.copyNote}")
         if (i.stored.isNotEmpty()) {
             appendLine()
-            appendLine("OTHER RECORDINGS ON THE WATCH (not fetched by the phone yet, the watch keeps the 20 newest)")
-            appendLine("  $FETCH_KEPT in Settings fetches them.")
+            appendLine("OTHER RECORDINGS ON THE WATCH (not yet fetched by the phone)")
+            appendLine("  The watch keeps the 20 newest recordings. $FETCH_KEPT in Settings fetches them.")
             for (n in i.stored) appendLine("  $n")
         }
         i.earlierInfo?.takeIf { it.isNotBlank() }?.let { old ->
@@ -471,10 +473,10 @@ object WatchText {
         conv.failure?.let { warnings.add(it) }
         conv.summary?.let { sm ->
             when {
-                !sm.complete && sm.truncated -> warnings.add("the watch file ends inside a record, its end is missing.")
-                !sm.complete && sm.badTag != null -> warnings.add("the watch file has an unknown record (tag ${sm.badTag}), reading stopped there.")
+                !sm.complete && sm.truncated -> warnings.add("the watch file ends inside a record, so its end is missing.")
+                !sm.complete && sm.badTag != null -> warnings.add("the watch file has an unknown record (tag ${sm.badTag}), and reading stopped there.")
                 !sm.complete -> warnings.add("the watch file has no end record (the watch app stopped before it closed the file).")
-                !sm.countsMatch -> warnings.add("the watch file holds other sample counts than its end record announces.")
+                !sm.countsMatch -> warnings.add("the sample counts in the watch file differ from those its end record announces.")
                 else -> {}
             }
         }
@@ -489,7 +491,7 @@ object WatchText {
                 "${f(q.longestNs / 1e6, 1)} ms at t = ${PhoneText.t(q.longestAtNs, t0Nanos)} s.")
             val askedHz = if (fs.periodUs > 0) 1e6 / fs.periodUs else 0.0
             if (q.samples > 20 && askedHz > 0 && q.rateHz < 0.9 * askedHz)
-                warnings.add("$what ran at ${f(q.rateHz, 1)} Hz, ${PhoneText.hz(askedHz)} Hz was asked.")
+                warnings.add("$what ran at ${f(q.rateHz, 1)} Hz, although ${PhoneText.hz(askedHz)} Hz was requested.")
             res.error?.let { warnings.add("$what: $it") }
         }
         return warnings

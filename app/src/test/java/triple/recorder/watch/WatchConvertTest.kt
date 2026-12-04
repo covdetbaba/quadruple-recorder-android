@@ -291,7 +291,7 @@ class WatchConvertTest {
         //nothing arrived: the summary says why, the text still has every section
         val empty = WatchText.Info(sc, "Galaxy Watch7 (TG5L)", "", "", "", 0L, start, 100.0, null, null, "the channel could not be opened",
             3, 0, 0.0, null, null, ClockFit(null, null), false, false, "kept on the watch as ${sc.name} (the phone did not confirm it).",
-            null, listOf("the watch file did not arrive whole: the channel could not be opened."), emptyList())
+            null, listOf("the watch file did not arrive complete: the channel could not be opened."), emptyList())
         assertEquals("no watch data: the channel could not be opened", WatchText.summary(empty))
         val te = WatchText.info(empty)
         assertTrue(te.contains("RESULT: NOT LOSSLESS (see below)."))

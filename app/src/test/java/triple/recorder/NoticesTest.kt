@@ -27,6 +27,17 @@ class NoticesTest {
             text(File(r, "LICENSE")), text(File(app(r), "src/main/res/raw/license.txt")))
         assertEquals("res/raw/third_party_notices.md differs from THIRD_PARTY_NOTICES.md",
             text(File(r, "THIRD_PARTY_NOTICES.md")), text(File(app(r), "src/main/res/raw/third_party_notices.md")))
+        assertEquals("res/raw/contributors.md differs from CONTRIBUTORS.md",
+            text(File(r, "CONTRIBUTORS.md")), text(File(app(r), "src/main/res/raw/contributors.md")))
+    }
+
+    @Test fun theContributorsAreListedAndNamedInTheLicense() {
+        val r = root()
+        val contributors = text(File(r, "CONTRIBUTORS.md"))
+        assertTrue(contributors.contains("| Dr. Furkan Luleci | [furkan-luleci](https://github.com/furkan-luleci) |"))
+        val license = text(File(r, "LICENSE"))
+        assertTrue(license.contains("Contributions are copyright their contributors, listed in CONTRIBUTORS.md."))
+        assertTrue(license.contains("7. Contributions"))
     }
 
     @Test fun lineEndingsDoNotCount() {

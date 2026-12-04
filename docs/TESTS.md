@@ -148,31 +148,31 @@ The watch application was installed over adb on Wi-Fi, with a Windows mobile hot
 The watch reported the following motion sensors. The accelerometer (LSM6DSV) reaches up to 100 Hz and has a
 hardware first-in, first-out buffer (FIFO) of 300 events. The gyroscope (LSM6DSO) reaches up to 100 Hz and has
 no FIFO. The orientation (game rotation vector or rotation vector, by Samsung) reaches up to 100 Hz and has no
-FIFO. An uncalibrated gyroscope exists, but the watch has no uncalibrated accelerometer. Every motion sensor
-of the watch tops out at 100 Hz, so Settings offers 25, 50 and 100 Hz.
+FIFO. An uncalibrated gyroscope exists, but the watch has no uncalibrated accelerometer. The maximum sampling
+rate of every motion sensor of the watch is 100 Hz, so Settings offers 25, 50 and 100 Hz.
 
 All three recordings were made with debug builds of 1.4.0. The first two preceded the final review fixes. The
 third recording was the retest after the review fixes.
 
 | Session | Devices | Result |
 |---|---|---|
-| 2026-12-03_18-11-31_watchcheck_run01 | Phone and watch, 20 s | Every device was recording 0.24 s after Record. Watch accelerometer and gyroscope: 2045 samples each at 100.0 Hz. Watch orientation: 2044 samples. 0 gaps. The watch file (145627 bytes) passed the check of its length and its cyclic redundancy check (CRC-32) at the first try, in 0.5 s. `synced/`: 8 files of 2000 rows at 100 Hz. Clock round trips 38.7 and 57.6 ms. |
+| 2026-12-03_18-11-31_watchcheck_run01 | Phone and watch, 20 s | Every device was recording 0.24 s after Record. Watch accelerometer and gyroscope: 2045 samples each at 100.0 Hz. Watch orientation: 2044 samples. 0 gaps. The watch file (145627 bytes) passed the check of its length and its cyclic redundancy check (CRC-32) on the first attempt, in 0.5 s. `synced/`: 8 files of 2000 rows at 100 Hz. Clock round trips 38.7 and 57.6 ms. |
 | 2026-12-03_18-13-45_fourkinds_run02 | All four device types, 60 s | 13 Yost sensors x 6748 rows, no gaps. Ring: 6059 samples at 100.14 Hz, 0 missed. Phone: 124.8 Hz (100 Hz requested, the sensor chip has no 100 Hz setting), 0 gaps. Watch accelerometer and gyroscope: 6705 samples each at 100.0 Hz, 0 gaps. Watch orientation: 6700 samples with 4 skipped fusion updates, so 124 rows of `synced/watch_orientation.csv` are NaN. The watch file (476370 bytes) passed the CRC-32 check in 2.3 s. Every device was recording 5.32 s after Record. `synced/`: 22 files of 6011 rows at 100 Hz, `all_data.csv` with 162 columns. 49 files saved. Clock round trips 41.9 and 68.5 ms, drift -11.2 parts per million (ppm). |
 | 2026-12-03_19-25-28_fourkinds_fixed_run03 | All four device types, retest after the review fixes | 13 Yost sensors x 7041 rows, no gaps. Ring: 6067 samples, 0 missed. Phone: 124.8 Hz, 0 gaps. Watch accelerometer and gyroscope: 99.9 Hz, 0 gaps. Watch orientation: 3 skipped fusion updates, which left 93 NaN rows in `synced/`. The watch file (460301 bytes) passed the CRC-32 check in 1.4 s. `synced/`: 22 files of 6015 rows. |
-| 2026-12-03_19-48-34_final_check_run01 | All four device types, 60 s, final code with the new name | 13 Yost sensors x 7055 rows, no gaps. Ring: 6082 samples at 100.18 Hz, 0 missed. Phone: 124.8 Hz, 0 gaps. Watch accelerometer and gyroscope: 99.8 Hz, 0 gaps. Watch orientation: 1 skipped fusion update, no NaN row in `synced/`. The watch file (460476 bytes) passed the CRC-32 check at the first try, in 1.5 s. `synced/`: 22 files of 6035 rows at 100 Hz, no empty value, no problem listed. The phone data ended at the Stop and set the last row (a log note). Clock round trips 53.1 and 52.0 ms. `tools/check_session.py`: every file complete, no gaps. |
+| 2026-12-03_19-48-34_final_check_run01 | All four device types, 60 s, final code with the new name | 13 Yost sensors x 7055 rows, no gaps. Ring: 6082 samples at 100.18 Hz, 0 missed. Phone: 124.8 Hz, 0 gaps. Watch accelerometer and gyroscope: 99.8 Hz, 0 gaps. Watch orientation: 1 skipped fusion update, no NaN row in `synced/`. The watch file (460476 bytes) passed the CRC-32 check on the first attempt, in 1.5 s. `synced/`: 22 files of 6035 rows at 100 Hz, no empty value, no problem listed. The phone data ended at the Stop and set the last row. The log records this as a note. Clock round trips 53.1 and 52.0 ms. `tools/check_session.py`: every file complete, no gaps. |
 
 ### Findings from these recordings
 
 - The watch accelerometer and gyroscope were recorded without gaps in all three recordings, and every watch
-  file arrived whole and passed the CRC-32 check.
+  file arrived complete and passed the CRC-32 check.
 - The skipped updates of the watch orientation come from Samsung's sensor fusion and are not lost
   measurements, as with the phone's orientation. In the second recording, they were 20 ms steps. Each skip
   leaves NaN rows in `synced/watch_orientation.csv` (124 rows for 4 skips, 93 rows for 3 skips).
 - In the second recording, the phone's Bluetooth link to the watch dropped while the 13 Yost sensors
-  reconnected and downloaded after Stop. The watch file had already arrived. The link came back only after the
-  Yost links were quiet, about 25 s after they were released. The stop order was therefore changed: the watch
-  is stopped together with the ring and the phone, and its file is fetched before the Yost sensors are stopped
-  and reconnected. A watch that was found but is out of reach now blocks Record with a reason.
+  reconnected and downloaded after Stop. The watch file had already arrived. The link was restored only after
+  the Yost links became idle, about 25 s after they were released. The stop order was therefore changed: the
+  watch is stopped together with the ring and the phone, and its file is fetched before the Yost sensors are
+  stopped and reconnected. A watch that was found but is out of reach now blocks Record with a reason.
 - In the third recording, the watch link again dropped during the Yost download, after the watch file had
   arrived.
 - The clock round trips were 38.7 to 68.5 ms, so half a round trip was 19 to 34 ms. The stated bound of a
@@ -200,10 +200,10 @@ kept from 22:25 on 2026-12-03. The received signal strength of the watch was -37
 | 13 Yost links held, ring left out | 3 | 0 |
 | Yost sensors left out | 3 | 0 |
 
-Both drops began 33 to 35 s after Connect, when the 13 sensors finish their set-up, and the watch did not
-come back within the 120 s. A ring that is left out keeps its link, because Android holds the link of a paired
-ring by itself. The idle difference (2 of 6 against 0 of 9) is not significant on its own (Fisher exact test,
-two-sided, p = 0.14).
+Both drops began 33 to 35 s after Connect, when the 13 sensors finished their set-up, and the watch link was
+not restored within the 120 s. A ring that is left out keeps its link, because Android holds the link of a
+paired ring by itself. The idle difference (2 of 6 against 0 of 9) is not significant on its own (Fisher exact
+test, two-sided, p = 0.14).
 
 ### Recordings (all four device types)
 
@@ -224,23 +224,24 @@ download to the written files. "After saving" gives the share of samples with th
 The two 60 s recordings of 2026-12-03 with all 13 links held (fourkinds_fixed_run03 and final_check_run01)
 also lost the watch link during the download. With 13 downloads at once, the link was lost in 9 of 10
 recordings. With at most 12 at a time, it was lost in 1 of 7 (p = 0.004). That one was the 60 s recording,
-whose download took 171 s. The app reported the watch out of reach for 40 s, and the watch was back 72 s
-before the files were saved. With 13 links held, the watch stayed away for most of the 150 s after saving in
-2 of 5 recordings. With only the chart's link held, it was up in every sample after saving in all 10
-recordings.
+whose download took 171 s. The application reported the watch as out of reach for 40 s, and the watch link was
+restored 72 s before the files were saved. With 13 links held, the watch link was disconnected for most of the
+150 s after saving in 2 of 5 recordings. With only the chart's link held, the watch link was connected at
+every sample after saving in all 10 recordings.
 
 Every recording was lossless. Each wrote 13 Yost files without gaps, the ring missed 0 samples, and the watch
 accelerometer and gyroscope had 0 gaps. The watch file was always fetched before the Yost download, so no drop
-cost any watch data. Skipped updates of the watch orientation left NaN rows in `synced/watch_orientation.csv`
-in some recordings, with and without a drop, as described in the previous section.
+caused a loss of watch data. Skipped updates of the watch orientation left NaN rows in
+`synced/watch_orientation.csv` in some recordings, with and without a drop, as described in the previous
+section.
 
 ### Findings from the Bluetooth log
 
-- Every drop was a classic Bluetooth supervision timeout (HCI reason 0x08), at -37 to -46 dBm. The watch was
-  therefore in range, and its link was starved of radio time. While the Yost links were held, the phone's
-  attempts to page the watch again also timed out.
+- Every drop was a classic Bluetooth supervision timeout, with Host Controller Interface (HCI) reason 0x08,
+  at -37 to -46 dBm. The watch was therefore within range, and its link received too little radio time. While
+  the Yost links were held, the phone's attempts to page the watch again also timed out.
 - Every drop in the log happened while 14 Bluetooth Low Energy links were up (13 Yost sensors and the ring),
-  and none happened with 2 or fewer. 14 links did not always cause a drop.
+  and none happened with 2 or fewer. Fourteen open links did not always cause a drop.
 - The Yost firmware renegotiates any connection interval above 30 ms back to 30 ms (interval 24, latency 0,
   supervision timeout 4 s) within about 4 s, 289 times in the log. The TSS-3 settings contain no Bluetooth
   interval setting. The low-power idle setting therefore has no lasting effect.
@@ -250,9 +251,9 @@ in some recordings, with and without a drop, as described in the previous sectio
 ### Change in the application
 
 When the watch takes part, the application now holds only the charted Yost sensor between recordings. It
-checks, starts, stops and downloads the other sensors at most 12 at a time, next to the chart's held link. The
-rule is decided at Connect (`YostEngine.watchTakesPart`, see `docs/DEVELOPMENT.md`). The final recording was
-`2026-12-04_00-23-39_btstudy_final_run16`.
+checks, starts, stops and downloads the other sensors at most 12 at a time, in addition to the held link of
+the charted sensor. The rule is decided at Connect (`YostEngine.watchTakesPart`, see `docs/DEVELOPMENT.md`).
+The final recording was `2026-12-04_00-23-39_btstudy_final_run16`.
 
 The sessions are on the phone in `Documents/Triple_Recorder/`. Their names start with
 `2026-12-03_22-47-45_btstudy_default_run01` and end with `2026-12-04_00-23-39_btstudy_final_run16`. Run 01

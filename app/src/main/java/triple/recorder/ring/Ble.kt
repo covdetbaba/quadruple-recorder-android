@@ -129,9 +129,9 @@ class BleRingLink(
 
         /**
          * Android calls this (not in the public SDK, so no `override`) whenever the connection parameters
-         * change. The ring can ask for a slow interval by itself; at 100 Hz a slow link cannot carry the
+         * change. The ring can ask for a slow interval by itself. At 100 Hz a slow link cannot carry the
          * stream, the ring's tick stalls on sending and its 32-sample FIFO overflows. While streaming,
-         * ask for the fast interval again.
+         * the app asks for the fast interval again.
          */
         @Suppress("unused")
         fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, status: Int) {
@@ -209,7 +209,7 @@ class BleRingLink(
                 Thread.sleep(10)
             }
             if (!connected) throw LinkLostException("$name is not connected")
-            if (!queued) throw LinkLostException("$name: the phone's Bluetooth would not accept the $what")
+            if (!queued) throw LinkLostException("$name: the phone's Bluetooth did not accept the $what")
             synchronized(lock) {
                 val until = System.currentTimeMillis() + 3000
                 while (!opDone && System.currentTimeMillis() < until) lock.wait(100)

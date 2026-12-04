@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         private const val REFRESH_MS = 500L
         /** How the phone app gets the kept recordings ([what]: "it" or "them"). The phone can fetch only while this app is open. */
         private fun fetchHint(what: String) = "Fetch $what in the phone app with Settings > Watch > Fetch recordings kept " +
-            "on the watch, while this app is open. The watch keeps the ${Recordings.KEEP} newest."
+            "on the watch, while this app is open. The watch keeps the ${Recordings.KEEP} newest recordings."
     }
 
     private val ui = Handler(Looper.getMainLooper())

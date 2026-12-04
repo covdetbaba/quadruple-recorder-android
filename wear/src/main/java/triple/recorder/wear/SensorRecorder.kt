@@ -305,19 +305,19 @@ class SensorRecorder(private val ctx: Context, private val changed: () -> Unit) 
         val cur = rec
         if (state == WatchLink.RECORDING && cur != null && cur.start.session == st.session) return null
         if (busy) return "A recording runs on the watch ($session)."
-        val sm = sm ?: return refuseNow(st.session, "Android gave no sensor service.")
+        val sm = sm ?: return refuseNow(st.session, "Android returned no sensor service.")
         if (st.version != WatchLink.VERSION)
             return refuseNow(st.session, "Phone protocol ${st.version}, watch protocol ${WatchLink.VERSION}. Install the same app version on the phone and the watch.")
         if (st.streams.isEmpty()) return refuseNow(st.session, "The phone asked for no watch sensor.")
         val parts = ArrayList<Part>(st.streams.size)
         for (req in st.streams) {
             if (req.stream !in WatchLink.STREAM_KEYS.indices)
-                return refuseNow(st.session, "The phone asked for stream ${req.stream}, which this watch app does not know.")
+                return refuseNow(st.session, "The phone asked for stream ${req.stream}, which this watch app does not recognize.")
             val key = WatchLink.STREAM_KEYS[req.stream]
             if (parts.any { it.stream == req.stream }) return refuseNow(st.session, "The phone asked twice for the $key stream.")
             val type = WatchLink.sensorType(req.stream, req.extra)
             if (req.sensorType != type)
-                return refuseNow(st.session, "The phone asked for sensor type ${req.sensorType} for the $key stream, the protocol says $type.")
+                return refuseNow(st.session, "The phone asked for sensor type ${req.sensorType} for the $key stream, but the protocol specifies type $type.")
             val s = sensor(type) ?: return refuseNow(st.session, "This watch has no ${WatchInfo.what(req.stream, req.extra)}.")
             //never 0..3: those numbers mean Android's named delays, not a period
             val period = if (req.periodUs >= 4) req.periodUs else max(s.minDelay, 4)
@@ -329,7 +329,7 @@ class SensorRecorder(private val ctx: Context, private val changed: () -> Unit) 
         if (file.exists()) return refuseNow(st.session, "The watch already has a recording named ${Recordings.safeName(st.session)}.")
         val free = WatchInfo.freeBytes(ctx)
         if (free in 1 until MIN_FREE_BYTES)
-            return refuseNow(st.session, "The watch has ${free shr 20} MB free, a recording needs at least ${MIN_FREE_BYTES shr 20} MB.")
+            return refuseNow(st.session, "The watch has ${free shr 20} MB free, but a recording needs at least ${MIN_FREE_BYTES shr 20} MB.")
 
         stopPreview()
         val writer = try {

@@ -240,8 +240,9 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * A labelled input that saves itself on every change. [take] gets the text and returns null when
-     * the value was taken (and saved), or why the old value is kept; that reason shows under the field.
+     * A labelled input that saves itself on every change. [take] receives the text and returns null when
+     * the value was accepted (and saved), or else the reason why the old value is kept. That reason is shown
+     * under the field.
      */
     private fun field(parent: LinearLayout, label: String, value: String, kind: Kit.Input, unit: String? = null,
                       hint: String = "", widthDp: Int = 112, prefix: String? = null, take: (String) -> String?): EditText {
@@ -258,12 +259,12 @@ class SettingsActivity : Activity() {
         autosave(input, flushers) { t ->
             val why = try { take(t) } catch (e: Exception) { e.message ?: "not a valid value" }
             if (why == null) msg.visibility = View.GONE
-            else { msg.text = "Not saved, kept the old value: $why"; msg.visibility = View.VISIBLE; flashSaved(false) }
+            else { msg.text = "Not saved. The old value is kept: $why"; msg.visibility = View.VISIBLE; flashSaved(false) }
         }
         return input
     }
 
-    /** A switch with a title and a line of explanation; tapping the row flips it. */
+    /** A switch with a title and a line of explanation. Tapping the row toggles the switch. */
     private fun toggle(parent: LinearLayout, title: String, detail: String, on: Boolean, accent: Int, change: (Boolean) -> Unit): Switch {
         val row = kit.row().apply { setPadding(0, kit.px(14), 0, 0) }
         val col = kit.column()
@@ -319,7 +320,7 @@ class SettingsActivity : Activity() {
         val s = AppSettings.load(this)
 
         val part = card(page, "Take part in Record")
-        toggle(part, "Yost IMUs", "TSS-3 sensors record on their own memory; the files come over Bluetooth at Stop.", s.yostOn, Pal.YOST) { v -> app { it.yostOn = v } }
+        toggle(part, "Yost IMUs", "TSS-3 sensors record to their own memory. The files are downloaded over Bluetooth at Stop.", s.yostOn, Pal.YOST) { v -> app { it.yostOn = v } }
         toggle(part, "Ring", "COLMI Ring 2 accelerometer, streamed live without loss.", s.ringOn, Pal.RING) { v -> app { it.ringOn = v } }
         toggle(part, "Phone sensors", "This phone's accelerometer, gyroscope and orientation.", s.phoneOn, Pal.PHONE) { v -> app { it.phoneOn = v } }
         toggle(part, "Galaxy Watch", WatchHelp.TOGGLE, s.watchOn, Pal.WATCH) { v -> app { it.watchOn = v } }
@@ -334,18 +335,18 @@ class SettingsActivity : Activity() {
         }
         mark = presets(dur, durField, Pal.MINT, listOf(0.0 to "until Stop", 30.0 to "30 s", 60.0 to "60 s", 120.0 to "120 s", 300.0 to "300 s"))
         mark(s.durationS)
-        help(dur, "Counted from the moment every device records. 0 records until you press Stop.")
+        help(dur, "The duration is counted from the moment every device records. A value of 0 records until Stop is pressed.")
 
         val start = card(page, "Start")
         start.addView(kit.text(14.5f, Pal.TEXT2).apply { text = "Countdown after Record"; setPadding(0, kit.px(14), 0, 0) })
         seg(start, CountdownClock.LABELS, CountdownClock.choiceIndex(s.countdownS), Pal.MINT) { i ->
             app { it.countdownS = CountdownClock.CHOICES[i] }
         }
-        help(start, "Record counts down with a tick each second, then starts every device: time to put the phone down " +
-            "or step away. It goes on with the screen off. Cancel with the Cancel button or by tapping the big number; " +
-            "other touches do nothing, so a pocket cannot cancel it. A cancel vibrates twice.")
-        toggle(start, "Start and stop beeps", "A short beep each countdown second, a falling dee-doo at the end of the count " +
-            "(not GO yet), one long beep when every device records (GO), two beeps at Stop. Off: the countdown only vibrates, " +
+        help(start, "Record counts down with a tick each second and then starts every device. This leaves time to put the " +
+            "phone down or step away. The countdown continues with the screen off. Cancel it with the Cancel button or by " +
+            "tapping the large number. Other touches have no effect, so a pocket cannot cancel it. A cancellation produces two vibrations.")
+        toggle(start, "Start and stop beeps", "The phone plays a short beep each countdown second, a falling dee-doo at the end of the count " +
+            "(not yet GO), one long beep when every device records (GO) and two beeps at Stop. When this is off, the countdown only vibrates, " +
             "and GO and Stop are silent.",
             s.cues, Pal.MINT) { v -> app { it.cues = v } }
         start.addView(kit.pill("Hear the sounds", Pal.MINT) {
@@ -375,14 +376,14 @@ class SettingsActivity : Activity() {
         showPreview()
         help(test, "An empty test name names the folder by date and time only. Letters, digits, - and _ are kept.")
         test.addView(kit.text(14.5f, Pal.TEXT2).apply { text = "Note"; setPadding(0, kit.px(16), 0, 0) })
-        val note = kit.multiline(s.note, "site, set-up, weather, who walks…")
+        val note = kit.multiline(s.note, "site, set-up, weather, walking person")
         test.addView(note, kit.lp(match, wrap).apply { topMargin = kit.px(8) })
         autosave(note, flushers) { t -> app { it.note = t } }
-        help(test, "Written into session.txt of every recording until you change it.")
+        help(test, "The note is written into session.txt of every recording until it is changed.")
 
         val sync = card(page, "Synchronized files")
         lateinit var rateSeg: Segmented
-        toggle(sync, "Write synchronized files", "After each recording, into synced/ next to raw/.", s.syncOn, Pal.MINT) { v ->
+        toggle(sync, "Write synchronized files", "The files are written after each recording into synced/, next to raw/.", s.syncOn, Pal.MINT) { v ->
             app { it.syncOn = v }
             rateSeg.alpha = if (v) 1f else 0.4f
         }
@@ -390,12 +391,12 @@ class SettingsActivity : Activity() {
         val nearestRate = rates.indices.minByOrNull { abs(rates[it] - s.syncHz) } ?: 1
         rateSeg = seg(sync, rates.map { "${fmt(it)} Hz" }, nearestRate, Pal.MINT) { i -> app { it.syncHz = rates[i] } }
         rateSeg.alpha = if (s.syncOn) 1f else 0.4f
-        help(sync, "Every device is put on one grid, and sample k is at k/rate seconds. Sample 0 is set by the device " +
+        help(sync, "Every device is placed on one time grid, and sample k lies at k/rate seconds. Sample 0 is set by the device " +
             "whose first sample plus its filter margin comes last (the margin is 0.17 s for a 100 Hz device on a 100 Hz " +
-            "grid). A device that starts over 15 s after the median start, or stops over 10 s before the median stop, " +
+            "grid). A device that starts more than 15 s after the median start, or stops more than 10 s before the median stop, " +
             "does not set it. " +
             "The device files stay in raw/ and are only read for this step." +
-            (if (rates.none { abs(it - s.syncHz) < 1e-9 }) " Saved now: ${fmt(s.syncHz)} Hz." else ""))
+            (if (rates.none { abs(it - s.syncHz) < 1e-9 }) " The saved rate is ${fmt(s.syncHz)} Hz." else ""))
 
         val locked = card(page, "Recording with the screen locked")
         val info = kit.row().apply { setPadding(0, kit.px(14), 0, 0); gravity = Gravity.TOP }
@@ -403,27 +404,27 @@ class SettingsActivity : Activity() {
         val infoCol = kit.column()
         infoCol.addView(kit.text(15f, Pal.TEXT).apply { text = "Recording continues with the screen off or locked" })
         infoCol.addView(kit.text(12.5f, Pal.MUTED).apply {
-            text = "The app keeps running in the background (its notification shows it) and holds the processor awake " +
+            text = "The app continues to run in the background (as its notification indicates) and keeps the processor awake " +
                 "until saving ends. No setting is needed for this."
             setPadding(0, kit.px(4), 0, 0); setLineSpacing(kit.pxf(1.5f), 1f)
         })
         info.addView(infoCol, kit.lp(0, wrap, 1f))
         locked.addView(info)
         toggle(locked, "Show over the lock screen while recording",
-            "The charts, Mark and Stop show without unlocking, from the start countdown until saving ends (also when " +
-            "the recording started with the screen off). Between recordings the lock screen stays.", s.showOnLock, Pal.MINT) { v ->
+            "The charts, Mark and Stop are shown without unlocking, from the start countdown until saving ends (also when " +
+            "the recording started with the screen off). Between recordings the lock screen remains in place.", s.showOnLock, Pal.MINT) { v ->
             app { it.showOnLock = v }
         }
         toggle(locked, "Lock the touch screen while recording",
-            "Taps are blocked, so nothing is stopped by mistake in a pocket; the charts keep running. Hold the lock " +
-            "for 1.5 s to unlock. The lock button on the bar locks by hand.", s.touchLock, Pal.MINT) { v -> app { it.touchLock = v } }
+            "Taps are blocked, so nothing is stopped by mistake in a pocket. The charts keep running. Hold the lock " +
+            "for 1.5 s to unlock. The lock button on the bar locks the screen manually.", s.touchLock, Pal.MINT) { v -> app { it.touchLock = v } }
 
         val screen = card(page, "Screen and alerts")
-        toggle(screen, "Beep and vibrate", "When something needs you: a ring on its charger, a ring out of reach for longer " +
+        toggle(screen, "Beep and vibrate", "The phone beeps and vibrates when an action is needed: a ring on its charger, a ring out of reach for longer " +
             "than 'Charger alert after' in the Ring tab (at least 90 s on firmware that advertises again), a ring that " +
             "could not start after waiting for the Yost sensors, a Record that could not start after its countdown, a Yost " +
-            "sensor that stopped recording or was switched off and on while it recorded, or Android not letting the app " +
-            "run in the background. A lost Yost link only shows a warning.", s.alerts, Pal.MINT) { v -> app { it.alerts = v } }
+            "sensor that stopped recording or was switched off and on while it recorded, or Android preventing the app " +
+            "from running in the background. A lost Yost link only produces a warning.", s.alerts, Pal.MINT) { v -> app { it.alerts = v } }
         toggle(screen, "Keep the screen on", "While the main screen is open.", s.keepScreenOn, Pal.MINT) { v -> app { it.keepScreenOn = v } }
         lateinit var markChart: (Double?) -> Unit
         val chartField = field(screen, "Chart width", fmt(s.chartSeconds), Kit.Input.DECIMAL, "s") { t ->
@@ -441,15 +442,15 @@ class SettingsActivity : Activity() {
             //let the segment show the choice, then build the screen again in the new look
             ui.postDelayed({ if (!isFinishing && !isDestroyed) rebuildForTheme() }, 150)
         }
-        help(look, "Dark (the default) for night work and less glare; Light reads better in sunshine. \"Follow phone\" uses " +
-            "the phone's dark mode.")
+        help(look, "Dark (the default) suits night work and reduces glare. Light is easier to read in sunshine. \"Follow phone\" " +
+            "uses the phone's dark mode.")
 
         page.addView(kit.linkRow(Glyph.Kind.INFO, "About and license", "Version, copyright, license terms, third-party notices") {
             startActivity(android.content.Intent(this, AboutActivity::class.java))
         }, kit.lp(match, wrap).apply { bottomMargin = kit.px(12) })
 
         page.addView(kit.text(12f, Pal.MUTED).apply {
-            text = "Quadruple Recorder ${BuildConfig.VERSION_NAME} · changes are saved as you make them."
+            text = "Quadruple Recorder ${BuildConfig.VERSION_NAME} · changes are saved immediately."
             gravity = Gravity.CENTER; setPadding(0, kit.px(6), 0, 0)
         }, kit.lp(match, wrap))
     }
@@ -469,24 +470,24 @@ class SettingsActivity : Activity() {
         }
         mark = presets(log, rate, a, YostSettings.RATES.map { it to "${fmt(it)} Hz" })
         mark(s.hz)
-        help(log, "Each sensor logs to its own memory at this rate (\"Record on sensor\"); their clocks are set to one " +
-            "shared time at Record and the files are downloaded at Stop. The power mode limits the top rate " +
+        help(log, "Each sensor logs to its own memory at this rate (\"Record on sensor\"). The sensor clocks are set to one " +
+            "shared time at Record, and the files are downloaded at Stop. The power mode limits the highest rate " +
             "(Power and LED, below).")
         field(log, "Links held at once", s.maxLinks.toString(), Kit.Input.INT) { t ->
             val (v, why) = whole(t, 1, 20, "Links")
             if (v != null) yost { it.maxLinks = v }
             why
         }
-        help(log, "Between recordings the sensors stay connected, so Record starts them in a few seconds. While they " +
-            "record, only the charted sensor stays connected (the ring's 100 Hz stream needs the radio); the others " +
+        help(log, "Between recordings the sensors stay connected, so Record starts them within a few seconds. While they " +
+            "record, only the charted sensor stays connected (the ring's 100 Hz stream needs the radio). The others " +
             "are reconnected at Stop, one at a time, and downloaded. More sensors than this number are started in batches. " +
-            "While the Galaxy Watch takes part, only the charted sensor is held, whatever this number, and Record connects " +
-            "the others again to start them (26 to 34 s for 13 sensors): more held links leave the watch's Bluetooth link too " +
-            "little radio time.")
+            "While the Galaxy Watch takes part, only the charted sensor is held, regardless of this number, and Record connects " +
+            "the others again to start them (26 to 34 s for 13 sensors). More held links would leave the watch's Bluetooth " +
+            "link too little radio time.")
 
         val ch = card(page, "Channels", a)
-        help(ch, "Recorded by every sensor without its own list. The sensor's microsecond timestamp is always first: " +
-            "it lines the sensors up and checks every record.")
+        help(ch, "These channels are recorded by every sensor without its own list. The sensor's microsecond timestamp is always first: " +
+            "it aligns the sensors in time and is used to check every record.")
         val general = ChannelEditor(s.general, a) { list -> yost { it.general = list } }
         ch.addView(general.view)
         val chButtons = kit.row().apply { setPadding(0, kit.px(12), 0, 0) }
@@ -500,17 +501,17 @@ class SettingsActivity : Activity() {
         buildPerSensor()
 
         val live = card(page, "Live chart", a)
-        toggle(live, "Chart while recording", "Reads the shown sensor over Bluetooth while it records; the data on the sensor are not affected.",
+        toggle(live, "Chart while recording", "Reads the shown sensor over Bluetooth while it records. The data on the sensor are not affected.",
             s.liveDuringRecording, a) { v -> yost { it.liveDuringRecording = v } }
         val liveCmds = listOf(39, 38, 7)
         seg(live, listOf("Accel", "Gyro", "Euler"), liveCmds.indexOf(s.liveChannel).coerceAtLeast(0), a) { i -> yost { it.liveChannel = liveCmds[i] } }
-        help(live, "Accel = corrected accelerometer (g), Gyro = corrected gyroscope (rad/s), Euler = untared Euler angles.")
+        help(live, "Accel shows the corrected accelerometer (g), Gyro the corrected gyroscope (rad/s) and Euler the untared Euler angles.")
         field(live, "Reads per second", fmt(s.livePollHz), Kit.Input.DECIMAL) { t ->
             val (v, why) = number(t, 1.0, 50.0, "Reads per second")
             if (v != null) yost { it.livePollHz = v }
             why
         }
-        help(live, "One Bluetooth round trip each. Hold a sensor's chip on the main screen to chart it.")
+        help(live, "Each read is one Bluetooth round trip. Hold a sensor's chip on the main screen to chart it.")
 
         section(page, "Sensor settings", a)
         sensorBox = kit.column()
@@ -544,7 +545,7 @@ class SettingsActivity : Activity() {
     private fun pickSensor() {
         val have = YostSettings.load(this).perSensor.keys
         val names = (try { Hub.yost.statuses().map { it.name } } catch (_: Exception) { emptyList() }).filter { it !in have }.distinct()
-        val items = (names + "Type a name…").toTypedArray()
+        val items = (names + "Type a name").toTypedArray()
         kit.builder().setTitle("Which sensor?")
             .setItems(items) { _, i ->
                 if (i < names.size) editOwn(names[i], YostSettings.load(this).general)
@@ -576,7 +577,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** A one-line text dialog; [take] returns null when it took the text, else the problem (the dialog stays). */
+    /** A one-line text dialog. [take] returns null when it accepted the text, or else the problem (the dialog then stays open). */
     private fun typeText(title: String, hintText: String, numeric: Boolean = false, take: (String) -> String?) {
         val input = kit.input("", if (numeric) Kit.Input.INT else Kit.Input.TEXT, hintText)
         val msg = kit.text(12.5f, Pal.AMBER).apply { visibility = View.GONE; setPadding(0, kit.px(8), 0, 0) }
@@ -588,15 +589,15 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** The YostOptions catalog, one card per group; "%d" options once per component id the sensors reported. */
+    /** The YostOptions catalog, one card per group. Each "%d" option appears once per component id that the sensors reported. */
     private fun buildSensorSettings() {
         sensorBox.removeAllViews()
         sensorFlushers.clear()
         val s = YostSettings.load(this)
         val a = Pal.YOST
         val intro = card(sensorBox, "Written before each recording", a)
-        help(intro, "Every sensor gets these before Record. \"keep\" leaves the sensor's own value. Nothing is saved " +
-            "to the sensor's flash; \"Restore after\" puts the old values back.")
+        help(intro, "Every sensor receives these settings before Record. \"keep\" leaves the sensor's own value. Nothing is " +
+            "saved to the sensor's flash. \"Restore after\" writes the old values back.")
         if (s.validIds.isEmpty()) intro.addView(kit.text(13f, Pal.AMBER).apply {
             text = "Connect the sensors once to list their components (accelerometers, gyroscopes, magnetometers)."
             setPadding(0, kit.px(10), 0, 0)
@@ -604,8 +605,8 @@ class SettingsActivity : Activity() {
             text = "components: " + s.validIds.entries.joinToString("  ") { "${it.key} ${it.value}" }
             setPadding(0, kit.px(10), 0, 0)
         })
-        toggle(intro, "Tare at Record", "Zero the orientation with the current one when recording starts.", s.tareAtStart, a) { v -> yost { it.tareAtStart = v } }
-        toggle(intro, "Restore after", "Put the sensor's own settings back after the recording.", s.restoreAfter, a) { v -> yost { it.restoreAfter = v } }
+        toggle(intro, "Tare at Record", "Sets the current orientation as zero when recording starts.", s.tareAtStart, a) { v -> yost { it.tareAtStart = v } }
+        toggle(intro, "Restore after", "Restores the sensor's own settings after the recording.", s.restoreAfter, a) { v -> yost { it.restoreAfter = v } }
         writesText = kit.text(12.5f, Pal.TEXT2).apply { setPadding(0, kit.px(12), 0, 0) }
         intro.addView(writesText)
         showWrites()
@@ -621,11 +622,11 @@ class SettingsActivity : Activity() {
                     }
                 } else { optionRow(c, s, o, o.key, o.label, null); rows++ }
             }
-            if (rows == 0) c.addView(kit.text(12.5f, Pal.MUTED).apply { text = "Listed after the sensors were connected once."; setPadding(0, kit.px(8), 0, 0) })
+            if (rows == 0) c.addView(kit.text(12.5f, Pal.MUTED).apply { text = "The options are listed after the sensors have been connected once."; setPadding(0, kit.px(8), 0, 0) })
         }
 
         val other = card(sensorBox, "Other settings", a)
-        help(other, "Anything else, as the sensor takes it: key=value;key=value (for example led_mode=1;mag_enabled=0).")
+        help(other, "Any other setting can be entered here, in the form that the sensor accepts: key=value;key=value (for example led_mode=1;mag_enabled=0).")
         val ex = kit.input(s.extra, Kit.Input.TEXT, "key=value;key=value")
         other.addView(ex, kit.lp(match, wrap).apply { topMargin = kit.px(10) })
         val exMsg = kit.text(12.5f, Pal.AMBER).apply { visibility = View.GONE; setPadding(0, kit.px(6), 0, 0) }
@@ -635,13 +636,13 @@ class SettingsActivity : Activity() {
             val bad = t.split(';').map { it.trim() }.filter { it.isNotEmpty() }.firstOrNull { p ->
                 val eq = p.indexOf('='); eq <= 0 || p.substring(0, eq).isBlank() || p.any { it == '\n' || it == '!' }
             }
-            if (bad != null) { exMsg.text = "Not saved, kept the old value: \"$bad\" is not key=value."; exMsg.visibility = View.VISIBLE; flashSaved(false) }
+            if (bad != null) { exMsg.text = "Not saved. The old value is kept: \"$bad\" is not key=value."; exMsg.visibility = View.VISIBLE; flashSaved(false) }
             else { exMsg.visibility = View.GONE; yost { it.extra = t }; showWrites() }
         }
 
         sensorBox.addView(kit.pill("Keep every sensor setting (clear all)") {
             kit.builder().setTitle("Clear all sensor settings?")
-                .setMessage("Every option goes back to \"keep\" and the other settings are emptied. The sensors keep their own values.")
+                .setMessage("Every option is reset to \"keep\" and the other settings are emptied. The sensors keep their own values.")
                 .setPositiveButton("Clear") { _, _ -> yost { it.options.clear(); it.extra = "" }; buildSensorSettings() }
                 .setNegativeButton("Cancel", null).show()
         }, kit.lp(match, wrap).apply { topMargin = kit.px(4) })
@@ -710,7 +711,7 @@ class SettingsActivity : Activity() {
                     t.any { it in ";=!\n\r" } -> "a value cannot contain ; = ! or line breaks."
                     else -> null
                 }
-                if (why != null) { msg.text = "Not saved, kept the old value: $why"; msg.visibility = View.VISIBLE; flashSaved(false) }
+                if (why != null) { msg.text = "Not saved. The old value is kept: $why"; msg.visibility = View.VISIBLE; flashSaved(false) }
                 else {
                     msg.visibility = View.GONE
                     yost { if (t.isEmpty()) it.options.remove(key) else it.options[key] = t }
@@ -723,8 +724,9 @@ class SettingsActivity : Activity() {
     //---------------------------------------------------------------- channel list editor
     /**
      * Timestamp first (fixed), then up to 15 channels: add from the catalog, remove, move. Channels
-     * read "by id" need the id of the component (accel 7...). [onValid] gets the list each time it
-     * is one the sensor would take; while it has problems they show here and nothing is saved.
+     * read "by id" need the id of the component (for example accel 7). [onValid] receives the list each
+     * time it is one that the sensor would accept. While the list has problems, they are shown here and
+     * nothing is saved.
      */
     private inner class ChannelEditor(initial: List<Slot>, private val accent: Int, private val onValid: (List<Slot>) -> Unit) {
         val slots = initial.filter { it.cmd != 94 }.toMutableList()
@@ -808,7 +810,7 @@ class SettingsActivity : Activity() {
                 if (v == null || v < 0 || v > 255) "An id is a whole number from 0 to 255." else { setId(v); null }
             }
             if (ids.isEmpty()) { typed(); return }
-            val items = (ids.map { "$kind $it" } + "Type an id…").toTypedArray()
+            val items = (ids.map { "$kind $it" } + "Type an id").toTypedArray()
             kit.builder().setTitle("Which $kind?")
                 .setItems(items) { _, k -> if (k < ids.size) ids[k].toIntOrNull()?.let { setId(it) } else typed() }
                 .setNegativeButton("Cancel", null).show()
@@ -823,13 +825,13 @@ class SettingsActivity : Activity() {
         val rate = card(page, "Sampling rate", a)
         val rates = Protocol.RATE_CODES.keys.toList()
         seg(rate, rates.map { fmt(it) + " Hz" }, rates.indexOf(s.rateHz).coerceAtLeast(0), a) { i -> ring { it.rateHz = rates[i] } }
-        help(rate, "Sent to the ring at Record (patched ring firmware 1.00.99 or 1.01.NN, e.g. Stage H 1.01.15). The chip passes motion up to a quarter " +
-            "of the rate: 100 Hz keeps up to 25 Hz. The measured rate is in the ring's info.txt.")
+        help(rate, "The rate is sent to the ring at Record (patched ring firmware 1.00.99 or 1.01.NN, e.g. Stage H 1.01.15). The chip passes motion up to a quarter " +
+            "of the rate, so a rate of 100 Hz keeps motion up to 25 Hz. The measured rate is in the ring's info.txt.")
 
         val rec = card(page, "Recording", a)
-        toggle(rec, "Pause the heart-rate log", "The ring's own heart-rate readings cost samples at 100 Hz. Put back at Stop.", s.pauseHr, a) { v -> ring { it.pauseHr = v } }
-        toggle(rec, "optical.csv", "Raw PPG and SpO2 values (stock firmware only).", s.saveOptical, a) { v -> ring { it.saveOptical = v } }
-        toggle(rec, "packets.csv", "Every packet as hex, for checking.", s.savePackets, a) { v -> ring { it.savePackets = v } }
+        toggle(rec, "Pause the heart-rate log", "The ring's own heart-rate readings cause sample loss at 100 Hz. The heart-rate log is restored at Stop.", s.pauseHr, a) { v -> ring { it.pauseHr = v } }
+        toggle(rec, "optical.csv", "Raw photoplethysmography (PPG) and blood oxygen saturation (SpO2) values (stock firmware only).", s.saveOptical, a) { v -> ring { it.saveOptical = v } }
+        toggle(rec, "packets.csv", "Every packet in hexadecimal form, for verification.", s.savePackets, a) { v -> ring { it.savePackets = v } }
         help(rec, "accel.csv (acceleration, tilt, timing) is always written.")
 
         val hand = card(page, "Ring handling", a)
@@ -838,13 +840,13 @@ class SettingsActivity : Activity() {
             if (v != null) ring { it.watchdogS = v }
             why
         }
-        help(hand, "No data for this long: send the start command again.")
+        help(hand, "If no data arrive for this long, the start command is sent again.")
         field(hand, "Charger alert after", fmt(s.silentAlertS), Kit.Input.DECIMAL, "s") { t ->
             val (v, why) = number(t, 5.0, 600.0, "Charger alert after")
             if (v != null) ring { it.silentAlertS = v }
             why
         }
-        help(hand, "Ring unreachable this long: ask to touch it to its charger for a moment.")
+        help(hand, "If the ring is unreachable for this long, the app asks for the ring to be touched to its charger for a moment.")
 
         val dec = card(page, "Decoding", a)
         val layouts = listOf("auto", "int16", "r02")
@@ -858,7 +860,7 @@ class SettingsActivity : Activity() {
                 why
             }
         }
-        help(dec, "Empty or 0 = from the packing (8192 int16, 512 12-bit). Change only after a calibration.")
+        help(dec, "An empty field or 0 takes the value from the packing (8192 for int16, 512 for 12-bit). Change it only after a calibration.")
     }
 
     //================================================================= Phone
@@ -870,35 +872,36 @@ class SettingsActivity : Activity() {
         toggle(sensors, "Accelerometer", "accel.csv", s.accel, a) { v -> phone { it.accel = v } }
         toggle(sensors, "Gyroscope", "gyro.csv", s.gyro, a) { v -> phone { it.gyro = v } }
         toggle(sensors, "Orientation", "orientation.csv, from the rotation-vector sensor", s.orientation, a) { v -> phone { it.orientation = v } }
-        toggle(sensors, "Magnetometer", "mag.csv. Off by default: steel decks bend the field.", s.magnetometer, a) { v -> phone { it.magnetometer = v } }
+        toggle(sensors, "Magnetometer", "mag.csv. Off by default, because steel decks distort the magnetic field.", s.magnetometer, a) { v -> phone { it.magnetometer = v } }
 
         val rate = card(page, "Rate", a)
         val rates = PhoneSettings.RATES
         val nearest = rates.indices.minByOrNull { abs(rates[it] - s.rateHz) } ?: 0
         seg(rate, rates.map { fmt(it) }, nearest, a) { i -> phone { it.rateHz = rates[i] } }
-        help(rate, "Hz asked of Android for the accelerometer, gyroscope and magnetometer; the orientation sensor runs " +
-            "at its own top rate if that is lower. Android gives the sensor's nearest rate at or above the one asked: " +
-            "the Galaxy A26 has no 100 Hz setting and gives 125 Hz for it (measured: 50 -> 50, 60 -> 62.5, 80-100 -> 125 Hz). " +
-            "Every sample keeps its own time on the shared clock; the measured rate is in the phone's info.txt." +
-            (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " Saved now: ${fmt(s.rateHz)} Hz." else ""))
+        help(rate, "This rate in Hz is requested from Android for the accelerometer, gyroscope and magnetometer. The orientation " +
+            "sensor runs at its own highest rate if that is lower. Android delivers the sensor's nearest rate at or above the requested one: " +
+            "the Galaxy A26 has no 100 Hz setting and delivers 125 Hz for it (measured: 50 Hz yields 50 Hz, 60 Hz yields 62.5 Hz, " +
+            "and 80-100 Hz yield 125 Hz). " +
+            "Every sample keeps its own time stamp on the shared clock. The measured rate is in the phone's info.txt." +
+            (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " The saved rate is ${fmt(s.rateHz)} Hz." else ""))
 
         val cal = card(page, "Calibration", a)
-        toggle(cal, "Uncalibrated accelerometer", "No bias removal by Android; the bias goes in extra columns.", s.accelUncal, a) { v -> phone { it.accelUncal = v } }
-        toggle(cal, "Uncalibrated gyroscope", "No drift removal by Android; the bias goes in extra columns.", s.gyroUncal, a) { v -> phone { it.gyroUncal = v } }
+        toggle(cal, "Uncalibrated accelerometer", "Android does not remove the bias. The bias estimate is written to extra columns.", s.accelUncal, a) { v -> phone { it.accelUncal = v } }
+        toggle(cal, "Uncalibrated gyroscope", "Android does not remove the drift. The bias estimate is written to extra columns.", s.gyroUncal, a) { v -> phone { it.gyroUncal = v } }
 
         val ori = card(page, "Orientation type", a)
         val types = listOf("game", "rotation")
         seg(ori, listOf("Game · no compass", "Rotation · compass"), types.indexOf(s.orientationType).coerceAtLeast(0), a) { i -> phone { it.orientationType = types[i] } }
-        help(ori, "Game uses the accelerometer and gyroscope only: no heading jumps near steel. Rotation adds the compass: heading from north.")
+        help(ori, "Game uses the accelerometer and gyroscope only, so the heading does not jump near steel. Rotation adds the compass and gives the heading from north.")
 
         val chart = card(page, "Chart shows", a)
         val charts = listOf("accel", "gyro", "orientation")
         seg(chart, listOf("Accel", "Gyro", "Orientation"), charts.indexOf(s.chart).coerceAtLeast(0), a) { i -> phone { it.chart = charts[i] } }
 
         val info = card(page, "This phone's sensors", a)
-        val text = try { Hub.phone.sensorInfo() } catch (e: Exception) { "Could not list them: ${e.message}" }
+        val text = try { Hub.phone.sensorInfo() } catch (e: Exception) { "The sensors could not be listed: ${e.message}" }
         info.addView(kit.text(11.5f, Pal.TEXT2, Faces.MONO).apply {
-            this.text = text.ifBlank { "Listed here once the phone engine has read them." }
+            this.text = text.ifBlank { "The sensors are listed here once the phone engine has read them." }
             setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(3), 1f); setTextIsSelectable(true)
         })
     }
@@ -945,11 +948,11 @@ class SettingsActivity : Activity() {
         val rates = WatchSettings.RATES
         val nearest = rates.indices.minByOrNull { abs(rates[it] - s.rateHz) } ?: 0
         seg(rate, rates.map { fmt(it) }, nearest, a) { i -> watch { it.rateHz = rates[i] } }
-        help(rate, WatchHelp.RATE + (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " Saved now: ${fmt(s.rateHz)} Hz." else ""))
+        help(rate, WatchHelp.RATE + (if (rates.none { abs(it - s.rateHz) < 1e-9 }) " The saved rate is ${fmt(s.rateHz)} Hz." else ""))
 
         val cal = card(page, "Calibration", a)
-        toggle(cal, "Uncalibrated accelerometer", "No bias removal by Android. The bias goes in extra columns.", s.accelUncal, a) { v -> watch { it.accelUncal = v } }
-        toggle(cal, "Uncalibrated gyroscope", "No drift removal by Android. The drift goes in extra columns.", s.gyroUncal, a) { v -> watch { it.gyroUncal = v } }
+        toggle(cal, "Uncalibrated accelerometer", "Android does not remove the bias. The bias estimate is written to extra columns.", s.accelUncal, a) { v -> watch { it.accelUncal = v } }
+        toggle(cal, "Uncalibrated gyroscope", "Android does not remove the drift. The drift estimate is written to extra columns.", s.gyroUncal, a) { v -> watch { it.gyroUncal = v } }
 
         val ori = card(page, "Orientation type", a)
         val types = listOf("game", "rotation")
@@ -971,8 +974,8 @@ class SettingsActivity : Activity() {
 
     /** What the watch's sensor card says now. Each call also asks the watch for its status ([triple.recorder.watch.WatchEngine.sensorInfo]). */
     private fun watchInfoText(): String =
-        (try { Hub.watch.sensorInfo() } catch (e: Exception) { "Could not list them: ${e.message}" })
-            .ifBlank { "Listed here once the watch app has answered." }
+        (try { Hub.watch.sensorInfo() } catch (e: Exception) { "The sensors could not be listed: ${e.message}" })
+            .ifBlank { "The sensors are listed here once the watch app has responded." }
 
     /**
      * While the Watch tab shows. The sensor card asks the watch again every 2 s and shows what is known then. Without

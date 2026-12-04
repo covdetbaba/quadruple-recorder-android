@@ -14,7 +14,7 @@ import java.nio.ByteOrder
 interface Records : Closeable {
     val count: Int
     fun ts(i: Int): Long
-    /** Calls f(buffer, offset) for each record from first to last (inclusive); the buffer is little-endian. */
+    /** Calls f(buffer, offset) for each record from first to last (inclusive). The buffer is little-endian. */
     fun scan(first: Int, last: Int, f: (ByteBuffer, Int) -> Unit)
     override fun close() {}
 }

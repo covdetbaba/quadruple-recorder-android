@@ -25,7 +25,7 @@ class SessionTextTest {
         EngineReport(Kind.PHONE, true, null, "phone summary - with a dash", "Phone details"))
 
     private val sync = SessionText.Sync(4.5, 6001, 100.0, listOf("yost_A.csv", "markers.csv"),
-        "one grid for every device: sample k at t = k / 100 s; 6001 rows (60.00 s)\n", emptyList())
+        "one grid for every device: sample k at t = k / 100 s, 6001 rows (60.00 s)\n", emptyList())
 
     @Test fun timeZeroIsTheStartOfTheRecordingAndSyncedCountsFromSampleZero() {
         val t = SessionText.build(facts(), null, sync, null, false, emptyList(), reports, listOf("COLMI_R02_1A2B"))
@@ -35,7 +35,7 @@ class SessionTextTest {
             "           countdown, when one was set)"))
         assertTrue(t.contains("Every t_s column in raw/\n           counts from it"))
         assertTrue(t.contains("In synced/, t_s counts from sample 0 instead: synced t_s = t - 4.5000 s."))
-        assertTrue(t.contains("  rows: 6001 at 100 Hz; sample 0 = session time t = 4.5000 s\n"))
+        assertTrue(t.contains("  rows: 6001 at 100 Hz, sample 0 = session time t = 4.5000 s\n"))
         assertTrue(t.contains("synchronized files: on, 100 Hz (as set at Record)"))
         //without synchronized files it still says where synced t_s starts
         val none = SessionText.build(facts(), null, null, "not written: x", false, emptyList(), reports, emptyList())
@@ -58,7 +58,7 @@ class SessionTextTest {
         val withWatch = reports + EngineReport(Kind.WATCH, true, true, "3 streams, every sample", "Watch details")
         val t = SessionText.build(facts(), null, sync, null, false, emptyList(), withWatch, listOf("COLMI_R02_1A2B"))
         assertTrue(t.contains("== Watch (folder raw/watch/) ==\nWatch details"))
-        assertTrue(t.contains("raw/yost/, raw/ring/<ring>/, raw/phone/, raw/watch/;"))
+        assertTrue(t.contains("raw/yost/, raw/ring/<ring>/, raw/phone/, raw/watch/."))
         //a recovery reads the watch's verdict back like the others
         val p = SessionText.parse(t)
         assertEquals("Watch" to true, p.verdicts.last())
@@ -79,7 +79,7 @@ class SessionTextTest {
         assertTrue(off.contains("  ${SessionText.NOTE_SWITCHED_OFF}\n"))
         assertTrue(off.contains("synchronized files: off (as set at Record)"))
         val pending = SessionText.build(facts(), SessionText.STATUS_SYNCING, null, null, true, emptyList(), reports, emptyList())
-        assertTrue(pending.contains("  ${SessionText.BEING_WRITTEN};"))
+        assertTrue(pending.contains("  ${SessionText.BEING_WRITTEN}."))
         assertTrue(pending.contains("${SessionText.STATUS}: ${SessionText.STATUS_SYNCING}"))
     }
 
@@ -103,7 +103,7 @@ class SessionTextTest {
             "Synchronized files: the devices recorded together for too short a time.")))
         assertEquals("not written: no reason was given (see log.txt)", SessionText.notWritten(emptyList()))
         assertEquals("not written: x", SessionText.historyNote("not written: x", listOf("p")))
-        assertEquals("synced: a; b", SessionText.historyNote(null, listOf("a.", "Synchronized files: b")))
+        assertEquals("synced: a. b", SessionText.historyNote(null, listOf("a.", "Synchronized files: b")))
         assertEquals("", SessionText.historyNote(null, emptyList()))
     }
 

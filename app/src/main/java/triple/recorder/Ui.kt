@@ -23,8 +23,8 @@ import android.widget.Switch
 import android.widget.TextView
 
 /**
- * The app's colours, from the palette in use (Settings > General > Theme; [Themes.apply] picks it before
- * a screen is built). Dark "field night" look or a light one: one accent per device kind (Yost blue,
+ * The app's colours, from the palette in use (chosen in Settings > General > Theme and picked by [Themes.apply]
+ * before a screen is built). Dark "field night" look or a light one: one accent per device kind (Yost blue,
  * ring mint, phone violet, watch pink) so a glance tells which card, chart or setting belongs to which
  * device, and one colour per state (ready mint, busy blue, warn amber, error and recording red).
  */
@@ -138,7 +138,7 @@ class Kit(val ctx: Context) {
         layoutParams = LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = px(12) }
     }
 
-    /** A rounded text button. Filled = solid colour with contrasting text; otherwise outlined. */
+    /** A rounded text button. When [filled], it is a solid colour with contrasting text. Otherwise it is outlined. */
     fun pill(label: String, color: Int = Pal.TEXT, filled: Boolean = false, onClick: () -> Unit): TextView =
         text(14.5f, if (filled) Pal.ON_ACCENT else color, Faces.TITLE).apply {
             text = label
@@ -153,7 +153,7 @@ class Kit(val ctx: Context) {
             setOnClickListener { onClick() }
         }
 
-    /** Shows a pill as usable or not (dimmed; a tap still runs, so it can say why). */
+    /** Shows a pill as usable or not. An unusable pill is dimmed, but a tap still runs, so it can say why. */
     fun dim(v: View, usable: Boolean) { v.alpha = if (usable) 1f else 0.4f }
 
     /** A small coloured label, e.g. READY. */
@@ -367,7 +367,7 @@ class Snack(private val kit: Kit, private val host: FrameLayout, bottomDp: Int) 
 object Num {
     private val pow10 = LongArray(10).also { var p = 1L; for (i in it.indices) { it[i] = p; p *= 10 } }
 
-    /** Writes [v] with [dec] decimals (and a + sign if [sign]) into [out]; returns the length. */
+    /** Writes [v] with [dec] decimals (and a + sign if [sign]) into [out] and returns the length. */
     fun format(out: CharArray, v: Float, dec: Int, sign: Boolean = true): Int {
         var i = 0
         if (v.isNaN()) { out[0] = 'N'; out[1] = 'a'; out[2] = 'N'; return 3 }

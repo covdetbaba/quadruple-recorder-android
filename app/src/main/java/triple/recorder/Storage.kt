@@ -9,12 +9,12 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Copies a finished session into Documents/<folder>/... on the phone. The files show up in
+ * Copies a finished session into a subfolder of Documents/<folder>/ on the phone. The files appear in
  * My Files and over USB, and can be shared.
  */
 object Storage {
     /**
-     * Copy every file under [src] to Documents/[relFolder], keeping its sub-folders; returns their URIs. All or nothing:
+     * Copy every file under [src] to Documents/[relFolder], keeping its sub-folders, and return their URIs. All or nothing:
      * when one file fails, the ones already copied are taken out again (the session is still whole in the app's
      * storage and is copied again later), so Documents never holds half a recording.
      */

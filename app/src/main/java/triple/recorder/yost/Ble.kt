@@ -29,7 +29,7 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         val TX: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")   //sensor -> phone
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val TAG = "TSS3"
-        /** Interval asked of a held idle link (see Transport.idle); the Yost engine sets it from the settings. */
+        /** Interval asked of a held idle link (see Transport.idle). The Yost engine sets it from the settings. */
         @Volatile var idlePriority = BluetoothGatt.CONNECTION_PRIORITY_BALANCED
     }
 
@@ -141,7 +141,7 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
             close()
             throw LinkLostException("$name: $why")
         }
-        Log.i(TAG, "$name connected in ${System.currentTimeMillis() - t0} ms, mtu $mtu")
+        Log.i(TAG, "$name connected in ${System.currentTimeMillis() - t0} ms, MTU $mtu")
     }
 
     /** One attempt (see Transport.reconnect): the caller holds the connect lock only for this. */
@@ -154,20 +154,20 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
         if (!connected) return
         try {
             val ok = g.requestConnectionPriority(idlePriority)
-            Log.i(TAG, "$name connection priority ${if (idlePriority == BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER) "low power" else "balanced"} (idle): ${if (ok) "asked" else "refused"}")
+            Log.i(TAG, "$name connection priority ${if (idlePriority == BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER) "low power" else "balanced"} (idle): ${if (ok) "requested" else "refused"}")
         } catch (e: Exception) {
             Log.i(TAG, "$name connection priority change failed: ${e.message}")
         }
     }
 
-    /** High priority for the start and stop steps and downloads; a weak link that misses the change drops and is reconnected. */
+    /** High priority for the start and stop steps and downloads. A weak link that misses the change drops and is reconnected. */
     override fun fast(on: Boolean) {
         val g = gatt ?: return
         if (!connected) return
         try {
             val ok = g.requestConnectionPriority(
                 if (on) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
-            Log.i(TAG, "$name connection priority ${if (on) "high" else "balanced"}: ${if (ok) "asked" else "refused"}")
+            Log.i(TAG, "$name connection priority ${if (on) "high" else "balanced"}: ${if (ok) "requested" else "refused"}")
         } catch (e: Exception) {
             Log.i(TAG, "$name connection priority change failed: ${e.message}")
         }
@@ -198,7 +198,7 @@ class BleLink(private val ctx: Context, private val device: BluetoothDevice, ove
                 Thread.sleep(10)
             }
             if (!connected) throw LinkLostException("$name is not connected")
-            if (!queued) throw LinkLostException("$name: the phone's Bluetooth would not accept a write")
+            if (!queued) throw LinkLostException("$name: the phone's Bluetooth did not accept a write")
             synchronized(lock) {
                 val until = System.currentTimeMillis() + 3000
                 while (!writeDone && System.currentTimeMillis() < until) lock.wait(100)

@@ -22,7 +22,7 @@ import kotlin.concurrent.thread
 /**
  * The recordings made with this app (History), newest first: name, date, duration, each device's verdict,
  * marks and synchronized rows. Each can be shared again as one ZIP or as its files, or forgotten (the entry
- * leaves the list; the files stay in Documents).
+ * leaves the list, and the files stay in Documents).
  */
 class RecordingsActivity : Activity(), HubListener {
     companion object {
@@ -31,9 +31,9 @@ class RecordingsActivity : Activity(), HubListener {
          * at app start, and when MainActivity or RecordingsActivity is created or resumed or SettingsActivity is created
          * (retryLeftovers, at most every 20 s). AboutActivity and SoundsActivity do not call Hub.init.
          */
-        const val NOT_IN_DOCUMENTS = "Not in Documents: the copy failed at saving (see the log). The files wait inside the app " +
+        const val NOT_IN_DOCUMENTS = "Not in Documents: the copy failed at saving (see the log). The files are kept inside the app " +
             "and are copied to Documents under the recording's name plus _recovered between recordings, when the main " +
-            "screen or Recordings comes to the front or Settings opens (at most one try every 20 s), or when the app " +
+            "screen or Recordings returns to the foreground or Settings is opened (at most one attempt every 20 s), or when the app " +
             "next starts."
     }
 
@@ -65,8 +65,8 @@ class RecordingsActivity : Activity(), HubListener {
         countText = kit.text(12.5f, Pal.MUTED, Faces.TITLE)
         header.addView(countText)
         col.addView(header)
-        col.addView(kit.help("Newest first. Share a recording again as one ZIP (with its folders) or as its files. " +
-            "Forget takes it off this list only: the files stay in Documents.").apply { setPadding(px(2), px(10), px(2), 0) })
+        col.addView(kit.help("Recordings are listed newest first. Share a recording again as one ZIP (with its folders) or as its files. " +
+            "Forget removes it from this list only: the files stay in Documents.").apply { setPadding(px(2), px(10), px(2), 0) })
 
         list = kit.column().apply { setPadding(0, px(12), 0, px(28)) }
         col.addView(ScrollView(this).apply { addView(list); isVerticalScrollBarEnabled = false }, kit.lp(kit.match, 0, 1f))
@@ -133,7 +133,7 @@ class RecordingsActivity : Activity(), HubListener {
         countText.text = if (entries.isEmpty()) "" else Fmt.count(entries.size, "recording")
         if (entries.isEmpty()) { list.addView(emptyState(), kit.lp(kit.match, kit.wrap)); return }
         for (e in entries) list.addView(entryCard(e))
-        if (entries.size >= History.MAX) list.addView(kit.help("The newest ${History.MAX} are listed; older ones dropped off the list, their files stay."))
+        if (entries.size >= History.MAX) list.addView(kit.help("The newest ${History.MAX} recordings are listed. Older ones have been removed from the list, but their files remain."))
     }
 
     private fun emptyState(): View = kit.column().apply {
@@ -142,7 +142,7 @@ class RecordingsActivity : Activity(), HubListener {
         addView(Glyph(this@RecordingsActivity, kit, Glyph.Kind.LIST, Pal.MUTED), kit.lp(kit.px(52), kit.px(52)))
         addView(kit.title("No recordings yet", 17f).apply { gravity = Gravity.CENTER; setPadding(0, kit.px(16), 0, 0) })
         addView(kit.text(13.5f, Pal.MUTED).apply {
-            text = "Each recording shows here once it is saved. From here it can be shared again as one ZIP or as its files."
+            text = "Each recording is shown here once it is saved. From here it can be shared again as one ZIP or as its files."
             gravity = Gravity.CENTER; setPadding(0, kit.px(8), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
     }
@@ -164,7 +164,7 @@ class RecordingsActivity : Activity(), HubListener {
         card.background = kit.pressable(card.background, 20)
         card.isClickable = true
         card.isFocusable = true
-        card.contentDescription = "$title, ${dateOf(e)}; tap for details"
+        card.contentDescription = "$title, ${dateOf(e)}. Tap for details."
         card.setOnClickListener { details(e) }
 
         val head = kit.row()
@@ -274,14 +274,14 @@ class RecordingsActivity : Activity(), HubListener {
     private fun forget(e: History.Entry) {
         val app = applicationContext
         kit.builder().setTitle("Forget this recording?")
-            .setMessage("${e.name} leaves this list. Its files stay in Documents/${e.folder}/${e.name}.")
+            .setMessage("${e.name} is removed from this list. Its files stay in Documents/${e.folder}/${e.name}.")
             .setPositiveButton("Forget") { _, _ ->
                 thread(name = "history") {
                     try { History.remove(app, e.name) } catch (_: Exception) {}
                     runOnUiThread {
                         if (isDestroyed) return@runOnUiThread
                         load()
-                        say("Taken off the list. The files stay in Documents.", Pal.TEXT2)
+                        say("Removed from the list. The files stay in Documents.", Pal.TEXT2)
                     }
                 }
             }

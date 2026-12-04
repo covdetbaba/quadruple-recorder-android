@@ -206,7 +206,7 @@ class SensorInfo(val type: Int, val present: Boolean, val name: String, val vend
     }
 }
 
-/** Samples of one stream written so far in the current (or last) recording; times on the watch clock. */
+/** Samples of one stream written so far in the current (or last) recording. The times are on the watch clock. */
 class StreamCount(val stream: Int, val count: Long, val firstNs: Long, val lastNs: Long) {
     /** Mean rate so far (Hz), 0 before two samples. */
     val rateHz: Double get() = if (count >= 2 && lastNs > firstNs) (count - 1) * 1e9 / (lastNs - firstNs) else 0.0
@@ -291,7 +291,7 @@ class FileStream(
     val extra: Boolean,
     val sensorType: Int,
     val periodUs: Int,
-    /** Max report latency asked of Android (us); 0 = no batching. */
+    /** Maximum report latency requested of Android (us). 0 = no batching. */
     val latencyUs: Int,
     val info: SensorInfo,
 ) {
@@ -308,10 +308,10 @@ class FileHeader(val version: Int, val session: String, val appVersion: String, 
 
 /**
  * Writes a watch recording file. Layout: magic "TRW1", [FileHeader], then records, each a one-byte tag:
- *  - 0..15: a sample of stream (tag): timestamp (long, ns on the watch clock), width floats;
- *  - 0x40 + stream: the sensor's accuracy changed: elapsedRealtimeNanos (long), accuracy (int);
+ *  - 0..15: a sample of stream (tag): timestamp (long, ns on the watch clock), width floats.
+ *  - 0x40 + stream: the sensor's accuracy changed: elapsedRealtimeNanos (long), accuracy (int).
  *  - 0x50 + stream: clock check of the stream's first event: event timestamp (long), elapsedRealtimeNanos at
- *    delivery (long), offset added to every timestamp of this stream (long, 0 = the sensor runs on elapsedRealtimeNanos);
+ *    delivery (long), offset added to every timestamp of this stream (long, 0 = the sensor runs on elapsedRealtimeNanos).
  *  - 0x7F: end: elapsedRealtimeNanos at the stop (long), then for each header stream its sample count (long).
  * A file without the end record (the watch app was stopped) is still read up to its last whole record.
  *
@@ -350,7 +350,7 @@ class WatchFileWriter(out: OutputStream, bufferSize: Int = 1 shl 16) {
         o.writeByte(0x50 + stream); o.writeLong(eventNs); o.writeLong(nowNs); o.writeLong(offsetNs)
     }
 
-    /** The end record; [streams] = the header's streams, in header order. */
+    /** Writes the end record. [streams] = the header's streams, in header order. */
     fun end(stopNs: Long, streams: List<FileStream>) {
         o.writeByte(0x7F); o.writeLong(stopNs)
         for (s in streams) o.writeLong(counts[s.stream])
@@ -398,7 +398,7 @@ object WatchFileReader {
         val i = DataInputStream(java.io.BufferedInputStream(input, 1 shl 16))
         if (i.readInt() != WatchFileWriter.MAGIC) throw IOException("not a watch recording file")
         val version = i.readInt()
-        if (version != WatchLink.VERSION) throw IOException("watch file version $version, this app reads ${WatchLink.VERSION}")
+        if (version != WatchLink.VERSION) throw IOException("watch file version $version, but this app reads version ${WatchLink.VERSION}")
         val session = i.readUTF(); val app = i.readUTF(); val model = i.readUTF(); val android = i.readUTF(); val startNs = i.readLong()
         val streams = List(i.readUnsignedByte()) { FileStream.read(i) }
         val h = FileHeader(version, session, app, model, android, startNs, streams)
@@ -446,7 +446,7 @@ object WatchFileReader {
 
 //==================================================================== fetching the file over a channel
 
-/** [result]: 0 = the file follows; 1 = the watch has no such recording; 2 = the watch could not read it. */
+/** [result]: 0 = the file follows, 1 = the watch has no such recording, 2 = the watch could not read it. */
 class FetchHeader(val result: Int, val length: Long, val crc32: Long) {
     companion object {
         const val OK = 0

@@ -86,7 +86,7 @@ class StatsTest {
     }
 
     @Test fun slowStreamUsesTheLongIntervalList() {
-        //5 Hz: every interval is past the 100 ms histogram; one 1 s hole = 4 missing samples
+        //5 Hz: every interval is past the 100 ms histogram, and one 1 s hole = 4 missing samples
         val s = IntervalStats()
         var t = 0L
         for (k in 0 until 100) { s.add(t); t += if (k == 50) 1_000_000_000L else 200_000_000L }

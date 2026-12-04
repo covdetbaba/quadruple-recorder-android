@@ -39,7 +39,7 @@ import kotlin.math.max
  * Main screen. Everything needed while recording fits on one screen without scrolling: the phase,
  * the four device kinds (their devices as chips and their live charts, stacked), and one Record
  * button. While recording, the bottom bar holds the touch lock, Mark and Stop. The Hub does the
- * work; this screen only shows it and passes the taps on.
+ * work. This screen only shows it and passes the taps on.
  */
 class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     companion object {
@@ -156,7 +156,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         sub.addView(testText, kit.lp(0, wrap, 1f))
         durationTag = kit.tagChip("") { openSettings(SettingsTabs.GENERAL) }.apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setPadding(px(10), px(5), px(10), px(5))
-            contentDescription = "Duration; opens Settings"
+            contentDescription = "Duration. Tap to open Settings."
         }
         sub.addView(durationTag)
         col.addView(sub)
@@ -187,14 +187,14 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         }
         col.addView(box, kit.lp(match, 0, 1f))
 
-        //log: the newest line; tap for more
+        //log: the newest line, and a tap shows more
         val logCard = kit.column().apply {
             background = kit.rounded(Pal.SURFACE, 16, Pal.OUTLINE, 1)
             setPadding(px(12), px(2), px(6), px(2))
         }
         logHead = kit.row().apply {
             isClickable = true
-            contentDescription = "Log; tap to open or close"
+            contentDescription = "Log. Tap to open or close."
             setOnClickListener { logOpen = !logOpen; logDirty = true; renderLog() }
         }
         logLineView = kit.text(11.5f, Pal.TEXT2, Faces.MONO).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -230,8 +230,8 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         Themes.bars(this)
 
         if (savedInstanceState == null) {
-            Hub.info("Quadruple Recorder ${BuildConfig.VERSION_NAME}. Scan finds the Yost sensors and rings; Connect holds them; Record starts every device at once.")
-            Hub.info("Tap a chip to leave a device out; hold a Yost chip to chart that sensor; tap a chart to remove its mean.")
+            Hub.info("Quadruple Recorder ${BuildConfig.VERSION_NAME}. Scan finds the Yost sensors and rings. Connect keeps them connected. Record starts every device at once.")
+            Hub.info("Tap a chip to exclude its device. Hold a Yost chip to chart that sensor. Tap a chart to remove its mean.")
             if (Hub.settings().watchOn) Hub.info(WatchHelp.START_LINE)
             askPermissions(firstStart = true)
         }
@@ -239,7 +239,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         if (BuildConfig.DEBUG && savedInstanceState == null) Debug.handle(this, intent)
     }
 
-    /** The touch lock: the charts stay visible and keep running, every tap is caught; hold the lock to undo. */
+    /** The touch lock: the charts stay visible and keep running, and every tap is caught. Holding the lock undoes it. */
     private fun buildLockOverlay(root: FrameLayout) {
         lockOverlay = FrameLayout(this).apply {
             setBackgroundColor(Pal.alpha(Pal.BG, 70))
@@ -351,7 +351,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         Hub.setPreview(false)
         Share.detach(this)
         //the Hub and the countdown stay heard: a recording that starts or ends with the screen off still sets
-        //the show-over-the-lock-screen flags (applyOverLock); everything else waits for onResume
+        //the show-over-the-lock-screen flags (applyOverLock). Everything else waits for onResume
         super.onPause()
     }
 
@@ -379,7 +379,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val glyph = Glyph(this@MainActivity, kit, kind, Pal.TEXT)
         val text = kit.text(11.5f, Pal.TEXT2, Faces.TITLE).apply {
             this.text = label; maxLines = 1; gravity = Gravity.CENTER
-            //"Disconnect" and "Scanning…" must fit the tile with any font size
+            //"Disconnect" and "Scanning" must fit the tile with any font size
             setAutoSizeTextTypeUniformWithConfiguration(7, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         val view = kit.column().apply {
@@ -413,7 +413,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     @SuppressLint("ClickableViewAccessibility")
     private inner class MarkButton {
         private val flag = Glyph(this@MainActivity, kit, Glyph.Kind.FLAG, Pal.AMBER)
-        /** "Mark" gives way first (smaller, then cut short) when the button is narrow; the count beside it never does. */
+        /** "Mark" gives way first (smaller, then cut short) when the button is narrow, but the count beside it never does. */
         private val title = kit.text(15.5f, Pal.TEXT, Faces.TITLE).apply {
             //maxLines, not singleLine: a single line that scrolls sideways is never made smaller by auto-size
             text = "Mark"; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
@@ -477,7 +477,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     }
 
     //================================================================= refresh
-    /** About 20 frames a second for the charts while the screen is visible; everything else 4 times a second. */
+    /** About 20 frames a second for the charts while the screen is visible. Everything else is refreshed 4 times a second. */
     private val tick = object : Runnable {
         override fun run() {
             if (!resumed) return
@@ -601,7 +601,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val liveTitle = live?.let { try { it.title } catch (_: Exception) { "" } } ?: ""
         p.show(list, msg) { d -> k == Kind.YOST && liveTitle.isNotEmpty() && liveTitle.startsWith(d.name) }
         p.chart.idleText = when {
-            phase == Hub.Phase.SAVING -> "saving…"
+            phase == Hub.Phase.SAVING -> "saving"
             list.isEmpty() -> "no device"
             else -> "waiting for data"
         }
@@ -623,7 +623,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         tileScan.show(!running); tileConnect.show(!running); tileShare.show(!running)
         tileLock.show(running); mark.show(running)
         recordingsBtn.visibility = if (idle) View.VISIBLE else View.GONE
-        tileScan.set(if (Hub.scanning) "Scanning…" else "Scan", Glyph.Kind.SCAN, idle && !counting, if (Hub.scanning) Pal.BLUE else Pal.TEXT)
+        tileScan.set(if (Hub.scanning) "Scanning" else "Scan", Glyph.Kind.SCAN, idle && !counting, if (Hub.scanning) Pal.BLUE else Pal.TEXT)
         val held = Hub.anyConnected
         tileConnect.set(if (held) "Disconnect" else "Connect", if (held) Glyph.Kind.UNLINK else Glyph.Kind.LINK, idle && !counting,
             if (held) Pal.MINT else Pal.TEXT)
@@ -640,14 +640,14 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
                     record.set(RecordPill.Mode.COUNTDOWN, "Cancel · ${c.remaining(SystemClock.uptimeMillis())}")
                 } else record.set(if (ready) RecordPill.Mode.READY else RecordPill.Mode.NOT_READY, "Record")
             }
-            Hub.Phase.STARTING -> record.set(RecordPill.Mode.STARTING, "Starting…")
+            Hub.Phase.STARTING -> record.set(RecordPill.Mode.STARTING, "Starting")
             Hub.Phase.RECORDING -> {
                 val d = Hub.durationS
                 val at = Hub.allRecordingNanos
                 val left = if (d > 0 && at > 0) d - (SystemClock.elapsedRealtimeNanos() - at) / 1e9 else -1.0
                 record.set(RecordPill.Mode.RECORDING, if (left >= 0) "Stop · ${clock(Math.ceil(left).toLong())} left" else "Stop")
             }
-            Hub.Phase.SAVING -> record.set(RecordPill.Mode.SAVING, "Saving…")
+            Hub.Phase.SAVING -> record.set(RecordPill.Mode.SAVING, "Saving")
         }
     }
 
@@ -691,7 +691,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
 
     private fun lockNow() {
         val p = Hub.phase
-        if (p != Hub.Phase.STARTING && p != Hub.Phase.RECORDING) { say("The touch lock is for recordings; it comes off at Stop.", Pal.TEXT2); return }
+        if (p != Hub.Phase.STARTING && p != Hub.Phase.RECORDING) { say("The touch lock is available only during recordings. It is released at Stop.", Pal.TEXT2); return }
         setLocked(true)
     }
 
@@ -715,7 +715,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         if (phase == Hub.Phase.SAVING) {
             val parts = Hub.parts
             val prog = Hub.progress
-            //built once per session; afterwards only the progress words change
+            //built once per session. Afterwards only the progress words change
             val key = "saving|" + (Hub.session?.name ?: "") + "|" + parts.joinToString { it.kind.name }
             if (key != noticeKey) {
                 noticeKey = key
@@ -740,7 +740,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
                 }
             }
             for ((k, t) in savingLines) {
-                val p = prog[k] ?: "stopping…"
+                val p = prog[k] ?: "stopping"
                 if (t.text.toString() != p) t.text = p
                 t.setTextColor(if (p == "done") Pal.MINT else Pal.TEXT2)
             }
@@ -763,7 +763,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         notice.removeAllViews()
         val anyLost = reports.any { it.lossless == false || !it.ok }
         val headColor = when { !lastSaveOk || anyLost -> Pal.AMBER; reports.all { it.lossless == true } -> Pal.MINT; else -> Pal.TEXT2 }
-        //compact, so the charts keep their room: one line per kind; a tap shows everything
+        //compact, so the charts keep their room: one line per kind, and a tap shows everything
         val head = kit.row()
         head.addView(Glyph(this, kit, if (anyLost || !lastSaveOk) Glyph.Kind.WARN else Glyph.Kind.CHECK, headColor),
             kit.lp(kit.px(18), kit.px(18)).apply { marginEnd = kit.px(6) })
@@ -786,7 +786,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             notice.addView(row)
         }
         if (filesLine != null) {
-            //synced rows (and how many problems were found), or why the synchronized files were not written; marks
+            //synced rows (and how many problems were found) or why the synchronized files were not written, plus the marks
             val row = kit.row().apply { setPadding(0, kit.px(3), 0, 0) }
             row.addView(kit.text(12f, Pal.TEXT, Faces.TITLE).apply { text = "Files"; maxLines = 1 }, kit.lp(kit.px(70), kit.wrap))
             row.addView(kit.text(12f, if (facts.syncWarn) Pal.AMBER else Pal.TEXT2).apply {
@@ -794,7 +794,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             }, kit.lp(0, kit.wrap, 1f))
             notice.addView(row)
         }
-        notice.contentDescription = "Result of $session; tap for details"
+        notice.contentDescription = "Result of $session. Tap for details."
         notice.setOnClickListener { resultDetails(session, reports) }
         notice.visibility = View.VISIBLE
     }
@@ -827,11 +827,11 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         box.addView(kit.text(13f, if (rows == null && !facts.syncNote.isNullOrBlank()) Pal.AMBER else Pal.TEXT2).apply {
             val hz = Fmt.num(facts.syncHz)
             text = when {
-                rows != null -> "$rows rows from t = 0 at $hz Hz, in synced/: sample k is at k / $hz s from sample 0, the same " +
-                    "instant in every file. The files as recorded are in raw/."
+                rows != null -> "The folder synced/ holds $rows rows from t = 0 at $hz Hz. Sample k lies k / $hz s after sample 0 " +
+                    "and refers to the same instant in every file. The files as recorded are in raw/."
                 !facts.syncNote.isNullOrBlank() -> Fmt.syncNotWritten(facts.syncNote) +
-                    " The files as recorded are in raw/; log.txt has the details."
-                else -> "Not written for this recording: switched off in Settings > General > Synchronized files."
+                    " The files as recorded are in raw/, and log.txt has the details."
+                else -> "Not written for this recording, because Settings > General > Synchronized files is switched off."
             }
             setPadding(0, kit.px(6), 0, 0); setLineSpacing(kit.pxf(2), 1f)
         })
@@ -1021,13 +1021,13 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
             say(when {
                 now -> "The Yost chart shows $short."
                 recording -> "$short cannot be charted while it records: only the charted sensor keeps its link."
-                !d.chosen -> "$short is left out. Tap its chip to take it in, then press Connect to chart it."
+                !d.chosen -> "$short is left out. Tap its chip to include it, then press Connect to chart it."
                 else -> "$short is charted from the next Connect."
             }, Pal.YOST)
             requestRefresh()
             return
         }
-        if (!idle) { say("Devices are taken in or left out between recordings."); return }
+        if (!idle) { say("Devices can be included or excluded only between recordings."); return }
         try { engine(k).choose(d.id, !d.chosen) } catch (e: Exception) { say("${k.label}: ${e.message}"); return }
         say(if (d.chosen) "$short is left out of the next recording." else "$short takes part again.",
             if (d.chosen) Pal.TEXT2 else Pal.accent(k))
@@ -1037,7 +1037,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     private fun scan() {
         val s = Hub.settings()
         if (!s.yostOn && !s.ringOn) {
-            say("Yost and ring are both off in Settings: nothing to scan for." + if (s.watchOn) " " + WatchHelp.NO_SCAN else "")
+            say("Yost and ring are both off in Settings, so Scan has nothing to look for." + if (s.watchOn) " " + WatchHelp.NO_SCAN else "")
             return
         }
         if (!btGranted()) { askPermissions(firstStart = false); return }
@@ -1045,22 +1045,22 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         if (why != null) {
             say(why)
             if (!btOn()) askBluetoothOn()
-        } else say("Looking for Yost sensors and rings for 8 s…", Pal.BLUE)
+        } else say("Looking for Yost sensors and rings for 8 s.", Pal.BLUE)
         refresh()
     }
 
     private fun connectPressed() {
-        if (Hub.phase != Hub.Phase.IDLE) { say("Not while recording."); return }
-        if (StartCountdown.running) { say("Not during the start countdown."); return }
+        if (Hub.phase != Hub.Phase.IDLE) { say("Devices cannot be connected or disconnected while recording."); return }
+        if (StartCountdown.running) { say("Devices cannot be connected or disconnected during the start countdown."); return }
         if (Hub.anyConnected) {
             Hub.disconnect(this)
-            say("Letting every device go.", Pal.TEXT2)
+            say("Disconnecting every device.", Pal.TEXT2)
         } else {
             val s = Hub.settings()
             if ((s.yostOn || s.ringOn) && !btGranted()) { askPermissions(firstStart = false); return }
             if ((s.yostOn || s.ringOn) && !btOn()) { askBluetoothOn(); return }
             Hub.connect(this)
-            say("Connecting the chosen devices…", Pal.BLUE)
+            say("Connecting the chosen devices.", Pal.BLUE)
         }
         refresh()
     }
@@ -1076,7 +1076,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
                 val app = applicationContext
                 kotlin.concurrent.thread(name = "stop") { Hub.stop(app) }
             }
-            Hub.Phase.SAVING -> say("Still saving the last recording.", Pal.BLUE)
+            Hub.Phase.SAVING -> say("The last recording is still being saved.", Pal.BLUE)
             Hub.Phase.IDLE -> {
                 if (StartCountdown.running) { cancelCountdown(); return }
                 //a second tap while the first one's start is still on its way
@@ -1118,7 +1118,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     private fun markNow() {
         val label = markLabel
         val t = Hub.mark(label)
-        if (t == null) { say("Marks are made while recording.", Pal.TEXT2); return }
+        if (t == null) { say("Marks can be made only while recording.", Pal.TEXT2); return }
         hapticTick()
         val n = Hub.markCount
         mark.update(n, label)
@@ -1138,7 +1138,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
 
     private fun chooseMarkLabel() {
         val presets = MarkLabels.PRESETS
-        val items = (presets.map { MarkLabels.describe(it) } + "Custom text…").toTypedArray()
+        val items = (presets.map { MarkLabels.describe(it) } + "Custom text").toTypedArray()
         val checked = presets.indexOf(markLabel).let { if (it < 0) presets.size else it }
         kit.builder().setTitle("Label of the next marks")
             .setSingleChoiceItems(items, checked) { d, i ->
@@ -1153,7 +1153,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val input = kit.input(if (markLabel in MarkLabels.PRESETS) "" else markLabel, Kit.Input.TEXT, "e.g. tap at L/4")
         val box = kit.column()
         box.addView(input, kit.lp(kit.match, kit.wrap))
-        box.addView(kit.help("Written into markers.csv with each mark. At most 32 characters; commas become spaces."))
+        box.addView(kit.help("The label is written into markers.csv with each mark. At most 32 characters are kept, and commas become spaces."))
         kit.dialog("Mark label", box)
             .setPositiveButton("Use") { _, _ -> setMarkLabel(input.text.toString()) }
             .setNegativeButton("Cancel", null)
@@ -1163,7 +1163,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
     //---------------------------------------------------------------- share
     private fun share() {
         val files = ArrayList<Uri>(Hub.lastFiles)
-        if (files.isEmpty()) { say("Nothing recorded yet."); return }
+        if (files.isEmpty()) { say("Nothing has been recorded yet."); return }
         val session = Hub.lastSession
         val folder = Hub.lastFolder
         val items = arrayOf("One ZIP file · keeps the folders raw/ and synced/", "The ${files.size} files, each on its own")
@@ -1183,7 +1183,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val run0 = s.runNumber.toString()
         val run = kit.input(run0, Kit.Input.INT)
         val auto = kit.switch(s.autoRun, Pal.MINT)
-        val note = kit.multiline(s.note, "site, set-up, weather, who walks…")
+        val note = kit.multiline(s.note, "site, set-up, weather, walking person")
         val preview = kit.text(12f, Pal.MUTED, Faces.MONO).apply { setPadding(0, kit.px(10), 0, 0); setLineSpacing(kit.pxf(2), 1f) }
         fun update() {
             val t = AppSettings().apply { testName = name.text.toString(); runNumber = run.text.toString().toIntOrNull() ?: s.runNumber }
@@ -1213,7 +1213,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         box.addView(preview)
         box.addView(kit.text(13f, Pal.TEXT2).apply { text = "Note"; setPadding(0, kit.px(16), 0, 0) })
         box.addView(note, kit.lp(kit.match, kit.wrap).apply { topMargin = kit.px(6) })
-        box.addView(kit.help("Written into session.txt of every recording until you change it."))
+        box.addView(kit.help("The note is written into session.txt of every recording until it is changed."))
         kit.dialog("Test", box)
             .setPositiveButton("Save") { _, _ ->
                 val fresh = Hub.settings()
@@ -1223,7 +1223,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
                 //the run field counts only if it was changed (the Hub may have counted the run up meanwhile)
                 if (run.text.toString().trim() != run0) {
                     val n = run.text.toString().toIntOrNull()
-                    if (n == null || n < 1 || n > 9999) say("Run must be 1 to 9999: kept run ${fresh.runNumber}.")
+                    if (n == null || n < 1 || n > 9999) say("The run number must be 1 to 9999. Run ${fresh.runNumber} was kept.")
                     else fresh.runNumber = n
                 }
                 AppSettings.save(this, fresh)
@@ -1252,7 +1252,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         val btMissing = btPermissions().filter { it in missing }
         val askedBefore = uiPrefs.getBoolean("asked_bt", false)
         if (!firstStart && askedBefore && btMissing.isNotEmpty() && btMissing.none { shouldShowRequestPermissionRationale(it) }) {
-            say("Allow \"Nearby devices\" for Quadruple Recorder in the app's settings: Permissions.")
+            say("Allow \"Nearby devices\" for Quadruple Recorder under Permissions in the app's settings.")
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) } catch (_: Exception) {}
             return
         }
@@ -1265,7 +1265,7 @@ class MainActivity : Activity(), HubListener, StartCountdown.Listener {
         if (!btGranted()) {
             //the watch link runs through Google Play services and the watch app: it needs no app permission
             Hub.warning("Bluetooth (\"Nearby devices\") permission refused: the app cannot find or connect the Yost sensors and the ring. " +
-                "The phone's own sensors and the watch still work. Tap the Yost or ring card to ask again.")
+                "The phone's own sensors and the watch still work. Tap the Yost or ring card to request the permission again.")
             say("Without the Nearby devices permission the app cannot reach the Yost sensors or the ring. The phone sensors and the watch still work.")
         } else Hub.info("Bluetooth permission granted.")
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)

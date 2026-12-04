@@ -3,7 +3,7 @@
 Quadruple Recorder (named Triple Recorder up to version 1.3.5) consists of a phone application and a watch
 application, both written in Kotlin. Besides the Kotlin standard library and the JetBrains Java Annotations
 library on which that library depends, both use the Google Play services Wearable library 18.1.0, together with
-the Google Play services and AndroidX libraries that it brings with it (see
+the Google Play services and AndroidX libraries on which it depends (see
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). The phone application is built with minSdk 29 and
 targetSdk 34, and the watch application with minSdk 30 (Wear OS 3) and targetSdk 34. Both create their user
 interface (UI) programmatically. Both carry the application ID `triple.recorder`, because the Wearable Data
@@ -128,20 +128,20 @@ gives the actual offset between devices. The watch clock is measured and mapped 
 The fourth device type was added in version 1.4.0. A second application runs on the watch (module `wear/`).
 The phone reaches it through the Wearable Data Layer of Google Play services. The watch application declares
 the capability `triple_recorder_watch`, and the phone selects a reachable watch that has it (a nearby one first).
-The watch records every sensor event into its own file, so a busy or interrupted Bluetooth link costs no sample.
-The phone only starts the watch, follows its status and fetches the file after Stop. The file is converted into
-the same CSV files as the phone's own sensors, through the same writer (`PhoneRecorder`). Nothing is held
-between recordings. While the main screen is visible, the phone asks the watch for its status every 2 s and
-for chart points of one stream.
+The watch records every sensor event into its own file, so a busy or interrupted Bluetooth link causes no loss of
+samples. The phone only starts the watch, follows its status and fetches the file after Stop. The file is
+converted into the same CSV files as the phone's own sensors, through the same writer (`PhoneRecorder`). Nothing
+is held between recordings. While the main screen is visible, the phone asks the watch for its status every 2 s
+and for chart points of one stream.
 
 The sensors used on the tested Galaxy Watch7 are the accelerometer, the gyroscope and the orientation. The
 orientation comes from the game rotation vector (the default, without compass) or from the rotation vector (with
 compass). The uncalibrated accelerometer and gyroscope can be selected instead of the calibrated ones, and their
 bias or drift estimate is then written in extra columns. The Galaxy Watch7 has no uncalibrated accelerometer,
-and every motion sensor of it tops out at 100 Hz, so Settings offers 25, 50 and 100 Hz. A sensor whose top rate
-is lower than the setting is asked for its top rate. Sensors with a hardware first-in, first-out buffer (FIFO)
-are registered with a maximum report latency of 100 ms, so that the watch wakes less often. Sensors without one
-deliver every event at once.
+and the maximum rate of each of its motion sensors is 100 Hz, so Settings offers 25, 50 and 100 Hz. A sensor
+whose top rate is lower than the setting is asked for its top rate. Sensors with a hardware first-in, first-out
+buffer (FIFO) are registered with a maximum report latency of 100 ms, so that the watch wakes less often.
+Sensors without one deliver every event at once.
 
 ### Protocol
 
@@ -159,7 +159,7 @@ update. The messages are the following:
 | `/rec/preview` | phone to watch | Chart points of one stream while no recording runs (stream -1: none), for a limited number of seconds |
 | `/rec/done` | phone to watch | The session name. The phone has the file and has checked it, so the watch deletes its copy |
 | `/rec/status` | watch to phone | The application version, model, Android version, battery, state (idle, recording, stopping, failed), session, last problem, the watch time, the sensors, the sample counts per stream, the stored recordings and the free storage. It is sent in answer to `/rec/status_get`, `/rec/start`, `/rec/stop` and `/rec/done`, when the state of the recording changes, and once a second while recording |
-| `/rec/live` | watch to phone | Chart points of one stream, about every 200 ms while the phone wants them |
+| `/rec/live` | watch to phone | Chart points of one stream, about every 200 ms while the phone requests them |
 | `/rec/fetch/<session>` | channel opened by the phone | The fetch header, then the file, gzip-compressed (see below) |
 
 The chart points are thinned on the watch to about 25 points per second. Before Record, the watch feeds the
@@ -192,14 +192,15 @@ s. After the stop clock measurement, it opens the channel `/rec/fetch/<session>`
 gzip-compressed. The result code is 0 when the file follows, 1 when the watch has no such recording and 2 when the
 watch could not read it. A file that is still open is never sent. The watch answers with code 2 instead, so that the
 phone tries again. A fetch of a file that is still recording means that the stop never arrived, so the watch stops
-that recording first. The phone decompresses the file, computes its length and CRC-32 and compares both with the
-header. It tries at most 3 times, 1 s apart. A watchdog closes the channel when no byte has moved for 30 s.
+that recording first. The phone decompresses the file, computes its length and CRC-32 and compares both with
+the header. It tries at most 3 times, 1 s apart. A watchdog closes the channel when no byte has been transferred
+for 30 s.
 
-The phone sends `/rec/done` only when the whole file arrived, holds its end record with matching counts and
-became rows without loss (`WatchVerdict.delivered`). The watch then deletes its copy, and the phone deletes its
-own `watch.trw`. Otherwise the watch keeps its copy, and the phone keeps the fetched file. The phone writes
-`raw/watch/accel.csv`, `gyro.csv`, `orientation.csv`, `info.txt` and `clock.txt`, and `raw/watch/watch.trw`
-remains when the check did not pass.
+The phone sends `/rec/done` only when the whole file has arrived, contains its end record with matching counts
+and has been converted into rows without loss (`WatchVerdict.delivered`). The watch then deletes its copy, and
+the phone deletes its own `watch.trw`. Otherwise the watch keeps its copy, and the phone keeps the fetched
+file. The phone writes `raw/watch/accel.csv`, `gyro.csv`, `orientation.csv`, `info.txt` and `clock.txt`, and
+`raw/watch/watch.trw` remains when the check did not pass.
 
 ### Time mapping of the watch
 
@@ -211,27 +212,27 @@ and reported in `info.txt`.
 
 The phone measures the offset between the two clocks with bursts of 20 pings (`ClockBurst`): one burst after the
 watch reports that it records, and one after the stop. The tries start about 50 ms apart, and each waits at
-most 1 s for its pong. A burst ends early after 5 unanswered tries in a row when none was answered. For each
-try, the round trip is the phone's round trip minus the time the watch held the ping. The watch time halfway
-between arrival and answer belongs to the phone time halfway through the round trip. Of each burst, the try with
-the shortest round trip is kept, as a `ClockSync` (offset, session time, round trip). `ClockFit` then maps every
-watch time linearly (offset and drift k) onto the session clock: session time = (watch time - o1 + k m1) /
-(1 + k), with o1 the offset measured at session time m1. The phone writes this mapping to
-`raw/watch/clock.txt` in a form that a program reads.
+most 1 s for its pong. A burst ends early after 5 consecutive unanswered attempts when no attempt has been
+answered. For each try, the round trip is the phone's round trip minus the time the watch held the ping. The
+watch time halfway between arrival and answer belongs to the phone time halfway through the round trip. Of each
+burst, the try with the shortest round trip is kept, as a `ClockSync` (offset, session time, round trip). `ClockFit`
+then maps every watch time linearly (offset and drift k) onto the session clock: session time =
+(watch time - o1 + k m1) / (1 + k), with o1 the offset measured at session time m1. The phone writes this mapping
+to `raw/watch/clock.txt` in a form that a program reads.
 
 The stop measurement is not used when it lies less than 1 s after the start measurement, or when the offset
 changed by more than the clock drift (1e-3 of the span) and the measurement error explain (a restarted clock).
 With both measurements, the stated bound is ± half the larger of the two round trips. The interpolated offset
 is a weighted mean of the two measured offsets, so its error stays within theirs at every moment of the
 recording. The `info.txt` of the watch reports the drift together with its uncertainty, which is the mean of
-the two round trips divided by the time between the measurements. It adds that a quartz clock drifts by some
-tens of parts per million (ppm), so a larger value is measurement error and not a clock rate, and that the
-mapping stays within the stated bound either way. With one measurement only, the offset is taken as constant.
-The stated bound is then half its round trip at the moment of the measurement, plus 50 ppm of the time to the
-farthest sample. Without any answered ping, a rough offset from the status messages (the message with the
-shortest delay) is used. Its one-way delay is not measured, so `t_s` may be late by that delay, and the
-uncertainty is not known. Without any measurement, the watch file is not converted into CSV files, and it stays
-on the watch.
+the two round trips divided by the time between the measurements. It also states that a quartz clock drifts by
+several tens of parts per million (ppm) and that a larger value therefore reflects measurement error rather than
+the clock rate. It further states that, with a constant drift between the two measurements, the mapping remains
+within the stated bound in both cases. With one measurement only, the offset is taken as constant. The stated
+bound is then half its round trip at the moment of the measurement, plus 50 ppm of the time to the farthest
+sample. Without any answered ping, a rough offset from the status messages (the message with the shortest
+delay) is used. Its one-way delay is not measured, so `t_s` may be late by that delay, and the uncertainty is
+not known. Without any measurement, the watch file is not converted into CSV files, and it stays on the watch.
 
 In the recordings of 2026-12-03, the round trips were 38.7 to 68.5 ms, so half a round trip was 19 to 34 ms.
 The drift measured in the second recording (60 s) was -11.2 ppm. The true error is expected to be much smaller than the
@@ -251,7 +252,7 @@ time since the phone's last message and the recordings kept on the watch.
 
 While recording, a partial wake lock keeps the processor awake, because a sleeping processor would hold back
 the events of sensors with a FIFO and lose those of sensors without one. The lock has a timeout of 10 min, and
-the recording renews it every minute, so a recording may last as long as it needs.
+the recording renews it every minute, so the timeout does not limit the duration of a recording.
 
 The listener `LinkListenerService` answers the phone while the application is closed. Google Play services
 starts it for a message on a `/rec/` path. It answers a status request, a ping and a start with a status that
@@ -270,9 +271,9 @@ for a few seconds and the phone asks every 2 s.
 
 The watch keeps a recording until the phone has fetched it whole and confirmed it with `/rec/done`. It keeps
 at most the 20 newest. A recording stays there when the fetch after Stop failed, when the watch application was
-closed, or when the phone application was closed while the recording ran. When the main screen finds the watch
-still recording a session that the phone application no longer knows, it asks the watch to stop it, and the
-file stays on the watch.
+closed, or when the phone application was closed while the recording ran. When the main screen detects that the
+watch is still recording a session that the phone application no longer tracks, it sends the watch a stop
+request, and the file stays on the watch.
 
 At Record, the phone writes a pending record of the recording outside the session folder
 (`watch_pending/` in its application storage). The record holds the session name and folder, t0, the start
@@ -292,48 +293,50 @@ files of the session are not rebuilt.
 ### Stop order with the watch (measured on 2026-12-03)
 
 The second recording of 2026-12-03 (all four device types, 60 s) showed that the phone's Bluetooth link to
-the watch drops while the 13 Yost sensors reconnect and download after Stop. It comes back only after their
-links are quiet, about 25 s after they are released. In that recording, the watch file had already arrived.
-The stop order was therefore changed. The watch is stopped together with the ring and the phone, because its
-stop is one small message. Its finish (stop confirmation, stop clock measurement, file fetch, conversion and
-`/rec/done`) runs before the Yost sensors are stopped and reconnected (`Hub.finishAll`). The Hub waits at most
-15 min for it, and the watch engine gives up by itself long before that when the watch does not answer. The
-Yost sensors record into their own memory, so stopping them later only makes their files longer. In the retest
-after the review fixes, the link again dropped during the Yost download, after the watch file had arrived.
+the watch drops while the 13 Yost sensors reconnect and download after Stop. The link is restored only after the
+Yost links become idle, about 25 s after these links are released. In that recording, the watch file had
+already arrived. The stop order was therefore changed. The watch is stopped together with the ring and the
+phone, because its stop is one small message. Its finish (stop confirmation, stop clock measurement, file fetch,
+conversion and `/rec/done`) runs before the Yost sensors are stopped and reconnected (`Hub.finishAll`). The Hub
+waits at most 15 min for it. When the watch does not respond, the watch engine ends the attempt on its own, well
+before that limit. The Yost sensors record into their own memory, so stopping them later only makes their files
+longer. In the retest after the review fixes, the link again dropped during the Yost download, after the watch
+file had arrived.
 
 ### Yost links held with the watch (measured on 2026-12-03)
 
 A study of the watch link on the Galaxy A26 (`docs/TESTS.md`) found the cause of the drops. Every drop was a
-classic Bluetooth supervision timeout (HCI reason 0x08) at -37 to -46 dBm, and every drop in the Bluetooth log
-happened while 14 Bluetooth Low Energy links were up: 13 Yost sensors and the ring. The Yost firmware
-renegotiates any connection interval above 30 ms back to 30 ms (interval 24, latency 0, supervision timeout
-4 s) within about 4 s, and the TSS-3 has no setting for it. The low-power idle setting therefore has no
-lasting effect, and downloads at balanced priority or 4 at a time did not keep the watch link either. Android
-also keeps the paired ring's link when the ring is left out.
+classic Bluetooth supervision timeout, with Host Controller Interface (HCI) reason 0x08, at -37 to -46 dBm, and every
+drop in the Bluetooth log happened while 14 Bluetooth Low Energy links were open: 13 Yost sensors and the ring.
+The Yost firmware renegotiates any connection interval above 30 ms back to 30 ms (interval 24, latency 0,
+supervision timeout 4 s) within about 4 s, and the TSS-3 has no setting for it. The low-power idle setting
+therefore has no lasting effect, and downloads at balanced priority or 4 at a time did not keep the watch link
+either. Android also keeps the paired ring's link when the ring is left out.
 
-The rule in the code: `Hub.setUp` gives `YostEngine.watchTakesPart` the same test as Record
+The code implements the rule as follows. `Hub.setUp` gives `YostEngine.watchTakesPart` the same test as Record
 (`enabled(Kind.WATCH) && watch.active`). `YostEngine.connectJob` asks it once and keeps the answer in
 `chartOnlyForWatch` until the next Connect or Disconnect. While it is true, the engine uses the existing path
 for more sensors than links: only the chart's sensor is held, and the others are checked and released at
 Connect, connected again at Record to start, and connected again at Stop to stop and download. The pools of
 Connect, Record and Stop then run no more than `watchLinks` (12) sensors at once (`batchCap`). The chart's
-held link is not counted, so with 13 sensors up to 13 Yost links can be open for a while, as in the measured
+held link is not counted, so with 13 sensors up to 13 Yost links can be open temporarily, as in the measured
 runs with Links held at once = 12. With 12 at a time the watch link timed out during the download in 1 of 7
 recordings (the longest download, 171 s), and with all 13 at once in 9 of 10 (Fisher exact test, p = 0.004).
-After the save it stayed up in every chart-only recording. Two latches are kept from Connect: `chartOnlyForWatch` (the
-watch took part, so the cap applies) and `watchIsTheReason` (no more sensors than links, so the texts name
-the watch).
+After the save, the watch link remained connected in every chart-only recording. Two latches are kept from
+Connect: `chartOnlyForWatch` (the watch took part, so the cap applies) and `watchIsTheReason` (no more sensors
+than links, so the texts name the watch).
 `notReady` skips the "all held" rule while the choice is kept, so switching the watch off after Connect does
 not block Record. `start` logs a request to Disconnect and Connect when the watch was switched on or off after
-Connect, and `info.txt` names the reason for the batch start. A long press on a Yost chip that cannot change the
-chart before the next Connect says so (`YostEngine.charts`). The cost is the start time of the batch path, 26
-to 34 s for 13 sensors instead of about 5 s.
+Connect, and `info.txt` names the reason for the batch start. When a long press on a Yost chip cannot change
+the chart before the next Connect, a message states this (`YostEngine.charts`). The cost is the start time of
+the batch path, 26 to 34 s for 13 sensors instead of about 5 s.
 
-A watch that was found with the application and is now out of reach stays known and takes part. Record then
-refuses to start and gives the reason. The message states that the Bluetooth link is down and that heavy
-Bluetooth traffic, such as 13 Yost sensors downloading after Stop, can drop it for a minute or two. It offers
-three actions: wait until the card says ready, press Disconnect and then Connect, or tap the watch to leave it
-out. A selected watch is therefore not left out without notice.
+When a watch that the application found earlier becomes unreachable, the application keeps it, and the watch
+continues to take part. Record then does not start a recording and states the reason in a message. This
+message states that the Bluetooth link is disconnected and that heavy Bluetooth traffic, such as the download from
+13 Yost sensors after Stop, can interrupt it for one to two minutes. It offers three actions: wait until the
+card shows "ready", press Disconnect and then Connect, or tap the watch to exclude it. A selected watch is
+therefore not excluded without notice.
 
 ## Synchronized output
 
@@ -435,8 +438,8 @@ from 3.678 s + the 0.170 s kernel). The files contained no NaN, and both marks l
   unsigned. The developer's own key keeps the name from its first build, `keystore/modalfield.jks`. The `wear`
   module reads the same file, so the phone application and the watch application are signed with the same key,
   as the Wearable Data Layer requires.
-- `gradle.properties` sets `android.useAndroidX=true`, because the Wearable library brings AndroidX libraries
-  with it.
+- `gradle.properties` sets `android.useAndroidX=true`, because the Wearable library depends on AndroidX
+  libraries.
 - The watch application is installed over adb on Wi-Fi. `tools/watch_adb.py` prints the pairing and connect
   ports of the watch (see [Download and installation](../README.md#download-and-installation) in the README).
 
@@ -453,7 +456,7 @@ from 3.678 s + the 0.170 s kernel). The files contained no NaN, and both marks l
 | 1.3.3 | 2026-11-30 | **Hear the sounds** (Settings > General > Start) presents each cue with its meaning and its vibration, played through the same code as during a recording. The vibration of each cue is now defined together with the cue in `Cue.buzz`, and the alert in `AlertCue`. "Play a start, as in a record" (10 ticks, the dee-doo, about 4 s of silence, GO) and "Play the end" show a large caption for each step. A red warning appears for silent mode, vibrate mode, Do Not Disturb or volume 0, and an amber warning appears when the beeps or alerts are off. On this screen, the volume keys set the notification volume, and the demonstration plays nothing while a recording is running. The Settings text for *Start and stop beeps* describes the new sounds. Recording is unchanged. |
 | 1.3.4 | 2026-11-30 | **`synced/all_data.csv`** places every value column of every synced device file side by side in one file (`<file>_<column>`: Yost q / cA / cG and any other ticked channel, the ring x, y, z and magnitude, and the phone accelerometer, gyroscope and orientation, among others). Data that exist only in `raw/`, such as the Yost time stamp and the ring's check files, are not included. It is written together with `all_accel.csv` in one read of the synced files, and the values are copied as written. `tools/make_all_data.py` writes it for older sessions, and `check_session.py` checks it line by line. |
 | 1.3.5 | 2026-12-02 | Corrected in-app texts. Each corrected text now states what the code does. They are the `info.txt` of `synced/` (how sample 0 is set, the rule for a device that starts late or ends early, the cut of the files in `raw/yost/` when they were written, and the data that only `raw/` holds), the Settings help of *Synchronized files*, *Beep and vibrate* and *Start and stop beeps*, the message for a ZIP that was ready while the application was away, the messages on when a recording left in the application's storage is copied to Documents, and the rule for a ring pause in the ring's `info.txt` (a count of 500 samples, not 5 s). Comments in the code were corrected in the same way. A token comparison shows that the code of every changed file is unchanged. The README and the documentation were rewritten in an academic register and checked against the code. Recording is unchanged. |
-| 1.4.0 | 2026-12-03 | Renamed **Quadruple Recorder**, with a fourth device type, the **Samsung Galaxy Watch**, through a second application on the watch (module `wear/`, Wear OS 3 and later), the shared protocol (`common/`) and the phone engine (`watch/`). The watch records its accelerometer, gyroscope and orientation (25, 50 or 100 Hz) into its own memory, and the phone fetches the file after Stop with a length and CRC-32 check and maps its times with clock pings. New files: `raw/watch/` and `synced/watch_accel.csv`, `watch_gyro.csv` and `watch_orientation.csv`, with the watch columns in `all_accel.csv` and `all_data.csv`. New settings: the General switch *Galaxy Watch* and the Watch tab with **Fetch recordings kept on the watch**. The ring stream also waits for the watch's start, and the watch's file is fetched before the Yost sensors are stopped and reconnected. The application ID `triple.recorder`, the Kotlin packages and the log tag `TRIPLE` are unchanged, so 1.4.0 installs over 1.3.5 and keeps its settings. New installations save to `Documents/Quadruple_Recorder`. The Google Play services Wearable library and the AndroidX libraries that it brings with it are new, and LICENSE and THIRD_PARTY_NOTICES.md cover them. `tools/watch_adb.py` is new. `check_session.py` checks the watch files. Its `--lag` estimate sets the first and last 0.5 s of the high-passed signal, where the moving-average baseline is biased, to zero, and it interpolates the correlation peak to a fraction of the 5 ms grid step. |
+| 1.4.0 | 2026-12-03 | The application is renamed **Quadruple Recorder** and adds a fourth device type, the **Samsung Galaxy Watch**, through a second application on the watch (module `wear/`, Wear OS 3 and later), the shared protocol (`common/`) and the phone engine (`watch/`). The watch records its accelerometer, gyroscope and orientation (25, 50 or 100 Hz) into its own memory, and the phone fetches the file after Stop with a length and CRC-32 check and maps its times with clock pings. New files: `raw/watch/` and `synced/watch_accel.csv`, `watch_gyro.csv` and `watch_orientation.csv`, with the watch columns in `all_accel.csv` and `all_data.csv`. New settings: the General switch *Galaxy Watch* and the Watch tab with **Fetch recordings kept on the watch**. The ring stream also waits for the watch's start, and the watch's file is fetched before the Yost sensors are stopped and reconnected. The application ID `triple.recorder`, the Kotlin packages and the log tag `TRIPLE` are unchanged, so 1.4.0 installs over 1.3.5 and keeps its settings. New installations save to `Documents/Quadruple_Recorder`. The Google Play services Wearable library and the AndroidX libraries on which it depends are new, and LICENSE and THIRD_PARTY_NOTICES.md cover them. `tools/watch_adb.py` is new. `check_session.py` checks the watch files. Its `--lag` estimate sets the first and last 0.5 s of the high-passed signal, where the moving-average baseline is biased, to zero, and it interpolates the correlation peak to a fraction of the 5 ms grid step. |
 
 The ring firmware in use is Stage H, `RT12CR2_1.01.15` (Modal Ring repository). Each ring sample keeps the arrival
 time of its own packet, and the re-timing treats a Bluetooth pause longer than 1.3 s as a gap only if the timeline

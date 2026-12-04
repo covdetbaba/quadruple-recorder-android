@@ -67,7 +67,7 @@ class HistoryTest {
     private val reports = listOf(EngineReport(Kind.YOST, true, true, "13 sensors", "d"),
         EngineReport(Kind.RING, true, true, "0 missed", "d"), EngineReport(Kind.PHONE, true, false, "2 gaps", "d"))
 
-    /** A session folder as the app leaves it; every file dated [fileAgeMs] after the start. */
+    /** A session folder as the app leaves it, with every file dated [fileAgeMs] after the start. */
     private fun leftover(sessionTxt: String?, kinds: List<Kind>, marks: Int, synced: Boolean = false, fileAgeMs: Long = 30_000): File {
         val d = File(tmp.root, "active/${stamp}_deck").also { it.mkdirs() }
         sessionTxt?.let { File(d, "session.txt").writeText(it) }

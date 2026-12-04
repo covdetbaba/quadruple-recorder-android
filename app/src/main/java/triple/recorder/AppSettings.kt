@@ -9,10 +9,10 @@ class AppSettings {
     var ringOn = true
     var phoneOn = true
     var watchOn = true                   //the Galaxy Watch (needs the watch app open on the watch)
-    var durationS = 0.0                  //0 = until Stop; else stops by itself this long after every device records
+    var durationS = 0.0                  //0 = until Stop. Otherwise the recording stops by itself this long after every device records
     var folder = "Quadruple_Recorder"           //inside Documents
     var testName = ""                    //added to the session folder name ("bridge1_walk")
-    var runNumber = 1                    //next run number; added as _run03 when testName is set
+    var runNumber = 1                    //next run number, added as _run03 when testName is set
     var autoRun = true                   //count runNumber up after each recording
     var alerts = true                    //beep + vibrate when a device needs the user
     var keepScreenOn = true              //while the main screen is open
@@ -23,11 +23,11 @@ class AppSettings {
     var showOnLock = true
     /** Lock the touch screen while recording (hold the lock to undo): no Stop or chip tap by mistake in a pocket. */
     var touchLock = false
-    /** Seconds counted down (with beeps) between pressing Record and the start; 0 = start at once. */
+    /** Seconds counted down (with beeps) between pressing Record and the start. 0 = start at once. */
     var countdownS = 0
     /** A beep when every device records, and two at the end (an audible start mark for the field notes). */
     var cues = true
-    /** Free text written into session.txt (site, set-up, weather...). Kept until changed. */
+    /** Free text written into session.txt (for example site, set-up and weather). Kept until changed. */
     var note = ""
     /** Write the synchronized files (every device on one grid starting at 0) after each recording (as set at Record). */
     var syncOn = true

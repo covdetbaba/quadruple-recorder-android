@@ -6,7 +6,7 @@ package triple.recorder.yost
  * The file is read with fileReadBytes in chunks. A chunk is accepted only if every record's
  * 64-bit microsecond clock follows the previous one by one sample interval (within 20 %), and
  * each request re-reads the last record of the previous chunk, which must match byte for byte.
- * Short or damaged replies are read again with a smaller chunk; after a run of good chunks the
+ * Short or damaged replies are read again with a smaller chunk. After a run of good chunks the
  * chunk grows again. A dropped link is re-established through recover() and the file reopened at
  * the same byte. Bytes that read back the same twice are what the file holds (e.g. a sample the
  * sensor itself skipped) and are kept as recorded.
@@ -56,11 +56,11 @@ object Download {
     /**
      * Download into [sink] and return the number of bytes written. The last accepted record is
      * held back until the next chunk (or the final check) confirms it, because that is the only
-     * record a later read can still correct; everything before it goes to the sink at once, so a
+     * record a later read can still correct. Everything before it goes to the sink at once, so a
      * long recording never has to fit in memory.
      *
-     * @param recover called when a request fails: true if it re-established a dropped link,
-     *                false if the link is fine; throws if the sensor cannot be reached again.
+     * @param recover called when a request fails. It returns true if it re-established a dropped
+     *                link and false if the link is fine. It throws if the sensor cannot be reached again.
      */
     fun fileTo(sensor: Tss3Sensor, path: String, recSize: Int, intervalUs: Long, sink: java.io.OutputStream,
                progress: (Long, Long) -> Unit = { _, _ -> }, log: (String) -> Unit = {},
@@ -127,7 +127,7 @@ object Download {
                 } catch (e: Exception) {
                     stats.errors++
                     if (afterFailure(e)) { stallDeadline = System.currentTimeMillis() + stallMs; continue }
-                    log("$path: read at $offset failed (${e.javaClass.simpleName}), retrying")
+                    log("$path: the read at byte $offset failed (${e.javaClass.simpleName}) and is retried")
                     shrink()
                     try { sensor.drain(sensor.retryQuietMs * 2, 3000) } catch (e2: Exception) { if (afterFailure(e2)) stallDeadline = System.currentTimeMillis() + stallMs }
                     continue
@@ -140,7 +140,7 @@ object Download {
                         //damaged one (it is still held back, so replacing it is enough)
                         stored = head
                         prevTs = Tss3.readU64(head)
-                        log("$path: record ending at byte $offset was re-read and corrected")
+                        log("$path: the record ending at byte $offset was re-read and corrected")
                     } else {
                         stats.damaged++
                         overlapSeen = head
@@ -154,7 +154,7 @@ object Download {
                 if (lastSeen != null && body.contentEquals(lastSeen)) {
                     accepted = body
                     acceptedLast = Tss3.readU64(body, body.size - recSize)
-                    log("$path: irregular sample spacing near byte $offset is in the file itself; kept as recorded")
+                    log("$path: the irregular sample spacing near byte $offset is in the file itself and is kept as recorded")
                     break
                 }
                 stats.damaged++

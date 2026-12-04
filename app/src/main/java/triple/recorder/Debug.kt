@@ -45,7 +45,7 @@ object Debug {
                 }
             }
             "stop" -> Hub.stop(ctx)
-            "mark" -> Hub.mark(intent.getStringExtra("label") ?: "mark") ?: Hub.warning("Mark: nothing is recording")
+            "mark" -> Hub.mark(intent.getStringExtra("label") ?: "mark") ?: Hub.warning("Mark: no recording is running")
             "recover" -> Hub.recoverNow()
             "choose" -> {
                 val id = intent.getStringExtra("id") ?: return
@@ -108,7 +108,7 @@ object Debug {
                 "watch.orient" -> watch.orientationType = (v.takeIf { it == "game" || it == "rotation" } ?: bad(k, v))
                 "watch.chart" -> watch.chart = (v.takeIf { it == "accel" || it == "gyro" || it == "orientation" } ?: bad(k, v))
                 else -> { Hub.warning("debug set: unknown key $k"); continue }
-            } } catch (e: IllegalArgumentException) { Hub.warning(e.message ?: "debug set: bad value for $k"); continue }
+            } } catch (e: IllegalArgumentException) { Hub.warning(e.message ?: "debug set: invalid value for $k"); continue }
             Log.i(TAG, "[DEBUG] set $k=$v")
         }
         AppSettings.save(ctx, app); YostSettings.save(ctx, yost); PhoneSettings.save(ctx, phone); RingSettings.save(ctx, ring)
@@ -116,7 +116,7 @@ object Debug {
         Hub.changed()
     }
 
-    private fun bad(k: String, v: String): Nothing = throw IllegalArgumentException("debug set: bad value '$v' for $k")
+    private fun bad(k: String, v: String): Nothing = throw IllegalArgumentException("debug set: invalid value '$v' for $k")
 
     private fun status() {
         Log.i(TAG, "[STATUS] phase=${Hub.phase} scanning=${Hub.scanning} notReady=${Hub.notReadyReason()}")

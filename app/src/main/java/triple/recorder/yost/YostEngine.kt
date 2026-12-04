@@ -37,7 +37,7 @@ private class PrefsStore(private val ctx: Context) : YostStore {
  *
  * Connect: every chosen sensor is checked (one connection opened at a time: Android fails
  * parallel connects with status 133). Up to YostSettings.maxLinks sensors are then HELD: a keeper
- * thread per sensor reads the battery and, between recordings, brings a dropped link back; the
+ * thread per sensor reads the battery and, between recordings, brings a dropped link back. The
  * sensors are set up for recording at once (pre-armed), so Record only sets the clocks and starts.
  *
  * Record: every held sensor at once, each on its own thread: set up if it is not, then at high
@@ -46,33 +46,33 @@ private class PrefsStore(private val ctx: Context) : YostStore {
  * times a second. Measured on the Galaxy A26 with the ring streaming at 100 Hz: the ring lost
  * samples while 13 Yost links were held (balanced or low power) and while connections opened, but
  * stayed lossless next to one link read 10 times a second. [radioQuiet] turns true once every
- * sensor has started (or failed) and only that one link is left; the Hub starts the ring stream
+ * sensor has started (or failed) and only that one link is left. The Hub starts the ring stream
  * only then. Stop (the ring is stopped first): the closed links are opened again one at a time,
  * each sensor's clock is measured and it is stopped, every file is downloaded, and all links stay
  * held for the next recording.
  *
- * More chosen sensors than links: they are checked and let go at Connect, started in batches at
- * Record (connect, set up, start, let go) and reconnected at Stop; the shown sensor is held all
+ * More chosen sensors than links: they are checked and released at Connect, started in batches at
+ * Record (connect, set up, start, release) and reconnected at Stop. The shown sensor is held all
  * along for the chart (one extra link).
  *
- * A Galaxy Watch taking part ([watchTakesPart], decided at Connect): the same batch path, whatever
- * the number of sensors, so only the chart's sensor is held between recordings. The sensors' own
+ * When a Galaxy Watch takes part ([watchTakesPart], decided at Connect), the engine uses the same batch path,
+ * whatever the number of sensors, so only the chart's sensor is held between recordings. The sensors' own
  * firmware keeps every held link at a 30 ms interval (it renegotiates any longer one within about
  * 4 s), and on the Galaxy A26 13 such links next to the ring starved the watch's classic Bluetooth
  * link until it timed out (supervision timeout at full signal strength). At Connect, Record and Stop no more
  * than [watchLinks] sensors are then checked, started, stopped or downloaded at once, next to the chart's
  * held link (which is not counted). With 12 at a time the watch link timed out during the download in 1 of
- * 7 recordings, and with all 13 at once in 9 of 10. Measured on 2026-12-03 and 2026-12-04: see docs/TESTS.md.
- * Record then took 26 to 34 s instead of about 5 s to start 13 sensors.
+ * 7 recordings, and with all 13 at once in 9 of 10. The measurements were made on 2026-12-03 and
+ * 2026-12-04 (see docs/TESTS.md). Record then took 26 to 34 s instead of about 5 s to start 13 sensors.
  *
  * Clock: every sensor's clock is set to the session time (microseconds since Record) and then
- * measured against the phone's clock at the start and again just before the stop; the CSV time
+ * measured against the phone's clock at the start and again just before the stop. The CSV time
  * column is the sensor's timestamp mapped through both (offset and drift, see ClockFit).
  *
  * Live chart: one reading at a time from the shown sensor, never during set-up, start, stop or
  * download, and never at the same time as anything else on that link (SensorUnit.io).
  *
- * Threads: start(), requestStop(), connect(), disconnect() return at once; the work runs on the
+ * Threads: start(), requestStop(), connect(), disconnect() return at once. The work runs on the
  * engine's own threads, each wrapped so that no exception can end the app or a recording.
  */
 class YostEngine internal constructor(
@@ -100,12 +100,12 @@ class YostEngine internal constructor(
     internal var pollTimeoutMs = 800L
     /** How long a check or a set-up between recordings waits for a dropped link. */
     internal var keeperReconnectMs = 30_000L
-    /** One try of a keeper to bring a dropped link back (between recordings only)... */
+    /** One try of a keeper to bring a dropped link back (between recordings only). */
     internal var keeperOpenMs = 10_000L
-    /** ...and its pause after a failed try, doubling up to the max (the connect lock stays free meanwhile). */
+    /** The keeper's pause after a failed try, doubling up to the maximum (the connect lock stays free meanwhile). */
     internal var keeperBackoffMs = 10_000L
     internal var keeperBackoffMaxMs = 60_000L
-    /** How long a start or a stop waits for a link; a sensor not reachable at Stop within it is left on its own. */
+    /** How long a start or a stop waits for a link. A sensor not reachable at Stop within this time is left on its own. */
     internal var stepReconnectMs = 60_000L
     /** One try to open a closed link at Stop (a switched-off sensor must not hold up the others for long). */
     internal var stepOpenMs = 10_000L
@@ -143,7 +143,7 @@ class YostEngine internal constructor(
     @Volatile internal var watchTakesPart: () -> Boolean = { false }
     /** The watch took part at the last Connect: only the chart's sensor is held and [watchLinks] applies (kept until the next Connect or Disconnect). */
     @Volatile private var chartOnlyForWatch = false
-    /** ...and the watch is the only reason for it (no more sensors than links). Chooses the texts. */
+    /** The watch is the only reason for holding only the chart's sensor (no more sensors than links). This flag selects the texts. */
     @Volatile private var watchIsTheReason = false
     @Volatile private var preview = false
     /** The sensor the user asked to chart (shownUnit() says which one is charted). */
@@ -158,10 +158,10 @@ class YostEngine internal constructor(
     @Volatile private var sessionHeld = false
     /** The recording started without held links because the watch took part: [watchLinks] applies. */
     @Volatile private var sessionWatchCap = false
-    /** ...and the watch was the only reason (not the link limit). Chooses the texts. */
+    /** The watch was the only reason for starting without held links (not the link limit). This flag selects the texts. */
     @Volatile private var sessionForWatch = false
     @Volatile private var sessionSettings = YostSettings()
-    /** The one sensor whose link stays open while recording (the live chart's); null = none. */
+    /** The one sensor whose link stays open while recording (the live chart's), or null for none. */
     @Volatile private var sessionShown: SensorUnit? = null
     @Volatile private var stopping = false
     @Volatile private var startReported = false
@@ -191,7 +191,7 @@ class YostEngine internal constructor(
         }
     }
 
-    /** Run task for each sensor, at most cap at a time; blocks until all are done. */
+    /** Run task for each sensor, at most cap at a time. The call blocks until all are done. */
     private fun pool(list: List<SensorUnit>, cap: Int, task: (SensorUnit) -> Unit) {
         if (list.isEmpty()) return
         val ex = Executors.newFixedThreadPool(maxOf(1, minOf(cap, list.size))) { r -> Thread(r, "yost-step").apply { isDaemon = true } }
@@ -226,7 +226,7 @@ class YostEngine internal constructor(
     private fun batchCap(st: YostSettings, forWatch: Boolean) =
         if (forWatch) minOf(maxLinks(st), watchLinks.coerceAtLeast(1)) else maxLinks(st)
 
-    /** High connection priority (true) or balanced (false); links that cannot choose ignore it. */
+    /** High connection priority (true) or balanced (false). Links that cannot choose ignore it. */
     private fun fast(u: SensorUnit, on: Boolean) { try { u.link?.fast(on) } catch (_: Exception) {} }
 
     private fun linkProblem(u: SensorUnit, t: Throwable) = t is LinkLostException || u.link?.connected != true
@@ -266,9 +266,9 @@ class YostEngine internal constructor(
     }
 
     /**
-     * While recording only the sensor that kept its link can be charted (the others record with
-     * their links closed); between recordings any held sensor. With more sensors than links only
-     * the chart's sensor is held: another one is held from the next Connect.
+     * While recording, only the sensor that kept its link can be charted (the others record with
+     * their links closed). Between recordings, any held sensor can be charted. With more sensors than
+     * links, only the chart's sensor is held: another one is held from the next Connect.
      */
     override fun showLive(id: String) {
         val u = unit(id) ?: return
@@ -276,13 +276,13 @@ class YostEngine internal constructor(
             val cur = sessionShown
             if (u !== cur) events.info("${u.name} cannot be charted while it records: " +
                 (cur?.let { "only ${it.name} keeps its link" } ?: "no sensor keeps its link") +
-                " (the others record onboard with their links closed, so the ring stream keeps the radio). The chart stays as it is.")
+                " (the others record onboard with their links closed, so that the radio remains available to the ring stream). The chart remains unchanged.")
             return
         }
         shownId = id
         if (holding && !u.held && u.chosen)
             events.info("${u.name} is charted from the next Connect: " +
-                (if (watchIsTheReason) "while the Galaxy Watch takes part" else "with more sensors than links") + " only the chart's sensor is held.")
+                (if (watchIsTheReason) "while the Galaxy Watch takes part" else "with more sensors than links") + ", only the chart's sensor is held.")
         changed()
     }
 
@@ -368,10 +368,10 @@ class YostEngine internal constructor(
         if (!holdAll) holding = false
         Thread.sleep(settleMs)
         events.info("Checking ${chosen.size} Yost sensor(s)" + when {
-            holdAll -> "; their links are held."
-            watchIsTheReason -> "; the Galaxy Watch takes part, so they are let go again and connected again at Record to start " +
-                "(${chart?.name} stays connected for the chart): more held links leave the watch's Bluetooth link too little radio time."
-            else -> "; more than $cap, so they are let go again and started in batches at Record (${chart?.name} stays connected for the chart)."
+            holdAll -> ". Their links are held."
+            watchIsTheReason -> ". The Galaxy Watch takes part, so their links are released and reconnected at Record to start the sensors " +
+                "(${chart?.name} stays connected for the chart). More held links leave the watch's Bluetooth link too little radio time."
+            else -> ". There are more than $cap, so their links are released and the sensors are started in batches at Record (${chart?.name} stays connected for the chart)."
         })
         for (u in chosen) { u.state = "checking"; u.error = null; u.checked = false }
         changed()
@@ -421,17 +421,17 @@ class YostEngine internal constructor(
             val st2 = store.load()
             lastSettings = st2
             val blocked = st2.checkedWrites().second
-            if (blocked.isNotEmpty()) events.warning("Yost settings not written (they belong to the app or would change the sensor for good): ${blocked.joinToString()}.")
+            if (blocked.isNotEmpty()) events.warning("Yost settings not written (they are reserved for the app or would change the sensor permanently): ${blocked.joinToString()}.")
             val held = ok.filter { it.held }
             pool(held, atOnce) { armHeld(it, st2) }
-            if (holdAll && ok.all { it.ready }) events.info("Yost: ${ok.size} sensor(s) ready; Record starts them at once.")
+            if (holdAll && ok.all { it.ready }) events.info("Yost: ${ok.size} sensor(s) ready. Record starts them at once.")
         }
     }
 
     private fun reportCheck(chosen: List<SensorUnit>, ok: List<SensorUnit>, st: YostSettings) {
         val bad = chosen.filter { !it.checked }
         if (bad.isEmpty()) events.info("All ${chosen.size} Yost sensor(s) answered.")
-        else events.warning("Not reachable: ${bad.joinToString { "${it.name} (${it.error})" }}. Check it is switched on, " +
+        else events.warning("Not reachable: ${bad.joinToString { "${it.name} (${it.error})" }}. Check that it is switched on, " +
                             "charged and near the phone, then press Disconnect and Connect, or leave it out.")
         for (u in ok) {
             val supported = u.streamable ?: continue
@@ -439,7 +439,7 @@ class YostEngine internal constructor(
             if (missing.isNotEmpty()) events.warning("${u.name} cannot record: ${missing.joinToString { Channels.name(it) }}. Change its channels in Settings.")
         }
         val low = ok.filter { (it.battery ?: 100) < 20 }
-        if (low.isNotEmpty()) events.warning("Low battery: ${low.joinToString { "${it.name} ${it.battery}%" }}. Charge before a long recording.")
+        if (low.isNotEmpty()) events.warning("Low battery: ${low.joinToString { "${it.name} ${it.battery}%" }}. Charge the sensor(s) before a long recording.")
     }
 
     /** What the sensors reported goes into the settings, for the Settings screen's rows. */
@@ -478,7 +478,7 @@ class YostEngine internal constructor(
             } catch (t: Throwable) {
                 u.error = "not set up (${t.message ?: t.javaClass.simpleName})"
                 u.state = "failed"
-                events.warning("${u.name} could not be set up for recording (${t.message ?: t.javaClass.simpleName}). Record tries again.")
+                events.warning("${u.name} could not be set up for recording (${t.message ?: t.javaClass.simpleName}). The set-up is repeated at Record.")
             } finally {
                 changed()
             }
@@ -503,11 +503,11 @@ class YostEngine internal constructor(
                     val st = store.load()
                     val list = all().filter { it.held || it.link != null }
                     pool(list, maxOf(1, list.size)) { release(it, st) }
-                    if (list.isNotEmpty()) events.info("Yost: ${list.size} sensor(s) let go" +
-                        if (st.restoreAfter) "; their own settings were put back." else ".")
+                    if (list.isNotEmpty()) events.info("Yost: ${list.size} sensor(s) released" +
+                        if (st.restoreAfter) ". Their own settings were restored." else ".")
                 } finally { disconnectPending = false }
             }
-            if (!ran) { disconnectPending = false; events.warning("Yost: Disconnect could not run (still busy); press it again.") }
+            if (!ran) { disconnectPending = false; events.warning("Yost: Disconnect could not run (still busy). Press it again.") }
         }
         changed()
     }
@@ -521,9 +521,9 @@ class YostEngine internal constructor(
                 if (u.link != null) {
                     u.restoredText = try { rec.restore(u, header = true, settings = st.restoreAfter) }
                     catch (e: Exception) {
-                        events.warning("${u.name}: its settings could not be put back (${e.message}). Nothing was saved on it: " +
-                                       "switching it off and on brings back its own.")
-                        "not put back (${e.message})"
+                        events.warning("${u.name}: its settings could not be restored (${e.message}). Nothing was saved on it: " +
+                                       "switching it off and on restores its own settings.")
+                        "not restored (${e.message})"
                     }
                 }
                 rec.disconnect(u)
@@ -573,8 +573,8 @@ class YostEngine internal constructor(
                         if (phase == Phase.IDLE || phase == Phase.RECORDING) {
                             val inRec = recordingNow(u)
                             u.note = if (inRec) LOST_RECORDING else LOST_IDLE
-                            events.warning("${u.name}: Bluetooth link lost; " +
-                                if (inRec) "it keeps recording onboard and is reconnected at Stop." else "reconnecting.")
+                            events.warning("${u.name}: Bluetooth link lost. " +
+                                if (inRec) "It keeps recording onboard and is reconnected at Stop." else "It is being reconnected.")
                             changed()
                         }
                     }
@@ -602,7 +602,7 @@ class YostEngine internal constructor(
                 }
                 if (lostAt != 0L) {
                     if (u.note == LOST_IDLE || u.note == LOST_RECORDING) u.note = null
-                    events.info("${u.name}: link back after ${(System.currentTimeMillis() - lostAt) / 1000} s.")
+                    events.info("${u.name}: link re-established after ${(System.currentTimeMillis() - lostAt) / 1000} s.")
                     lostAt = 0L
                     nextTry = 0L
                     backoff = keeperBackoffMs
@@ -622,8 +622,9 @@ class YostEngine internal constructor(
     }
 
     /**
-     * The sensor was switched off and on: its settings are its own again, a recording on it has
-     * ended. Only when no step is using the link (a step deals with a restart itself); else next tick.
+     * The sensor was switched off and on: its settings are its own again, and a recording on it has
+     * ended. This runs only when no step is using the link (a step deals with a restart itself).
+     * Otherwise it runs at the next tick.
      */
     private fun afterRestart(u: SensorUnit) {
         if (!u.io.tryLock()) return
@@ -636,8 +637,8 @@ class YostEngine internal constructor(
             inRecording = sessionUnits.any { it === u } && u.recording && phase != Phase.IDLE
             if (inRecording) u.note = "restarted: its recording ended"
         } finally { u.io.unlock() }
-        if (inRecording) events.alert("${u.name} was switched off and on: its onboard recording ended then. The part recorded is downloaded at Stop.")
-        else events.warning("${u.name} was switched off and on; it is set up again before it records.")
+        if (inRecording) events.alert("${u.name} was switched off and on, which ended its onboard recording. The recorded part is downloaded at Stop.")
+        else events.warning("${u.name} was switched off and on. It is set up again before it records.")
         changed()
     }
 
@@ -652,7 +653,7 @@ class YostEngine internal constructor(
                 //Already reported when the sensor came back after being switched off and on
                 if (u.note?.startsWith("NOT") != true && u.note?.startsWith("restarted") != true) {
                     u.note = "NOT recording onboard"
-                    events.alert("${u.name} is not recording any more (battery flat or switched off?). What it recorded is downloaded at Stop.")
+                    events.alert("${u.name} is no longer recording (its battery may be discharged, or it may have been switched off). What it recorded is downloaded at Stop.")
                 }
             } else {
                 if (u.state == "recording") u.state = "recording ✓"
@@ -684,7 +685,7 @@ class YostEngine internal constructor(
         }
     }
 
-    /** The charted sensor: while recording the one that kept its link; otherwise the wanted one if held, else the first held. */
+    /** The charted sensor: while recording, the one that kept its link. Otherwise the wanted one if it is held, else the first held one. */
     private fun shownUnit(): SensorUnit? {
         if (session != null) return sessionShown
         val list = all()
@@ -775,8 +776,8 @@ class YostEngine internal constructor(
 
     //================================================================= record
     override fun notReadyReason(): String? {
-        if (disconnectPending) return "letting the sensors go"
-        if (jobRunning && jobName != "arm") return if (jobName == "disconnect") "letting the sensors go" else "still checking the sensors"
+        if (disconnectPending) return "releasing the sensors"
+        if (jobRunning && jobName != "arm") return if (jobName == "disconnect") "releasing the sensors" else "still checking the sensors"
         if (phase != Phase.IDLE) return "still saving the last recording"
         val st = try { store.load() } catch (e: Exception) { return "settings could not be read (${e.message})" }
         lastSettings = st
@@ -803,14 +804,14 @@ class YostEngine internal constructor(
     override fun start(s: SessionContext): String? {
         synchronized(this) {
             if (phase != Phase.IDLE) return "still busy with the last recording"
-            if (disconnectPending) return "letting the sensors go"
+            if (disconnectPending) return "releasing the sensors"
             if (jobRunning && jobName != "arm") return "still checking the sensors"
             val st = store.load()
             lastSettings = st
             val list = chosenUnits()
             notReady(list, st)?.let { return it }
             val held = list.filter { it.held }
-            //The chart's sensor keeps its link while recording; every other link is closed
+            //The chart's sensor keeps its link while recording, and every other link is closed
             val shown = if (!st.liveDuringRecording) null
                         else held.firstOrNull { it.ref.id == shownId } ?: held.firstOrNull()
             for (u in list) u.newSession()
@@ -829,22 +830,22 @@ class YostEngine internal constructor(
             synchronized(workers) { workers.clear(); starters.clear() }
             phase = Phase.STARTING
             val blocked = st.checkedWrites().second
-            if (blocked.isNotEmpty()) events.warning("Yost settings not written (they belong to the app or would change the sensor for good): ${blocked.joinToString()}.")
+            if (blocked.isNotEmpty()) events.warning("Yost settings not written (they are reserved for the app or would change the sensor permanently): ${blocked.joinToString()}.")
             //The watch was switched on or off after Connect: this recording runs as Connect left it
             val watch = watchNow()
             if (watch && sessionHeld && list.size > 1)
                 events.info("Yost: the Galaxy Watch takes part but every Yost link is held (it was not taking part at Connect). " +
                     "Press Disconnect and Connect before the next recording, so that only the chart's sensor is held and the watch's Bluetooth link keeps its radio time.")
             if (!watch && sessionForWatch)
-                events.info("Yost: the Galaxy Watch no longer takes part; press Disconnect and Connect before the next recording to hold every Yost link again (Record then starts them in a few seconds).")
+                events.info("Yost: the Galaxy Watch no longer takes part. Press Disconnect and Connect before the next recording to hold every Yost link again (Record then starts them in a few seconds).")
             events.info("Yost: starting ${list.size} sensor(s) at ${YostSettings.fmt(st.hz)} Hz, recording onboard" +
-                (if (sessionHeld) "" else ", ${minOf(batchCap(st, sessionWatchCap), list.count { !it.held })} at a time") + "; while recording " +
+                (if (sessionHeld) "" else ", ${minOf(batchCap(st, sessionWatchCap), list.count { !it.held })} at a time") + ". While recording, " +
                 when {
                     shown == null -> "every link is closed until Stop."
                     list.size == 1 -> "its link stays open for the chart."
-                    else -> "only ${shown.name} keeps its link (the chart), the others are reconnected at Stop."
+                    else -> "only ${shown.name} keeps its link (for the chart), and the others are reconnected at Stop."
                 })
-            //Held but left out of this recording: let go now, so no other link stays open
+            //Held but left out of this recording: released now, so no other link stays open
             for (u in all().filter { !it.chosen && (it.held || it.link != null) }) addWorker(spawn("yost-release-${u.name}") { release(u, st) })
             for (u in held) addStarter(spawn("yost-start-${u.name}") { startHeld(u, st, keep = u === shown) })
             val batch = list.filter { !it.held }
@@ -858,9 +859,9 @@ class YostEngine internal constructor(
     private fun addStarter(t: Thread) { synchronized(workers) { starters.add(t) } }
 
     /**
-     * A held sensor: set up if needed; clock, (tare), start and clock measurement at high priority;
-     * then its link is closed (it records onboard; reconnected at Stop) unless it is the chart's,
-     * which goes back to balanced priority and stays open.
+     * A held sensor: it is set up if needed, then the clock setting, the tare (if any), the start and
+     * the clock measurement run at high priority. Then its link is closed (it records onboard and is
+     * reconnected at Stop) unless it is the chart's, which goes back to balanced priority and stays open.
      */
     private fun startHeld(u: SensorUnit, st: YostSettings, keep: Boolean) {
         try {
@@ -886,7 +887,7 @@ class YostEngine internal constructor(
         }
     }
 
-    /** Close a held sensor's link while it records; the reply header stays the app's for the download. */
+    /** Close a held sensor's link while it records. The reply header stays the app's for the download. */
     private fun letGoNow(u: SensorUnit) {
         u.letGo = true
         try { rec.disconnect(u) } catch (_: Exception) {}
@@ -916,12 +917,12 @@ class YostEngine internal constructor(
             if (u.epoch == e && u.armedFor(fp)) {
                 try { rec.begin(u, e); return } catch (_: SensorRestartedException) { }
             }
-            if (++redo >= 3) throw CommandFailedException("${u.name} was switched off and on again and again while it was being started")
-            events.info("${u.name} was switched off and on while it was being started; it is set up again first.")
+            if (++redo >= 3) throw CommandFailedException("${u.name} was switched off and on repeatedly while it was being started")
+            events.info("${u.name} was switched off and on while it was being started. It is set up again before it starts.")
         }
     }
 
-    /** More sensors than links: connect, set up, start, measure the clock, let go. */
+    /** More sensors than links: connect, set up, start, measure the clock, release. */
     private fun startReleased(u: SensorUnit, st: YostSettings) {
         try {
             u.within(stepReconnectMs) {
@@ -953,13 +954,13 @@ class YostEngine internal constructor(
         //The clock was just set to the session time, so its offset is near 0: a late reply is off by the reply timeout
         u.syncStart = try { rec.measureClock(u, expectUs = 0L, tolUs = rec.replyTimeoutMs * 1000 / 2) } catch (_: Exception) { null }
         if (u.syncStart == null)
-            events.warning("${u.name}: its clock could not be measured at the start; its times rely on the clock setting alone.")
+            events.warning("${u.name}: its clock could not be measured at the start. Its session times rely on the clock setting alone.")
     }
 
     private fun leaveOut(u: SensorUnit, why: String) {
         u.error = why
         u.state = "failed"
-        events.warning("${u.name} could not be started ($why). It is left out of this recording; the others are recording.")
+        events.warning("${u.name} could not be started ($why). It is left out of this recording, and the others continue recording.")
         changed()
     }
 
@@ -973,8 +974,8 @@ class YostEngine internal constructor(
             if (phase == Phase.STARTING) phase = Phase.RECORDING
         }
         val ok = list.filter { it.started }
-        if (ok.isEmpty()) events.warning("No Yost sensor could be started; the other devices go on recording.")
-        else events.info("Yost: ${ok.size} of ${list.size} sensor(s) recording onboard; their data are downloaded after Stop.")
+        if (ok.isEmpty()) events.warning("No Yost sensor could be started. The other devices continue recording.")
+        else events.info("Yost: ${ok.size} of ${list.size} sensor(s) recording onboard. Their data are downloaded after Stop.")
     }
 
     override val allRecording: Boolean get() {
@@ -1005,7 +1006,7 @@ class YostEngine internal constructor(
         changed()
     }
 
-    /** Held sensors: the one with its link open stops at once; the closed links are opened again one at a time. */
+    /** Held sensors: the one with its link open stops at once, and the closed links are opened again one at a time. */
     private fun stopHeldUnits(held: List<SensorUnit>) {
         joinStarters()                  //a start running now sees `stopping` and ends soon
         val open = held.filter { it.link?.connected == true }
@@ -1022,10 +1023,10 @@ class YostEngine internal constructor(
 
     /**
      * Open the links closed while recording, ONE connection at a time (Android fails parallel
-     * connects with status 133; the shared connect lock also keeps them apart from the ring's).
+     * connects with status 133, and the shared connect lock also keeps them apart from the ring's).
      * Each sensor is then stopped on its own thread, so the next connection does not wait for it.
      * A recording sensor that cannot be reached is tried again until stepReconnectMs after Stop
-     * and then left on its own (its recording stays on it); one that is not recording gets one
+     * and then left on its own (its recording stays on it). One that is not recording gets one
      * try (its keeper brings it back later).
      */
     private fun relinkAll(list: List<SensorUnit>) {
@@ -1077,7 +1078,7 @@ class YostEngine internal constructor(
             if (u.started) unreachable(u, why)
             else {
                 if (u.state == "connecting") u.state = "failed"
-                events.info("${u.name} could not be reconnected after the recording ($why); it is brought back later.")
+                events.info("${u.name} could not be reconnected after the recording ($why). It is reconnected later.")
                 changed()
             }
         }
@@ -1115,7 +1116,7 @@ class YostEngine internal constructor(
         u.armedFp = null
         if (u.started && u.recording) {
             u.note = "restarted: its recording ended"
-            events.alert("${u.name} was switched off and on while it recorded: its onboard recording ended then. The part recorded is downloaded now.")
+            events.alert("${u.name} was switched off and on while it recorded, which ended its onboard recording. The recorded part is downloaded now.")
         }
         changed()
     }
@@ -1127,7 +1128,7 @@ class YostEngine internal constructor(
         u.ready = false
         u.error = "not reachable at Stop ($why)"
         u.state = "failed"
-        events.warning("${u.name} could not be reached at Stop. Its recording stays on the sensor in /DATA; it may still be " +
+        events.warning("${u.name} could not be reached at Stop. Its recording stays on the sensor in /DATA. It may still be " +
                        "recording (switch it off, or it is stopped when it is set up for the next recording).")
         changed()
     }
@@ -1146,7 +1147,7 @@ class YostEngine internal constructor(
                 if (!u.held) {
                     //Not downloaded (its start failed): its own settings go back now
                     if (!u.started) u.restoredText = rec.restore(u, header = true, settings = st.restoreAfter)
-                    rec.disconnect(u)       //every sensor stops before any download; downloads reconnect
+                    rec.disconnect(u)       //every sensor stops before any download, and the downloads reconnect
                 }
             }
         } catch (t: Throwable) {
@@ -1237,13 +1238,13 @@ class YostEngine internal constructor(
         }
         try {
             pool(get, cap) { u ->
-                //Getting the link is bounded (it was reachable at Stop); a drop during the download may take longer
+                //Getting the link is bounded (it was reachable at Stop), but a drop during the download may take longer
                 u.within(Recorder.RECONNECT_MS) {
                     rec.download(u, release = !u.held, restoreSettings = st.restoreAfter, firstLinkMs = stepReconnectMs)
                 }
                 if (u.held) u.restoredText =
-                    if (st.restoreAfter) "settings kept on the sensor for the next recording (link held); put back at Disconnect"
-                    else "settings kept on the sensor (restore is off); only the reply header is put back at Disconnect"
+                    if (st.restoreAfter) "settings kept on the sensor for the next recording (link held) and restored at Disconnect"
+                    else "settings kept on the sensor (restore is off), with only the reply header restored at Disconnect"
             }
         } finally {
             done.set(true)
@@ -1279,7 +1280,7 @@ class YostEngine internal constructor(
         val notDownloaded = list.filter { it.started && !it.downloadOk }
         //Started and downloaded, but its file held nothing: lost, not lossless
         val empty = list.filter { it.started && it.downloadOk && it.count == 0 }
-        for (u in empty) events.warning("${u.name}: its file on the sensor held no data" + (u.sourceFolder?.let { " (/DATA/$it)" } ?: "") + ".")
+        for (u in empty) events.warning("${u.name}: its file on the sensor contained no data" + (u.sourceFolder?.let { " (/DATA/$it)" } ?: "") + ".")
         val notWritten = got.filter { g -> out.none { it.u === g } }
         val lossless = leftOut.isEmpty() && notDownloaded.isEmpty() && empty.isEmpty() && notWritten.isEmpty() && out.isNotEmpty() &&
                        out.all { it.gaps == 0 && it.backwards == 0 && !it.u.endedEarly }
@@ -1294,7 +1295,8 @@ class YostEngine internal constructor(
     /**
      * How the synchronizer reads one sensor's CSV: every recorded value except the sensor's own timestamp, by its
      * position (column 0 is t_s). Quaternions are kept unit and sign-continuous, Euler angles unwrapped, whole-number
-     * channels (battery, button, date...) take the nearest sample, the corrected accelerometer goes into all_accel.csv.
+     * channels (for example battery, button and date) take the nearest sample, and the corrected accelerometer goes into
+     * all_accel.csv.
      */
     internal fun syncSource(u: SensorUnit, f: File): SyncSource {
         val cols = ArrayList<ColSpec>()
@@ -1376,10 +1378,10 @@ class YostEngine internal constructor(
     }
 
     private fun infoHeader(st: YostSettings): String = buildString {
-        appendLine("Yost TSS-3 IMUs - Quadruple Recorder")
+        appendLine("Quadruple Recorder: Yost TSS-3 inertial measurement units (IMUs)")
         appendLine()
         appendLine("FILES (this folder, raw/yost/ of the session)")
-        appendLine("  <sensor>.csv  one per sensor; comma separated; the first line names the columns")
+        appendLine("  <sensor>.csv  one file per sensor, comma separated. The first line names the columns.")
         appendLine("  info.txt      this file")
         appendLine()
         appendLine("COLUMNS")
@@ -1389,7 +1391,7 @@ class YostEngine internal constructor(
         appendLine("           offsets measured at the start and at the stop (CLOCK, below). The synchronized files")
         appendLine("           (synced/) count from their own sample 0 instead.")
         appendLine("  next     the sensor's own timestamp in microseconds, as recorded (named as the sensor names")
-        appendLine("           it, e.g. time64); its clock was set to the session time at the start of the recording.")
+        appendLine("           it, e.g. time64). Its clock was set to the session time at the start of the recording.")
         appendLine("  then     the logged channels, one column per value, named as the sensor names them, e.g.")
         appendLine("           cAx,cAy,cAz  corrected acceleration, g (1 g = 9.80665 m/s^2)")
         appendLine("           cGx,cGy,cGz  corrected angular rate, rad/s")
@@ -1402,39 +1404,39 @@ class YostEngine internal constructor(
         appendLine("  Each sensor records onboard (binary log, its own timestamp first) and its file is downloaded")
         appendLine("  over Bluetooth after Stop. Every chunk is checked: each record's timestamp must follow the")
         appendLine("  previous one by one sample interval (within 20 %), and each request re-reads the last record of")
-        appendLine("  the one before, which must match byte for byte; damaged chunks are read again.")
+        appendLine("  the one before, which must match byte for byte. Damaged chunks are read again.")
         appendLine("  While recording, every sensor's Bluetooth link is closed except the live chart's (the ring's")
-        appendLine("  100 Hz stream needs the radio); they are reconnected one at a time at Stop. The onboard")
-        appendLine("  recording does not need the link.")
-        appendLine("  The files are cut to the stretch every sensor recorded (latest first sample to earliest last")
-        appendLine("  sample); the whole recording stays on each sensor in /DATA.")
+        appendLine("  100 Hz stream requires the radio). The links are reconnected one at a time at Stop. The onboard")
+        appendLine("  recording does not require the link.")
+        appendLine("  The files are cut to the time interval that every sensor recorded (latest first sample to")
+        appendLine("  earliest last sample). The whole recording stays on each sensor in /DATA.")
         appendLine("  Gap: a step between two consecutive timestamps longer than 1.5 sample intervals.")
-        appendLine("  CLOCK: before it starts, each sensor's clock is set to the session time; then its clock is")
-        appendLine("  read 5 times between two phone clock readings and the quickest round trip gives its offset")
-        appendLine("  (error under half that round trip); again just before it is stopped. A reading that does not")
-        appendLine("  fit the others (a late reply) is not used. The offset is taken to")
-        appendLine("  change linearly between the two (clock drift), and t_s = (ts - o1 + k m1) / (1 + k), with")
-        appendLine("  o1 the start offset measured at session time m1 and k the drift. Each sensor's t_s is within")
-        appendLine("  half its measurement round trip of the session clock (\"timing\" per sensor below); two sensors")
-        appendLine("  agree within the sum of their two values.")
+        appendLine("  CLOCK: before it starts, each sensor's clock is set to the session time. Then its clock is")
+        appendLine("  read 5 times between two phone clock readings, and the shortest round trip gives its offset")
+        appendLine("  (error under half that round trip). The measurement is repeated immediately before the sensor")
+        appendLine("  is stopped. A reading that does not fit the others (a late reply) is not used. The offset is")
+        appendLine("  taken to change linearly between the two (clock drift), and t_s = (ts - o1 + k m1) / (1 + k),")
+        appendLine("  with o1 the start offset measured at session time m1 and k the drift. Each sensor's t_s is")
+        appendLine("  within half its measurement round trip of the session clock (\"timing\" per sensor below). Two")
+        appendLine("  sensors agree within the sum of their two values.")
         appendLine("  Settings: ${st.summary()}")
     }
 
     private fun detailsText(list: List<SensorUnit>, out: List<Written>, st: YostSettings, lossless: Boolean): String = buildString {
         val shown = sessionShown
-        appendLine("Yost: " + (if (lossless) "lossless" else "NOT lossless") + "; " +
-            (if (sessionHeld) "links held between recordings"
-             else if (sessionForWatch) "only the chart's link held between recordings (the Galaxy Watch took part): the others were connected again at Record to start"
-             else "more sensors than links (${maxLinks(st)}): started in batches") +
-            "; while recording " + (shown?.let { "only ${it.name}'s link stayed open (live chart)" } ?: "every link was closed") +
-            ", the others were reconnected at Stop" +
-            "; rate ${YostSettings.fmt(st.hz)} Hz" + (if (st.tareAtStart) "; tared at Record" else "") +
-            (if (shown != null) "; live chart read ${shown.name} ${YostSettings.fmt(st.livePollHz)} times a second while it recorded" else ""))
+        appendLine("Yost: " + (if (lossless) "lossless" else "NOT lossless") + ". " +
+            (if (sessionHeld) "The links were held between recordings."
+             else if (sessionForWatch) "Only the chart's link was held between recordings (the Galaxy Watch took part): the other links were reconnected at Record to start the sensors."
+             else "There were more sensors than links (${maxLinks(st)}), so the sensors were started in batches.") +
+            " While recording, " + (shown?.let { "only ${it.name}'s link stayed open (for the live chart)" } ?: "every link was closed") +
+            ", and the closed links were reconnected at Stop." +
+            " The sampling rate was ${YostSettings.fmt(st.hz)} Hz." + (if (st.tareAtStart) " The sensors were tared at Record." else "") +
+            (if (shown != null) " The live chart read ${shown.name} ${YostSettings.fmt(st.livePollHz)} times a second while it recorded." else ""))
         for (u in list) {
             appendLine()
             appendLine("SENSOR ${u.name} (${u.ref.id})")
-            appendLine("  firmware: ${u.firmware ?: "not reported"}; battery at Record: ${u.batteryAtStart?.let { "$it %" } ?: "not read"}" +
-                       (u.battery?.let { "; last read $it %" } ?: ""))
+            appendLine("  firmware: ${u.firmware ?: "not reported"}, battery at Record: ${u.batteryAtStart?.let { "$it %" } ?: "not read"}" +
+                       (u.battery?.let { ", last read $it %" } ?: ""))
             if (!u.started) { appendLine("  LEFT OUT: ${u.error ?: "not started"}"); continue }
             appendLine("  rate: ${YostSettings.fmt(u.hz)} Hz (interval ${u.intervalUs} us)")
             appendLine("  channels: " + u.slots.joinToString { "${it.text} ${Channels.name(it)}" })
@@ -1446,17 +1448,17 @@ class YostEngine internal constructor(
                     u.downloadOk && u.count == 0 -> "no data in its file"
                     else -> u.error ?: "no data"
                 }
-                appendLine("  NOT WRITTEN: $why" + (u.sourceFolder?.let { "; the recording is on the sensor in /DATA/$it" }
-                    ?: if (u.unreachable) "; the recording is on the sensor in /DATA" else ""))
+                appendLine("  NOT WRITTEN: $why" + (u.sourceFolder?.let { ". The recording is on the sensor in /DATA/$it" }
+                    ?: if (u.unreachable) ". The recording is on the sensor in /DATA" else ""))
             } else {
                 appendLine(String.format(Locale.US, "  file: %s, %d rows, t_s from %.6f to %.6f s", w.file, w.rows, w.firstT, w.lastT))
                 appendLine("  gaps: " + if (w.gaps == 0) "none" else String.format(Locale.US,
-                    "%d (%d samples missing; longest %.1f ms at t = %.3f s)", w.gaps, w.missing, w.largestGapUs / 1e3, w.largestGapAt))
+                    "%d (%d samples missing, longest gap %.1f ms at t = %.3f s)", w.gaps, w.missing, w.largestGapUs / 1e3, w.largestGapAt))
                 if (w.backwards > 0) appendLine("  timestamps going backwards or repeated: ${w.backwards}")
-                if (u.endedEarly) appendLine("  its recording ended before it was stopped (switched off or battery?)")
+                if (u.endedEarly) appendLine("  its recording ended before it was stopped (possibly because it was switched off or its battery was discharged)")
                 val f = w.fit
-                appendLine("  clock: set to the session time at Record; offset at start " + (f.start?.text() ?: "not measured") +
-                           "; at stop " + (u.syncEnd?.text() ?: "not measured"))
+                appendLine("  clock: set to the session time at Record, offset at start " + (f.start?.text() ?: "not measured") +
+                           " and at stop " + (u.syncEnd?.text() ?: "not measured"))
                 appendLine("  drift: " + (f.driftPpm?.let { String.format(Locale.US, "%+.2f ppm, corrected linearly", it) }
                     ?: ("not corrected" + (f.endIgnored?.let { " ($it)" } ?: ""))))
                 appendLine("  timing: " + (f.uncertaintyUs?.let { String.format(Locale.US,
@@ -1464,14 +1466,14 @@ class YostEngine internal constructor(
                     ?: "not measured: t_s relies on the clock setting alone (its delay is not known)"))
             }
             u.stats?.let { s ->
-                appendLine(String.format(Locale.US, "  download: %d kB in %.1f s, %d requests, %s, link re-established %d time(s); from /DATA/%s",
+                appendLine(String.format(Locale.US, "  download: %d kB in %.1f s, %d requests, %s, link re-established %d time(s), from /DATA/%s",
                     u.count.toLong() * u.recordSize / 1024, u.downloadSecs, s.requests,
                     if (s.retried > 0) "${s.retried} re-read (${s.short} short, ${s.damaged} damaged, ${s.errors} errors)" else "none re-read",
                     u.reconnects, u.sourceFolder ?: "?"))
             }
             val written = u.written.entries.joinToString { (k, v) -> "$k=$v (its own ${u.originals[k]?.takeIf { it != Tss3Sensor.KEY_ERROR } ?: "not readable"})" }
             appendLine("  sensor settings written: " + written.ifEmpty { "none" } +
-                       (if (u.refused.isNotEmpty()) "; refused: ${u.refused.joinToString()}" else ""))
+                       (if (u.refused.isNotEmpty()) ". Refused: ${u.refused.joinToString()}" else ""))
             if (u.restoredText.isNotEmpty()) appendLine("  afterwards: ${u.restoredText}")
         }
     }
@@ -1482,7 +1484,7 @@ class YostEngine internal constructor(
         private val READY_STATES = setOf("ready", "checked", "checked (batch)", "saved", "downloaded")
         private const val STOPPED_BEFORE_START = "Stop was pressed before it started"
         private const val LOST_IDLE = "link lost, reconnecting"
-        private const val LOST_RECORDING = "link lost; reconnected at Stop"
+        private const val LOST_RECORDING = "link lost, reconnected at Stop"
 
         /** Seconds with 6 decimals (microseconds), without the cost of String.format per row. */
         internal fun appendSeconds(sb: StringBuilder, us: Double) {
@@ -1498,7 +1500,7 @@ class YostEngine internal constructor(
         private val FW_DATE = Regex("^([A-Za-z]{3})\\s+(\\d{1,2})\\s+(\\d{4})(\\s.*)?$")
         private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-        /** The firmware's build date as a short date for the card ("Nov 06 2026 20:50:51" -> "2026-11-06"); anything else as it is. */
+        /** The firmware's build date as a short date for the card ("Nov 06 2026 20:50:51" becomes "2026-11-06"). Anything else is returned as it is. */
         internal fun shortFirmware(fw: String): String {
             val t = fw.trim()
             val m = FW_DATE.matchEntire(t) ?: return t

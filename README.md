@@ -14,10 +14,10 @@ the new name. The four device types are the following:
 - **The phone's own sensors**: accelerometer, gyroscope and orientation (the magnetometer is optional).
 - **A Samsung Galaxy Watch** (tested with the Galaxy Watch7): accelerometer, gyroscope and orientation at up
   to 100 Hz. A second application on the watch records every sensor event into the watch's own memory, so the
-  Bluetooth link cannot cost samples. After Stop, the phone fetches the file over the Wearable Data Layer of
-  Google Play services, checks its length and its cyclic redundancy check (CRC-32), and converts it into the
-  same comma-separated values (CSV) files as the phone's own sensors. The watch application must be open on the
-  watch before Record.
+  Bluetooth link cannot cause a loss of samples. After Stop, the phone fetches the file over the Wearable Data
+  Layer of Google Play services, checks its length and its cyclic redundancy check (CRC-32), and converts it
+  into the same comma-separated values (CSV) files as the phone's own sensors. The watch application must be
+  open on the watch before Record.
 
 Every CSV file in its recorded form (`raw/`) has a `t_s` column counting seconds from
 the start of the recording, on the phone's clock. The start of the recording is the moment at which Record
@@ -52,7 +52,7 @@ screen locked** (with the screen shown over the lock screen). The application al
 theme**, a note per test, start and stop beeps, a **Recordings** screen with **ZIP** sharing, and access to
 every device setting.
 
-<img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring and the phone connected"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: three live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
+<img src="docs/images/screen_ready.png" width="230" alt="Ready: 13 Yost sensors, the ring, the phone and the watch"> <img src="docs/images/screen_recording.png" width="230" alt="Recording: four live charts"> <img src="docs/images/screen_saved.png" width="230" alt="Saved: verdict per device type">
 
 ## Download and installation
 
@@ -95,7 +95,7 @@ new name.
 
 | Recording | Result |
 |---|---|
-| Phone and watch, 20 s (session 2026-12-03_18-11-31_watchcheck_run01) | Every device was recording 0.24 s after Record. The watch accelerometer and gyroscope gave 2045 samples each at 100.0 Hz and the orientation gave 2044, with 0 gaps. The watch file of 145627 bytes passed the CRC-32 check at the first try, in 0.5 s. The `synced/` folder held 8 files of 2000 rows at 100 Hz. The clock round trips were 38.7 and 57.6 ms. |
+| Phone and watch, 20 s (session 2026-12-03_18-11-31_watchcheck_run01) | Every device was recording 0.24 s after Record. The watch accelerometer and gyroscope gave 2045 samples each at 100.0 Hz and the orientation gave 2044, with 0 gaps. The watch file of 145627 bytes passed the CRC-32 check on the first attempt, in 0.5 s. The `synced/` folder held 8 files of 2000 rows at 100 Hz. The clock round trips were 38.7 and 57.6 ms. |
 | All four device types, 60 s (session 2026-12-03_18-13-45_fourkinds_run02) | 13 Yost sensors x 6748 rows, no gaps. Ring: 6059 samples at 100.14 Hz, 0 missed. Phone: 124.8 Hz (100 Hz was requested, but the sensor chip has no 100 Hz setting), 0 gaps. Watch: accelerometer and gyroscope 6705 samples each at 100.0 Hz, 0 gaps, orientation 6700 samples. The watch file of 476370 bytes passed the CRC-32 check in 2.3 s. Every device was recording 5.32 s after Record. The `synced/` folder held 22 files of 6011 rows at 100 Hz, and `all_data.csv` had 162 columns. 49 files were saved. The clock round trips were 41.9 and 68.5 ms, and the drift was -11.2 parts per million (ppm). |
 
 In the second recording, the watch orientation skipped 4 updates (20 ms steps). These skips come from
@@ -114,16 +114,16 @@ the watch file had arrived. The `synced/` folder held 22 files of 6015 rows.
 The final check with the final code (session 2026-12-03_19-48-34_final_check_run01) recorded all four device
 types for 60 s. The Yost sensors gave 13 x 7055 rows with no gaps, the ring gave 6082 samples with 0 missed, and
 the phone ran at 124.8 Hz with 0 gaps. The watch accelerometer and gyroscope ran at 99.8 Hz with 0 gaps, and the
-watch orientation had 1 skipped fusion update. The watch file of 460476 bytes passed the CRC-32 check at the
-first try, in 1.5 s. The `synced/` folder held 22 files of 6035 rows at 100 Hz with no empty value, and its
-report listed no problem. The phone data ended at the Stop and set the last row, which the log records as a
-note. The clock round trips were 53.1 and 52.0 ms.
+watch orientation had 1 skipped fusion update. The watch file of 460476 bytes passed the CRC-32 check on the
+first attempt, in 1.5 s. The `synced/` folder held 22 files of 6035 rows at 100 Hz with no empty value, and its
+report listed no problem. The phone data ended at the Stop request and set the last row of the synchronized
+files. The log records this as a note. The clock round trips were 53.1 and 52.0 ms.
 
 The clock round trips measured in these recordings were 38.7 to 68.5 ms, so half a round trip is 19 to 34 ms.
 The stated bound of the watch times in a recording is half the larger of its two round trips. The true error is
-expected to be much smaller, but it has not yet been measured with shared motion. The command
-`python tools/check_session.py <folder> --lag` measures it on a recording in which the phone and the watch are
-tapped together.
+expected to be much smaller, but this expectation has not been verified: the error has not yet been measured
+with shared motion. The command `python tools/check_session.py <folder> --lag` measures it on a recording in
+which the phone and the watch are tapped together.
 
 Each of the three parts of the new code (the watch application, the phone engine and the screens) was
 reviewed independently after it was written, and 12 defects were fixed. A review of the merged code produced
@@ -189,32 +189,34 @@ begins to stream. At Stop, the Yost sensors are reconnected only after the ring 
 streaming, and its sender catches up after a Bluetooth pause. The design, the timing and every check that
 gives the term "lossless" a defined meaning are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-The watch records into its own memory for the same reason as the Yost sensors: a busy or interrupted
-Bluetooth link then costs no sample. During a recording, the link carries only a status message per second and
-a few chart messages. After Stop, the phone fetches the file over a Data Layer channel (gzip-compressed),
-checks its length and CRC-32 and converts every sample into the CSV files. Only then does it tell the watch to
-delete its copy. A recording that the phone did not receive whole stays on the watch, and Settings > Watch >
+The watch records into its own memory for the same reason as the Yost sensors: a busy or interrupted Bluetooth
+link then causes no loss of samples. During a recording, the link carries only a status message per second and a
+few chart messages. After Stop, the phone fetches the file over a Data Layer channel (gzip-compressed), checks
+its length and CRC-32 and converts every sample into the CSV files. Only then does it tell the watch to delete
+its copy. A recording that the phone did not receive completely remains on the watch, and Settings > Watch >
 **Fetch recordings kept on the watch** retrieves it later. The watch stamps each sample on its own clock. The
 phone measures the offset between the two clocks with 20 ping messages after the start and 20 after the stop and
 keeps the shortest round trip of each burst, in the manner of the Network Time Protocol (NTP). It then maps
-every watch time linearly (offset and drift) onto the session clock, by the same method as for the Yost
-sensors. The start message and the first clock measurement of the watch also use Bluetooth, so the ring stream
-waits for them.
+every watch time linearly (offset and drift) onto the session clock, by the same method as for the Yost sensors.
+The start message and the first clock measurement of the watch also use Bluetooth, so the ring stream waits for
+them.
 
 The stop order follows a measurement on the Galaxy A26. While the 13 Yost sensors reconnect and download after
-Stop, the phone's Bluetooth link to the watch drops. It comes back only after the Yost links are quiet, about
-25 s after they are released. The watch is therefore stopped together with the ring and the phone, and its file
-is fetched before the Yost sensors are stopped and reconnected. The Yost sensors record into their own memory,
-so stopping them later only makes their files longer. A watch that was found but is now out of reach blocks
-Record with a reason (wait, press Disconnect and then Connect, or leave the watch out), so that a selected
-watch is never left out without notice.
+Stop, the phone's Bluetooth link to the watch drops. The link is restored only after the Yost links become idle,
+about 25 s after they are released. The watch is therefore stopped together with the ring and the phone, and its
+file is fetched before the Yost sensors are stopped and reconnected. The Yost sensors record into their own
+memory, so stopping them later only makes their files longer. If the link to a watch that was found earlier is
+interrupted, Record does not start, and the application states the reason and the options (wait, press
+Disconnect and then Connect, or exclude the watch from the recording). In this way, a selected watch is never
+excluded without notice.
 
-When the watch takes part, only the charted Yost sensor is held between recordings, and the other Yost
-sensors are checked, started, stopped and downloaded at most 12 at a time. This rule also follows a measurement on the Galaxy A26 (2026-12-03). The Yost
-firmware keeps every connection at a 30 ms interval. With all 13 Yost links and the ring held, the watch's
-classic Bluetooth link timed out at full signal strength, in 2 of 6 idle periods of two minutes and during the
-Yost download in all 7 recordings. With the rule, it stayed up after every save and through the download in 6
-of 7 recordings. Record then takes 26 to 34 s instead of about 5 s to start 13 sensors.
+When the watch takes part, only the charted Yost sensor is held between recordings, and the other Yost sensors
+are checked, started, stopped and downloaded at most 12 at a time. This rule also follows a measurement on the
+Galaxy A26 (2026-12-03). The Yost firmware keeps every connection at a 30 ms interval. With all 13 Yost links
+and the ring held, the watch's classic Bluetooth link timed out at full signal strength, in 2 of 6 idle periods
+of two minutes and during the Yost download in all 7 recordings. With the rule, the watch link remained
+connected after every save and during the download in 6 of 7 recordings. Record then takes 26 to 34 s instead of
+about 5 s to start 13 sensors.
 
 ## Related software by the same author
 
@@ -246,7 +248,7 @@ unsigned.
 If the Windows PATH contains a stray double quote, the Java virtual machine (JVM) that Gradle starts for the
 tests fails. In that case, run `$env:Path = ($env:Path -replace '"','')` first. Continuous integration (CI) on
 GitHub Actions builds the debug and release APKs of both applications on every push. It also runs the
-299 unit tests of the phone application and the 8 unit tests of the watch application.
+300 unit tests of the phone application and the 8 unit tests of the watch application.
 
 Tests on the phone over USB require the debug APK (`.\gradlew.bat assembleDebug`), adb and Python 3 with
 numpy. The command `python tools/field_run.py 60` installs the application, scans, connects, records, pulls the
@@ -260,7 +262,7 @@ wireless-debugging ports of the watch (see [Download and installation](#download
 The applications are written in Kotlin. Since version 1.4.0, they use libraries beyond the Kotlin standard
 library and the JetBrains Java Annotations library on which that library depends. These are the Google Play
 services Wearable library, which links the phone and the watch, and the Google Play services and AndroidX
-libraries that it brings with it (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+libraries on which it depends (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## License
 
@@ -272,6 +274,10 @@ terms require. Nothing else is permitted. Using, copying, modifying, decompiling
 requires the author's written permission. Public access to this repository or to an APK does not constitute a
 license.
 
+Dr. Furkan Luleci ([furkan-luleci](https://github.com/furkan-luleci)) is a collaborator on this repository.
+Contributors retain the copyright in their own contributions and are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+They grant the owner the license set out in LICENSE Section 7. Quadruple Recorder as a whole remains the owner's.
+
 Data recorded with a permitted copy belong to the person who records them. That person may publish the data,
 and results and methods sections based on them, without further permission.
 Cite the application as "Quadruple Recorder, J. Babazade, 2026".
@@ -280,7 +286,7 @@ The phone application and the watch application include the Kotlin standard libr
 annotations library on which the standard library depends (both by JetBrains, Apache License 2.0). Both
 applications also include the Google Play services client libraries (Wearable 18.1.0 with Base, Basement and
 Tasks, by Google LLC, under the Android Software Development Kit License of Google LLC), which link the two
-applications. The AndroidX libraries that these bring with them (Google LLC) are under the Apache License 2.0.
+applications. The AndroidX libraries on which these depend (Google LLC) are under the Apache License 2.0.
 The Gradle wrapper files belong to the Gradle authors (Apache License 2.0). The application, and the ring
 firmware it expects, were written from information that the following authors published about the devices.
 Their work remains theirs, under their own licenses:

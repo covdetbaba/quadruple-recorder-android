@@ -12,8 +12,8 @@ enum class PhoneStream(val key: String, val label: String, val fileName: String,
 }
 
 /**
- * One file's layout. [extra]: accelerometer / gyroscope = uncalibrated (bias / drift columns follow);
- * orientation = rotation vector with compass (heading accuracy column follows); unused for mag.
+ * One file's layout. [extra]: accelerometer / gyroscope = uncalibrated (bias / drift columns follow),
+ * orientation = rotation vector with compass (heading accuracy column follows), unused for mag.
  */
 class StreamSpec(val stream: PhoneStream, val extra: Boolean = false) {
     /** Floats kept per sample in the buffer (orientation: qx, qy, qz, qw or NaN, accuracy or NaN). */
@@ -80,7 +80,7 @@ class Line(capacity: Int = 256) {
         len += dec
     }
 
-    /** Fixed decimals (0..9), half away from zero; never "-0.000". NaN and infinities spelled out. */
+    /** Fixed decimals (0..9), half away from zero, never "-0.000". NaN and infinities are spelled out. */
     fun fixed(v: Double, dec: Int) {
         if (v.isNaN()) { str("NaN"); return }
         if (v.isInfinite()) { str(if (v > 0) "Infinity" else "-Infinity"); return }

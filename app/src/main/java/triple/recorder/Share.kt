@@ -26,13 +26,13 @@ import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
 
 /**
- * Where each file of a session goes inside its ZIP: "<session>/session.txt", "<session>/raw/yost/...",
- * "<session>/synced/...", the same folders as in Documents/<folder>/<session>. Pure, tested on the PC.
+ * Where each file of a session goes inside its ZIP: "<session>/session.txt", the files below "<session>/raw/yost/"
+ * and below "<session>/synced/", the same folders as in Documents/<folder>/<session>. Pure, tested on the PC.
  */
 object ZipPaths {
     private val BAD = Regex("[\\u0000-\\u001F\\\\/:*?\"<>|]")
 
-    /** One folder or file name made safe inside a ZIP (no slashes, no "." or ".."); null when nothing is left. */
+    /** One folder or file name made safe inside a ZIP (no slashes, no "." or ".."). Null when nothing is left. */
     fun segment(s: String): String? {
         val t = s.replace(BAD, "_").trim()
         return if (t.isEmpty() || t == "." || t == "..") null else t
@@ -50,8 +50,8 @@ object ZipPaths {
         prefix.isNotEmpty() && path.size >= prefix.size && prefix.indices.all { path[it].equals(prefix[it], ignoreCase = true) }
 
     /**
-     * The session folder of a set of files, from where MediaStore says they lie ([relativePaths]):
-     * Documents/<folder>/<session> when any file lies there; otherwise the folder the files have in common, each
+     * The session folder of a set of files, from where MediaStore says they lie ([relativePaths]). It is
+     * Documents/<folder>/<session> when any file lies there. Otherwise it is the folder the files have in common, each
      * file's folder taken above its raw/ or synced/ (the session folder was renamed or moved in My Files, or the
      * folder setting changed since). A file moved away on its own does not move the root: the folder most of the
      * files share wins. "" when nothing is known.
@@ -223,7 +223,7 @@ object SessionZip {
             }
         }
         if (items.isEmpty()) return Result(null, 0, missing, noAccess, false,
-            if (noAccess > 0) "Android no longer lets the app read these files (was the app reinstalled?). Share them from My Files."
+            if (noAccess > 0) "Android no longer allows the app to read these files (the app may have been reinstalled). Share them from My Files."
             else "the files are no longer in Documents (moved or deleted).")
         //the session folder from where the files really lie: still right after it was renamed or moved in My Files
         val root = ZipPaths.sessionRoot(items.map { it.relativePath }, folder, session)
@@ -275,7 +275,7 @@ object SessionZip {
  *
  * A ZIP can take tens of seconds, longer than a screen may live (dark mode switching at dusk, a font size change,
  * the screen going off): the packing belongs to the app, not to the screen that asked for it. Each screen that
- * shares calls [attach] when it comes to the front and [detach] when it leaves; the progress dialog lives on the
+ * shares calls [attach] when it comes to the front and [detach] when it leaves. The progress dialog lives on the
  * screen in front, and a ZIP finished while no screen was in front is handed to the next one that comes. Main
  * thread only.
  */
@@ -312,7 +312,7 @@ object Share {
         if (j.result == null) showProgress(j) else handOver(j)
     }
 
-    /** The screen leaves the front (onPause): its dialog goes with its window; the packing goes on. */
+    /** The screen leaves the front (onPause): its dialog goes with its window, while the packing continues. */
     fun detach(a: Activity) {
         if (host?.a !== a) return
         host = null
@@ -330,11 +330,11 @@ object Share {
                 //the screen that asked may have been rebuilt meanwhile: the one in front shows it
                 val h = host ?: return@post
                 if (ok.isEmpty()) {
-                    h.say(if (noAccess > 0) "Android no longer lets the app read these files (reinstalled?). Share them from My Files."
+                    h.say(if (noAccess > 0) "Android no longer allows the app to read these files (the app may have been reinstalled). Share them from My Files."
                         else "The files are no longer in Documents (moved or deleted).", Pal.AMBER)
                     return@post
                 }
-                if (ok.size < uris.size) h.say("${uris.size - ok.size} of ${uris.size} files are gone; sharing the other ${ok.size}.", Pal.AMBER)
+                if (ok.size < uris.size) h.say("${uris.size - ok.size} of ${uris.size} files are missing. The other ${ok.size} are shared.", Pal.AMBER)
                 val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                     type = "text/*"
                     putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(ok))
@@ -352,7 +352,7 @@ object Share {
         if (host?.a !== a) host = Host(a, kit, say)
         job?.let { j ->
             if (j.result == null) {
-                if (j.session != session) say("Still packing ${j.session}: wait for it, or cancel it first.", Pal.AMBER)
+                if (j.session != session) say("${j.session} is still being packed. Wait for it to finish, or cancel it first.", Pal.AMBER)
                 showProgress(j)
                 return
             }
@@ -404,7 +404,7 @@ object Share {
             progressBackgroundTintList = ColorStateList.valueOf(Pal.alpha(Pal.TEXT, 40))
         }
         val line = kit.text(12f, Pal.MUTED, Faces.MONO).apply {
-            text = "checking the files…"; maxLines = 1; ellipsize = TextUtils.TruncateAt.START
+            text = "Checking the files."; maxLines = 1; ellipsize = TextUtils.TruncateAt.START
         }
         val box = kit.column()
         box.addView(kit.text(13.5f, Pal.TEXT2).apply { text = j.session; maxLines = 2; ellipsize = TextUtils.TruncateAt.MIDDLE })
@@ -459,7 +459,7 @@ object Share {
             ZipHandOver.Action.WAIT -> {}
             ZipHandOver.Action.CANCELLED -> { try { f?.delete() } catch (_: Exception) {}; h.say("ZIP not made (cancelled).", Pal.TEXT2) }
             ZipHandOver.Action.FAILED -> h.say("Could not make the ZIP: ${r.error}", Pal.RED)
-            ZipHandOver.Action.STALE -> h.say("The ZIP of ${j.session} was ready over 10 minutes ago, while the app was away, so it was not shared. To share it, make it again: Share ZIP in Recordings, or Share, then One ZIP file, on the main screen for the last recording.", Pal.TEXT2)
+            ZipHandOver.Action.STALE -> h.say("The ZIP of ${j.session} was ready more than 10 minutes ago, while the app was in the background, so it was not shared. To share it, create it again: Share ZIP in Recordings, or Share, then One ZIP file, on the main screen for the last recording.", Pal.TEXT2)
             ZipHandOver.Action.SEND -> {
                 if (r.missing + r.noAccess > 0) h.say("${r.missing + r.noAccess} file(s) could not be read and are not in the ZIP.", Pal.AMBER)
                 if (f != null) send(h, j.session, f)

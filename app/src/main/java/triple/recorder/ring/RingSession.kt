@@ -49,7 +49,7 @@ class LiveTrace(private val capacity: Int = CAPACITY) {
         if (size < capacity) size++
     }
 
-    /** Copy up to [max] newest samples into the arrays, oldest first; returns how many. */
+    /** Copy up to [max] newest samples into the arrays, oldest first. Returns how many were copied. */
     @Synchronized fun snapshot(max: Int, ox: FloatArray, oy: FloatArray, oz: FloatArray): Int {
         val n = minOf(max, size, ox.size, oy.size, oz.size)
         for (i in 0 until n) {
@@ -63,7 +63,7 @@ class LiveTrace(private val capacity: Int = CAPACITY) {
 /**
  * One ring's files, written as the data arrive (nothing is held back in memory):
  * accel.csv, optical.csv (PPG and SpO2 raw), packets.csv (every notification as hex), info.txt.
- * Times: unix_ms and time_iso are the phone's clock; t_s counts from the session start.
+ * Times: unix_ms and time_iso are the phone's clock, and t_s counts from the session start.
  */
 class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms: Long,
                 saveOptical: Boolean = true, savePackets: Boolean = true) {
@@ -90,7 +90,7 @@ class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms
     }
 
     /**
-     * One sample. [tNanos] = sample time (Stage A: on the 25 Hz grid; stock 1 Hz: arrival time),
+     * One sample. [tNanos] = sample time (Stage A: on the 25 Hz grid, stock 1 Hz: arrival time),
      * [rxNanos] = when its packet arrived, [seq] = sample number (counts missed ones), [slot] = ring buffer slot or -1.
      */
     @Synchronized
@@ -124,7 +124,7 @@ class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms
         File(dir, "info.txt").writeText(text)
     }
 
-    /** Least-squares line y = a + b x through (x, y) points; null if degenerate. */
+    /** Least-squares line y = a + b x through (x, y) points. Returns null if degenerate. */
     private fun lineFit(p: List<Pair<Double, Double>>): Pair<Double, Double>? {
         if (p.size < 2) return null
         val mx = p.sumOf { it.first } / p.size; val my = p.sumOf { it.second } / p.size
@@ -190,7 +190,7 @@ class RingFiles(val dir: File, private val t0Nanos: Long, private val wallAtT0Ms
                 }
                 fit = lineFit(use) ?: fit
                 val f = fit
-                //the chip's clock is within a few % of nominal (99.4-100.0 Hz measured over long runs); a fit
+                //the chip's clock is within a few % of nominal (99.4-100.0 Hz measured over long runs). A fit
                 //further off comes from late bursts at the start (link still slowing/speeding up), not the chip
                 if (f != null && f.second > 0 && 1 / f.second in (0.97 * nominalHz)..(1.03 * nominalHz)) { rate = 1 / f.second; a = f.first; fitted = true }
                 else a = pts.minOf { it.second - it.first / rate }      //nominal rate on the least-delayed burst
@@ -231,7 +231,7 @@ class RingSession(
     private val connectLock: Any,
     private val clock: () -> Long,
     private val timing: Timing = Timing(),
-    /** Settings overrides; null = decide from the ring's firmware. */
+    /** Settings overrides. Null = decide from the ring's firmware. */
     private val layoutOverride: Protocol.Layout? = null,
     private val countsPerGOverride: Double? = null,
     /** Sampling rate asked of the ring at Start (patched firmware 1.00.99 obeys it). */
@@ -288,7 +288,7 @@ class RingSession(
     @Volatile var streamHz = Protocol.ODR_HZ; private set
     /** Samples left out because they came from the chip's wake-mode setup (see flushTick). */
     @Volatile var wakeDropped = 0L; private set
-    /** Measured accelerometer rate (samples per second of phone time); starts at the nominal 25 Hz. */
+    /** Measured accelerometer rate (samples per second of phone time). It starts at the nominal 25 Hz. */
     @Volatile var odrHz = Protocol.ODR_HZ; private set
     @Volatile private var lastAccelPacketNanos = 0L       //any accelerometer packet, new samples or not
     @Volatile private var lastRefusedNanos = 0L
@@ -307,7 +307,7 @@ class RingSession(
 
     fun start() { worker = thread(name = "ring-${ref.name}") { run() } }
 
-    /** Send one command during the recording (debug); false when not connected. */
+    /** Send one command during the recording (debug). Returns false when not connected. */
     fun send(packet: ByteArray): Boolean {
         val t = transport ?: return false
         return try { t.write(packet); true } catch (e: LinkLostException) { false }
@@ -340,7 +340,7 @@ class RingSession(
                     if (stopRequested) break
                     drops++
                     val got = if (samples > 0) "after $samples samples" else "before any data"
-                    events.warning("${ref.name}: link lost $got. Reconnecting. If it does not come back, put the ring on its charger for a moment so it advertises again.")
+                    events.warning("${ref.name}: link lost $got. Reconnecting. If the link is not restored, put the ring on its charger for a moment so that it advertises again.")
                     try { t.close() } catch (_: Exception) {}
                     transport = null
                 }
@@ -350,7 +350,7 @@ class RingSession(
         } finally {
             val t = transport
             if (t != null && t.connected) {
-                //A1 02 stops the stream; A1 05 also clears the firmware's "raw mode on" byte, so the ring
+                //A1 02 stops the stream. A1 05 also clears the firmware's "raw mode on" byte, so the ring
                 //advertises again after any later lost link (older firmware, without Stage C)
                 try { t.write(Protocol.RAW_OFF); t.write(Protocol.RAW_STOP); Thread.sleep(300) } catch (_: Exception) {}
             }
@@ -369,7 +369,7 @@ class RingSession(
         }
     }
 
-    /** Connect (or reconnect); null when stopped first. */
+    /** Connect (or reconnect). Returns null when stopped first. */
     private fun connect(first: Boolean): RingTransport? {
         var attempt = 0
         var since = System.currentTimeMillis()
@@ -387,7 +387,7 @@ class RingSession(
         }
         while (!stopRequested) {
             attempt++
-            //Direct connections first (instant when Android already holds the ring, e.g. paired);
+            //Direct connections first (instant when Android already holds the ring, e.g. paired),
             //then alternate with waiting for the ring's next advertisement (every few seconds)
             val waitAdvert = if (first) attempt > 2 else attempt % 2 == 0
             if (lastAlert == 0L) setState(if (first) "connecting" else "reconnecting")
@@ -422,7 +422,7 @@ class RingSession(
                 return t
             } catch (e: LinkLostException) {
                 if (stopRequested) return null
-                events.info("${ref.name}: connect try $attempt failed: ${e.message}")
+                events.info("${ref.name}: connection attempt $attempt failed: ${e.message}")
                 val until = System.currentTimeMillis() + minOf(timing.retryPauseMs * attempt, 10_000L)
                 while (!stopRequested && System.currentTimeMillis() < until) { cancel(); nap(100) }
             }
@@ -459,7 +459,7 @@ class RingSession(
 
     private fun record(t: RingTransport) {
         t.fastLink(true)                    //a held link runs at the power-saving interval
-        if (!askBattery(t)) events.info("${ref.name}: no battery reply, starting anyway.")
+        if (!askBattery(t)) events.info("${ref.name}: no battery reply, starting the stream regardless.")
         waitOffCharger(t)
         if (stopRequested) return
         var lastEnable = clock()            //stamp BEFORE sending: a fast A1 FF must count as newer
@@ -476,7 +476,7 @@ class RingSession(
                     if (charging == true) {
                         waitOffCharger(t)
                         setState("recording")
-                    } else events.info("${ref.name}: the ring refused the stream, asking again.")
+                    } else events.info("${ref.name}: the ring refused the stream, resending the start command.")
                 } else events.info("${ref.name}: no data for ${timing.watchdogMs / 1000} s, sending the start command again.")
                 if (stopRequested) return
                 lastEnable = clock()
@@ -510,7 +510,7 @@ class RingSession(
             }
             is Protocol.Reply.AccelPair -> {
                 if (!layoutKnown) return
-                //100 Hz firmware 1.00.95/97 always streams at 100 Hz; 1.00.99 at the rate asked at Start
+                //100 Hz firmware 1.00.95/97 always streams at 100 Hz, and 1.00.99 at the rate asked at Start
                 val nominal = if (r.nominalHz == Protocol.STAGE_B_HZ && Protocol.rateSelectable(firmware)) requestedHz else r.nominalHz
                 if (!batchStream || streamHz != nominal) {
                     batchStream = true
@@ -544,7 +544,7 @@ class RingSession(
 
     /**
      * One buffered sample from an A1 13 packet. Packets overlap (each tick resends the last 8), so a slot
-     * already taken is skipped; a jump of more than one slot means samples were missed.
+     * already taken is skipped. A jump of more than one slot means samples were missed.
      */
     private fun takeSlot(slot: Int, a: Protocol.Reply.Accel, rxNanos: Long) {
         if (lastSlot >= 0) {
@@ -559,14 +559,14 @@ class RingSession(
 
     /**
      * Time one tick's samples. The ring drains its accelerometer just before sending, so the newest sample
-     * of a tick is about the tick's arrival time; earlier ones step back at the measured sample rate.
+     * of a tick is about the tick's arrival time. Earlier ones step back at the measured sample rate.
      * The rate (nominally 25 Hz, the chip's clock runs a few % off) is measured from the newest sample of
      * each tick over the current moving segment, once it is longer than 5 s.
      */
     private fun flushTick() {
         if (tick.isEmpty()) return
         //Wake-mode burst: while the ring's firmware pauses the 25 Hz stream it runs the chip in its
-        //wake/gesture setup (+-2 g, ~200 Hz) and the chip buffer fills with those samples; they come
+        //wake/gesture setup (+-2 g, ~200 Hz) and the chip buffer fills with those samples. They come
         //out as one big tick when streaming resumes. Different scale and rate: leave them out.
         //Stage B marks such ticks itself (A1 17: the firmware had changed the chip setup)
         val wake = tickForeign || (!selfMarking && tick.size >= 8 && (tickRx - lastNewTickRx >= 300_000_000L || lastTickWasWake))
@@ -622,6 +622,6 @@ class RingSession(
             ref.name, samples, span, dataSeconds, if (span > 0) (samples - 1) / span else 0.0,
             if (batchStream) String.format(Locale.US, ", %d missed, %d left out (%s), measured rate %.2f Hz",
                 missed, wakeDropped, if (selfMarking) "chip setup changes" else "wake mode", odrHz) else "",
-            link, drops, firmware) + (linkIntervalMs?.let { String.format(Locale.US, ", link interval %.1f ms (slowest %.1f, sped up %d times)", it, maxIntervalMs, slowLinkEvents) } ?: "")
+            link, drops, firmware) + (linkIntervalMs?.let { String.format(Locale.US, ", link interval %.1f ms (slowest %.1f, shortened %d times)", it, maxIntervalMs, slowLinkEvents) } ?: "")
     }
 }

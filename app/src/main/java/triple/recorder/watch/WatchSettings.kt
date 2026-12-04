@@ -14,10 +14,10 @@ class WatchSettings {
     var orientation = true               //rotation vector -> orientation.csv
     /** Requested rate for every stream (Hz). A sensor whose top rate is lower runs at its top rate. */
     var rateHz = 100.0                   //the same 100 Hz as the other devices
-    /** Uncalibrated accelerometer / gyroscope (no bias removal by Android; the bias is written in extra columns). */
+    /** Uncalibrated accelerometer / gyroscope: Android does not remove the bias, and the bias is written in extra columns. */
     var accelUncal = false
     var gyroUncal = false
-    /** "game" = game rotation vector (accelerometer + gyroscope, no compass); "rotation" = rotation vector (adds the compass). */
+    /** "game" = game rotation vector (accelerometer + gyroscope, no compass). "rotation" = rotation vector (adds the compass). */
     var orientationType = "game"
     /** What the watch chart shows: accel | gyro | orientation. */
     var chart = "accel"

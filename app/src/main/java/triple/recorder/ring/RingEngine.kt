@@ -51,7 +51,7 @@ class RingEngine internal constructor(
 
     constructor(ctx: Context, events: EngineEvents) : this(events, Deps.android(ctx.applicationContext ?: ctx))
 
-    /** What the engine needs from Android; the tests give fakes. */
+    /** What the engine needs from Android. The tests give fakes. */
     internal class Deps(
         /** Called once, on first use. */
         val factory: () -> TransportFactory,
@@ -75,7 +75,7 @@ class RingEngine internal constructor(
 
             /**
              * A ring paired by the QRing app is kept connected by Android and never advertises, so a
-             * scan cannot see it; it is listed from the paired devices and connected by address.
+             * scan cannot see it. It is listed from the paired devices and connected by address.
              */
             @SuppressLint("MissingPermission")
             private fun pairedRings(ctx: Context): List<RingRef> = try {
@@ -107,7 +107,7 @@ class RingEngine internal constructor(
     }
 
     private val factory: TransportFactory by lazy { deps.factory() }
-    /** Found rings in the order found; guarded by itself. */
+    /** Found rings in the order found, guarded by itself. */
     private val found = LinkedHashMap<String, Found>()
     /** Rings held connected (between Connect and Disconnect). */
     private val keepers = CopyOnWriteArrayList<RingKeeper>()
@@ -154,7 +154,7 @@ class RingEngine internal constructor(
 
         override fun ringSilent(s: RingSession) =
             alert("${s.ref.name} cannot be reached. After a lost link the ring stops advertising until it touches " +
-                  "its charger: put it on the charger for a few seconds. The app reconnects by itself, then lift it.")
+                  "its charger: put it on the charger for a few seconds. The app reconnects automatically. Then lift the ring off the charger.")
 
         override fun keeperChanged(k: RingKeeper) {
             if (k.hrRestore == null && pendingHr.remove(k.ref.address)) forgetPending(k.ref.address)
@@ -163,7 +163,7 @@ class RingEngine internal constructor(
 
         override fun keeperSilent(k: RingKeeper) =
             alert("${k.ref.name} cannot be reached. After a lost link the ring stops advertising until it touches " +
-                  "its charger: put it on the charger for a moment. The app reconnects by itself.")
+                  "its charger: put it on the charger for a moment. The app reconnects automatically.")
     }
 
     private fun alert(text: String) {
@@ -201,7 +201,7 @@ class RingEngine internal constructor(
                 true
             }
         }
-        if (added && wantHold) events.info("$name found. Tap it to take it into the recordings.")
+        if (added && wantHold) events.info("$name found. Tap it to include it in the recordings.")
         return added
     }
 
@@ -262,7 +262,7 @@ class RingEngine internal constructor(
                 k.start()
                 fresh.add(ref)
             } catch (e: Exception) {
-                events.warning("${f.name}: could not start holding it (${e.message ?: e.javaClass.simpleName}).")
+                events.warning("${f.name}: could not start holding the link (${e.message ?: e.javaClass.simpleName}).")
             }
         }
         return fresh
@@ -279,7 +279,7 @@ class RingEngine internal constructor(
         }
         if (out.isNotEmpty()) thread(name = "ring-let-go") {
             for (k in out) try { k.release() } catch (_: Exception) {}
-            events.info("Let go of ${out.joinToString { it.ref.name }} (left out of the recordings).")
+            events.info("Released ${out.joinToString { it.ref.name }} (left out of the recordings).")
             events.changed()
         }
     }
@@ -304,9 +304,9 @@ class RingEngine internal constructor(
 
     override fun notReadyReason(): String? {
         val r = current
-        if (r != null) return if (r.stopping) "Still saving the last recording." else "A recording is running."
+        if (r != null) return if (r.stopping) "The last recording is still being saved." else "A recording is running."
         val chosen = chosenRings()
-        if (chosen.isEmpty()) return "No ring chosen."
+        if (chosen.isEmpty()) return "No ring is chosen."
         for (f in chosen) {
             val k = keeperOf(f.address) ?: return "${f.name} is not connected. Press Connect."
             k.notReadyReason()?.let { return it }
@@ -324,7 +324,7 @@ class RingEngine internal constructor(
         synchronized(holdLock) {
             notReadyReason()?.let { return it }
             val keeps = chosenRings().map { f -> keeperOf(f.address) ?: return "${f.name} is not connected. Press Connect." }
-            for (k in keeps) if (!k.confirmReady()) return k.notReadyReason() ?: "${k.ref.name} did not answer. Try Record again."
+            for (k in keeps) if (!k.confirmReady()) return k.notReadyReason() ?: "${k.ref.name} did not answer. Press Record again."
             val st = try { deps.settings() } catch (_: Exception) { RingSettings() }
             val timing = try { deps.timing(st) } catch (_: Exception) { Timing() }
             val planned = ArrayList<Planned>()
@@ -425,7 +425,7 @@ class RingEngine internal constructor(
             r.starter?.join(20_000)
             for (x in r.sessions) x.requestStop()
             for (x in r.sessions) x.join(10_000)
-            //each session gave its open link back to its keeper; a ring whose link was down reconnects now
+            //each session gave its open link back to its keeper. A ring whose link was down reconnects now
             for (k in keepers) try { k.start() } catch (_: Exception) {}
             val results = r.rings.map { p ->
                 progress("writing ${p.ref.name}")
@@ -443,13 +443,13 @@ class RingEngine internal constructor(
             }
             val st = r.settings
             val details = buildString {
-                appendLine("settings: rate asked ${RingSettings.fmt(st.rateHz)} Hz · heart-rate log paused while recording: " +
+                appendLine("settings: requested rate ${RingSettings.fmt(st.rateHz)} Hz · heart-rate log paused while recording: " +
                            "${yes(st.pauseHr)} · optical.csv: ${yes(st.saveOptical)} · packets.csv: ${yes(st.savePackets)} · " +
                            "decoding: ${st.layout}" + (if (st.countsPerG > 0) ", ${RingSettings.fmt(st.countsPerG)} counts/g" else "") +
                            " · watchdog ${RingSettings.fmt(st.watchdogS)} s")
                 for (x in results) appendLine(x.details.trimEnd())
             }
-            return EngineReport(Kind.RING, results.all { it.ok }, lossless, results.joinToString("; ") { it.summary }, details,
+            return EngineReport(Kind.RING, results.all { it.ok }, lossless, results.joinToString(". ") { it.summary }, details,
                 results.mapNotNull { it.source })
         } finally {
             current = null
@@ -498,7 +498,7 @@ class RingEngine internal constructor(
             for ((k, g) in segs.orEmpty().withIndex()) appendLine(String.format(Locale.US,
                 "  segment %d: %.1f - %.1f s, %d samples, %.3f Hz %s", k + 1, g.startS, g.endS, g.samples, g.rateHz,
                 if (g.fitted) "(measured)" else "(too short to measure: nominal)"))
-            if (paused) appendLine("  ring heart-rate log: paused during the recording, put back once the ring is held again")
+            if (paused) appendLine("  ring heart-rate log: paused during the recording, restored once the ring's link is held again")
         }
         //the accelerometer in g goes onto the common grid (one file per ring: ring.csv, or ring_<folder>.csv for
         //several: the folder name carries the address digits, rings of one model advertise the same name)
@@ -519,25 +519,25 @@ class RingEngine internal constructor(
         appendLine("accelerometer packing: ${s.layout.label}, ${s.countsPerG} counts per g")
         appendLine("session: ${r.sc.name}")
         appendLine("session start (t = 0): ${fmt.format(Date(r.sc.wallMsAtT0))} (phone clock)")
-        appendLine("  t = 0 is the start of the recording (Record, or the end of its countdown); every device of the session counts from it, on the")
-        appendLine("  phone's elapsed-time clock (SystemClock.elapsedRealtimeNanos), so all files line up.")
-        appendLine("rate asked: ${RingSettings.fmt(r.settings.rateHz)} Hz" +
+        appendLine("  t = 0 is the start of the recording (Record, or the end of its countdown). Every device of the session counts from it, on the")
+        appendLine("  phone's elapsed-time clock (SystemClock.elapsedRealtimeNanos), so all files are aligned in time.")
+        appendLine("requested rate: ${RingSettings.fmt(r.settings.rateHz)} Hz" +
                    (if (Protocol.rateSelectable(s.firmware)) "" else " (this firmware ignores it and keeps its own rate)"))
         appendLine("result: ${s.summary()}")
         appendLine("verdict: ${verdictText(v)}")
         appendLine("battery at last reply: ${s.battery} %")
-        if (s.ref.address in r.hrPaused) appendLine("ring heart-rate log: paused during this recording (its measurements cost samples), put back at Stop")
+        if (s.ref.address in r.hrPaused) appendLine("ring heart-rate log: paused during this recording (its measurements cause lost samples), restored at Stop")
         appendLine()
         appendLine("stream: " + if (s.batchStream) String.format(Locale.US,
                 "every buffered sample (patched firmware), nominal %s Hz, %d missed, %d samples left out (%s)",
                 RingSettings.fmt(s.streamHz), s.missed, s.wakeDropped,
                 if (s.selfMarking) "chip setup changed by the ring" else "wake-mode bursts") else "1 sample per second (stock firmware)")
-        if (s.selfMarking) appendLine("  (left out: now and then the ring's own firmware changes the chip setup; the ring marks those\n" +
-                "  packets and the app drops them plus 3 settling samples; they are kept only in packets.csv.\n" +
-                "  Left out at the very start, before the first sample kept, is not a loss: the chip was still in\n" +
-                "  the ring's own setup when the stream began)")
-        else if (s.batchStream) appendLine("  (wake-mode samples: while the ring's firmware pauses the stream it runs the accelerometer at\n" +
-                "  +-2 g and a higher rate; those come out as one burst afterwards and are kept only in packets.csv)")
+        if (s.selfMarking) appendLine("  (left out: occasionally the ring's own firmware changes the chip setup. The ring marks those\n" +
+                "  packets, and the app discards them together with 3 settling samples. They are kept only in\n" +
+                "  packets.csv. Samples left out at the very start, before the first kept sample, are not a loss:\n" +
+                "  the chip was still in the ring's own setup when the stream began)")
+        else if (s.batchStream) appendLine("  (wake-mode samples: while the ring's firmware pauses the stream, it runs the accelerometer at\n" +
+                "  +-2 g and a higher rate. Those samples arrive as one burst afterwards and are kept only in packets.csv)")
         for ((k, g) in segs.orEmpty().withIndex()) appendLine(String.format(Locale.US,
             "  segment %d: %.1f - %.1f s, %d samples, %.3f Hz %s", k + 1, g.startS, g.endS, g.samples, g.rateHz,
             if (g.fitted) "(measured)" else "(too short to measure: nominal)"))
@@ -546,24 +546,24 @@ class RingEngine internal constructor(
         appendLine("accel.csv: one row per accelerometer sample.")
         appendLine("  time_iso, unix_ms = t_s on the phone's wall clock (local time, ms).")
         appendLine("  t_s = sample time in s from t = 0. Patched firmware: evenly spaced within each segment at that")
-        appendLine("  segment's measured rate (listed above), fitted to the packet arrival times; segments break where")
+        appendLine("  segment's measured rate (listed above), fitted to the packet arrival times. Segments break where")
         appendLine("  seq jumps, or at an arrival pause over 1.3 s after which the timeline shifts later by over 0.25 s.")
         appendLine("  Such a pause is also a break when it cannot be judged: fewer than 500 samples follow it before the\n" +
                    "  next seq jump or the end (5 s at 100 Hz, 20 s at 25 Hz), or no timeline can be fitted before or after\n" +
                    "  it. Stock firmware: arrival time.")
-        appendLine("  The first samples can have t_s a little below 0: they were already in the ring's buffer")
+        appendLine("  The first samples can have t_s slightly below 0: they were already in the ring's buffer")
         appendLine("  when its first packet was sent.")
-        appendLine("  x_g, y_g, z_g = acceleration in g along the accelerometer chip's axes; mag_g = |a| in g.")
-        appendLine("  roll_deg, pitch_deg = tilt from gravity in degrees, only right when still = 1 (|a| within")
-        appendLine("  0.1 g of 1 g). The ring has no gyroscope, so no yaw.")
+        appendLine("  x_g, y_g, z_g = acceleration in g along the accelerometer chip's axes. mag_g = |a| in g.")
+        appendLine("  roll_deg, pitch_deg = tilt from gravity in degrees, valid only when still = 1 (|a| within")
+        appendLine("  0.1 g of 1 g). The ring has no gyroscope, so yaw is not available.")
         appendLine("  x_counts, y_counts, z_counts = raw chip counts (g = counts / counts per g, above).")
-        appendLine("  link = which connection the row came through (1 = the first; more means the link dropped).")
+        appendLine("  link = the connection over which the row arrived (1 = the first, and a higher number means the link dropped).")
         appendLine("  seq = sample number (jumps where samples were missed or left out). slot = position in the")
         appendLine("  ring's buffer (-1 on stock firmware). rx_t_s = when the packet arrived, s from t = 0.")
-        if (!s.selfMarking) appendLine("  When the ring is still, its firmware may stop the accelerometer, so there are no rows then.")
+        if (!s.selfMarking) appendLine("  When the ring is still, its firmware may stop the accelerometer, so the file has no rows for that period.")
         appendLine("optical.csv: time_iso, unix_ms, t_s (arrival), kind (ppg | spo2), value, max, min, diff (raw sensor")
         appendLine("  numbers as the ring sends them, no unit), link.")
-        appendLine("packets.csv: unix_ms, t_s (arrival), hex (every 16-byte notification from the ring), link; for checking.")
+        appendLine("packets.csv: unix_ms, t_s (arrival), hex (every 16-byte notification from the ring), link. The file is intended for verification.")
     }
 
     //------------------------------------------------------------------ screen
@@ -589,7 +589,7 @@ class RingEngine internal constructor(
             RingKeeper.State.RECORDING -> Tone.BUSY to "saving"
             RingKeeper.State.RELEASED -> Tone.OFF to "found"
         }
-        val detail = listOf(firmwareDetail(k.firmware, askedHz), if (k.hrRestore != null) "heart-rate log to put back" else "")
+        val detail = listOf(firmwareDetail(k.firmware, askedHz), if (k.hrRestore != null) "heart-rate log to restore" else "")
             .filter { it.isNotEmpty() }.joinToString(" · ")
         return DeviceStatus(Kind.RING, f.address, f.name, tone, state, k.battery, k.charging, k.rssi ?: f.rssi, detail, f.chosen)
     }
@@ -657,7 +657,7 @@ internal fun shortFirmware(fw: String?): String? {
     return Regex("""\d+\.\d+\.\d+""").find(fw)?.value ?: fw.trim()
 }
 
-/** The rate this firmware will stream at when [askedHz] is asked for; null = stock firmware (about 1 sample/s). */
+/** The rate this firmware will stream at when [askedHz] is asked for. Null = stock firmware (about 1 sample/s). */
 internal fun expectedHz(fw: String?, askedHz: Double): Double? = when {
     fw == null -> null
     Protocol.rateSelectable(fw) -> askedHz
@@ -666,7 +666,7 @@ internal fun expectedHz(fw: String?, askedHz: Double): Double? = when {
     else -> null
 }
 
-/** "fw 1.01.13 · 100 Hz" for the device card; empty while the firmware is not known yet. */
+/** "fw 1.01.13 · 100 Hz" for the device card. Empty while the firmware is not known yet. */
 internal fun firmwareDetail(fw: String?, askedHz: Double): String {
     val short = shortFirmware(fw) ?: return ""
     val hz = expectedHz(fw, askedHz)
@@ -675,7 +675,7 @@ internal fun firmwareDetail(fw: String?, askedHz: Double): String {
 
 /** Whether one ring's recording kept every sample. */
 internal class Verdict(
-    /** true = kept every sample; false = lost some; null = cannot tell. */
+    /** true = kept every sample, false = lost some, null = cannot tell. */
     val lossless: Boolean?,
     val problems: List<String>,
     /** Left out before the first kept sample (the chip still had the ring's own setup): not a loss. */
@@ -689,7 +689,7 @@ internal class Verdict(
 /**
  * Lossless = some samples, none missed, no link drop, and one segment (no gap inside the recording).
  * Samples left out before the first kept one are reported but are not a loss. [segments] null = the
- * re-timing failed; [firstSeq] = seq of the first row of accel.csv.
+ * re-timing failed. [firstSeq] = seq of the first row of accel.csv.
  */
 /**
  * Seconds of samples the ring can hold back: its send queue (128 packets of 2 samples, 2.56 s at 100 Hz) plus its

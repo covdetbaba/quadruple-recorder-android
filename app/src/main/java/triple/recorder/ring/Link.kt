@@ -12,7 +12,7 @@ interface RingTransport {
     val connected: Boolean
     /** Send one 16-byte command. Throws [LinkLostException] when the link is down. */
     fun write(packet: ByteArray)
-    /** Read a text characteristic (firmware, hardware); null if the ring does not have it. */
+    /** Read a text characteristic (firmware, hardware). Returns null if the ring does not have it. */
     fun readText(service: UUID, characteristic: UUID): String?
     /** Signal strength in dBm, or null. */
     fun rssi(): Int?
@@ -30,7 +30,7 @@ interface TransportFactory {
      * Connect to the ring. [onPacket] gets every notification with the phone's receive time
      * (elapsed-realtime nanoseconds). [onDown] is called once when the link drops by itself.
      * [waitForAdvert] = keep waiting until the ring advertises again (used for reconnects).
-     * [cancel] is polled while waiting; true ends the wait at once (Stop pressed).
+     * [cancel] is polled while waiting. True ends the wait at once (Stop pressed).
      */
     fun connect(ref: RingRef, timeoutMs: Long, waitForAdvert: Boolean,
                 onPacket: (ByteArray, Long) -> Unit, onDown: () -> Unit,

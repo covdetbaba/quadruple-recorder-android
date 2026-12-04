@@ -9,7 +9,8 @@ import android.content.Context
 
 /**
  * One Bluetooth LE scan for every device type: each advertising device with a name is offered to
- * the engines (Yost sensors "YL-TSS-...", Colmi rings...), which keep what is theirs.
+ * the engines (for example Yost sensors, whose names start with "YL-TSS-", and Colmi rings), and each
+ * engine keeps the devices that belong to it.
  */
 @SuppressLint("MissingPermission")
 class Scanner(ctx: Context) {

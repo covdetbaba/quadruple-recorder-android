@@ -79,7 +79,7 @@ internal object WatchDocuments {
             val freshFiles = if (fresh.isDirectory) fresh.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList() else emptyList()
             if (freshFiles.isNotEmpty()) {
                 newUris = Storage.exportDir(ctx, fresh, "${t.folder}/${t.dir}")
-                if (newUris.size != freshFiles.size) throw IOException("Android gave ${newUris.size} files for ${freshFiles.size}")
+                if (newUris.size != freshFiles.size) throw IOException("Android returned ${newUris.size} file addresses for ${freshFiles.size} files")
                 for ((i, f) in freshFiles.withIndex()) created.add(f to newUris[i])
             }
             for ((f, u) in replace) {
@@ -105,7 +105,7 @@ internal object WatchDocuments {
             val b = ByteArray(1 shl 16)
             while (true) { val r = s.read(b); if (r < 0) break; c.update(b, 0, r); n += r }
         }
-        if (n != len || c.value != crc) throw IOException("${f.name} in Documents is not what was written ($n of $len bytes)")
+        if (n != len || c.value != crc) throw IOException("${f.name} in Documents does not match what was written ($n of $len bytes)")
     }
 
     /** The text of a file in Documents, or null when it cannot be read. */

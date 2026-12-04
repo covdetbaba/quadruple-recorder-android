@@ -131,7 +131,7 @@ class YostEngineTest {
         //While recording only the chart's sensor keeps its link
         waitFor("radio quiet") { eng.radioQuiet }
         assertEquals(listOf("id1"), open(sensors))
-        //The live chart goes on during the recording; the keeper confirms the chart's sensor logs
+        //The live chart goes on during the recording, and the keeper confirms that the chart's sensor logs
         val p0 = sensors["id1"]!!.pollsWhileRecording
         waitFor("live reads while recording") { sensors["id1"]!!.pollsWhileRecording >= p0 + 5 }
         waitFor("logging confirmed") {
@@ -278,7 +278,7 @@ class YostEngineTest {
         assertTrue(sts.drop(1).all { it.state == "checked (batch)" && it.tone == Tone.READY })
         val chart = sensors["id1"]!!
         assertTrue(chart.connected); assertEquals("45", chart.settings["header"]); assertEquals("8", chart.settings["range_accel7"])
-        //The others: checked and let go again with their own header
+        //The others: checked and released again with their own header
         for (s in sensors.values.drop(1)) { assertFalse(s.connected); assertEquals("46", s.settings["header"]); assertEquals("16", s.settings["range_accel7"]) }
         assertTrue("2 links + the chart's: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
         eng.setPreview(true)
@@ -314,7 +314,7 @@ class YostEngineTest {
         val rows = sensors.values.map { checkSessionTimes(dir, it, sc).size - 1 }.toSet()
         assertEquals("equal row counts $rows", 1, rows.size)
         assertTrue("20 s at 100 Hz: $rows", rows.first() in 1950..2500)
-        //Batch sensors: everything put back after the download, links closed; the chart's stays held
+        //Batch sensors: everything put back after the download and links closed, while the chart's stays held
         for (s in sensors.values.drop(1)) {
             assertFalse(s.connected)
             assertEquals("46", s.settings["header"]); assertEquals("94,0", s.settings["log_slots"]); assertEquals("16", s.settings["range_accel7"])
@@ -338,11 +338,11 @@ class YostEngineTest {
         assertEquals("the chart's sensor is held and set up", "ready", sts[0].state)
         assertTrue(sts.drop(1).all { it.state == "checked (batch)" })
         assertEquals("only the chart's link stays open", listOf("id1"), open(sensors))
-        assertTrue(ev.hasInfo("the Galaxy Watch takes part, so they are let go again"))
+        assertTrue(ev.hasInfo("The Galaxy Watch takes part, so their links are released"))
         //Another sensor is not held: it is charted from the next Connect, and the screen is told so
         eng.showLive("id3")
         assertFalse(eng.charts("id3"))
-        assertTrue(ev.hasInfo("YL-TSS-W03 is charted from the next Connect: while the Galaxy Watch takes part only the chart's sensor is held."))
+        assertTrue(ev.hasInfo("YL-TSS-W03 is charted from the next Connect: while the Galaxy Watch takes part, only the chart's sensor is held."))
         eng.showLive("id1")
         assertTrue(eng.charts("id1"))
 
@@ -361,7 +361,7 @@ class YostEngineTest {
         val rep = eng.finish(sc) {}
         assertTrue(rep.ok)
         assertEquals(rep.details, true, rep.lossless)
-        assertTrue(rep.details, "only the chart's link held between recordings (the Galaxy Watch took part)" in rep.details)
+        assertTrue(rep.details, "Only the chart's link was held between recordings (the Galaxy Watch took part)" in rep.details)
         assertEquals("only the chart's link is held after the download", listOf("id1"), open(sensors))
         assertEquals("connections are opened one at a time", 1, f.maxOpening.get())
         assertTrue("never more than 2 links + the chart's at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
@@ -371,7 +371,7 @@ class YostEngineTest {
         assertNotNull(eng.notReadyReason())
 
         //The next Connect without the watch holds every sensor again
-        waitFor("second connect") { eng.connect(); ev.hasInfo("Checking 4 Yost sensor(s); their links are held.") }
+        waitFor("second connect") { eng.connect(); ev.hasInfo("Checking 4 Yost sensor(s). Their links are held.") }
         waitFor("every sensor held") { eng.notReadyReason() == null && open(sensors).size == 4 }
         assertTrue(eng.statuses().all { it.state == "ready" })
 
@@ -385,7 +385,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep2 = eng.finish(sc2) {}
         assertEquals(rep2.details, true, rep2.lossless)
-        assertTrue(rep2.details, "links held between recordings" in rep2.details)
+        assertTrue(rep2.details, "The links were held between recordings" in rep2.details)
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals(listOf<String>(), ev.unexpected())
     }
@@ -399,8 +399,8 @@ class YostEngineTest {
         eng.watchTakesPart = { watch }
         eng.watchLinks = 2
         connectAndWait(eng)
-        assertTrue(ev.hasInfo("Checking 5 Yost sensor(s); more than 3, so they are let go again"))
-        assertFalse(ev.hasInfo("the Galaxy Watch takes part, so they are let go again"))
+        assertTrue(ev.hasInfo("Checking 5 Yost sensor(s). There are more than 3, so their links are released"))
+        assertFalse(ev.hasInfo("The Galaxy Watch takes part, so their links are released"))
         assertEquals(listOf("id1"), open(sensors))
         watch = false
         val sc = session(ev)
@@ -412,7 +412,7 @@ class YostEngineTest {
         eng.requestStop()
         val rep = eng.finish(sc) {}
         assertEquals(rep.details, true, rep.lossless)
-        assertTrue(rep.details, "more sensors than links (3): started in batches" in rep.details)
+        assertTrue(rep.details, "There were more sensors than links (3), so the sensors were started in batches" in rep.details)
         assertTrue("never more than 2 links + the chart's at once: ${f.maxOpen.get()}", f.maxOpen.get() <= 3)
         eng.disconnect(); waitFor("let go") { !eng.connected }
         assertEquals(listOf<String>(), ev.unexpected())
@@ -494,7 +494,7 @@ class YostEngineTest {
         connectAndWait(eng)
         val s = sensors["id1"]!!
         assertEquals("4", s.settings["range_accel7"])
-        //The user changes the settings; Record sets the sensor up again
+        //The user changes the settings, and Record sets the sensor up again
         st.options.clear()
         st.options["filter_mode"] = "2"
         st.extra = "version_firmware=9"           //refused by the sensor: reported, recording goes on
@@ -540,7 +540,7 @@ class YostEngineTest {
         val s = sensors["id1"]!!
         val setUps = s.writes.count { it.startsWith("log_slots") }
         s.powerCycle()
-        waitFor("noticed") { ev.warnings.any { "switched off and on; it is set up again" in it } }
+        waitFor("noticed") { ev.warnings.any { "switched off and on. It is set up again" in it } }
         assertEquals("the app set its reply header again on reconnect", "45", s.settings["header"])
         assertEquals("its own settings came back with the restart", "16", s.settings["range_accel7"])
         val sc = session(ev)

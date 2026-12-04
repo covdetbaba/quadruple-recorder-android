@@ -72,8 +72,8 @@ interface KeeperEvents {
 /**
  * Keeps one ring connected between recordings, so Record can start the stream at once. Asks for the
  * battery every few seconds: that keeps the link in use and tells the screen whether the ring is on
- * its charger (a charging ring will not stream). Reconnects by itself if the link drops. While held
- * the link runs at the power-saving connection interval; the recording asks for the fast one.
+ * its charger (a charging ring will not stream). Reconnects by itself if the link drops. While held,
+ * the link runs at the power-saving connection interval. The recording asks for the fast one.
  */
 class RingKeeper(
     val ref: RingRef,
@@ -101,7 +101,7 @@ class RingKeeper(
     /** Connected and off the charger: Record can start at once. */
     val ready get() = state == State.READY
 
-    /** Start holding the ring; [given] = a live link handed back by a recording. */
+    /** Start holding the ring. [given] = a live link handed back by a recording. */
     @Synchronized fun start(given: Relay? = null) {
         if (worker != null) return
         quit = false
@@ -145,13 +145,13 @@ class RingKeeper(
     fun notReadyReason(): String? = when (state) {
         State.READY -> null
         State.ON_CHARGER -> "${ref.name} is on its charger. Lift it off, then press Record."
-        State.UNREACHABLE -> "${ref.name} cannot be reached. Touch it to its charger for a moment; the app reconnects by itself."
+        State.UNREACHABLE -> "${ref.name} cannot be reached. Touch it to its charger for a moment. The app reconnects automatically."
         State.CONNECTING -> "${ref.name} is still connecting. Wait until it shows \"ready\"."
         State.RECORDING -> "${ref.name} is recording."
         State.RELEASED -> "${ref.name} is not connected. Press Connect."
     }
 
-    /** One line for the screen; [signal] adds the dBm (left out of the notification, it changes all the time). */
+    /** One line for the screen. [signal] adds the dBm (left out of the notification because it changes all the time). */
     fun describe(signal: Boolean = true): String {
         val what = when (state) {
             State.READY -> "ready"
@@ -191,7 +191,7 @@ class RingKeeper(
     @Volatile private var waitReply: ByteArray? = null
     private val replyLock = Object()
 
-    /** Send [p] and wait for the first reply starting with [prefix]; null on no answer. */
+    /** Send [p] and wait for the first reply starting with [prefix]. Returns null on no answer. */
     private fun ask(l: RingTransport, p: ByteArray, prefix: ByteArray, ms: Long = 1500): ByteArray? {
         synchronized(replyLock) { waitReply = null; waitPrefix = prefix }
         try { l.write(p) } catch (e: LinkLostException) { waitPrefix = null; return null }
@@ -203,7 +203,7 @@ class RingKeeper(
         }
     }
 
-    /** Heart-rate log setting (interval, extra byte) to put back after a recording; restored when connected. */
+    /** Heart-rate log setting (interval, extra byte) to put back after a recording. It is restored when connected. */
     @Volatile var hrRestore: ByteArray? = null
 
     /**
@@ -229,7 +229,7 @@ class RingKeeper(
         val ok = ask(l, Protocol.packet(0x16, 0x02, 0x01, s[0].toInt() and 0xFF, s[1].toInt() and 0xFF), byteArrayOf(0x16, 0x02)) != null
         if (ok) {
             hrRestore = null
-            events.info("${ref.name}: heart-rate log back on (every ${s[0].toInt() and 0xFF} min).")
+            events.info("${ref.name}: heart-rate log restored (every ${s[0].toInt() and 0xFF} min).")
             events.keeperChanged(this)
         }
     }
@@ -330,7 +330,7 @@ class RingKeeper(
                 nap(if (charging == true) timing.chargerPollMs else timing.keepAliveMs)
             }
         } catch (e: Exception) {
-            events.warning("${ref.name}: holding the link stopped by an error: ${e.javaClass.simpleName} ${e.message}")
+            events.warning("${ref.name}: holding the link was stopped by an error: ${e.javaClass.simpleName} ${e.message}")
         }
     }
 }

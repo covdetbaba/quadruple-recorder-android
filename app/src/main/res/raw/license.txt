@@ -1,4 +1,5 @@
 Copyright (c) 2026 Jovdat Babazade. All rights reserved.
+Contributions are copyright their contributors, listed in CONTRIBUTORS.md.
 
 QUADRUPLE RECORDER - PROPRIETARY LICENSE
 
@@ -11,9 +12,11 @@ THIRD_PARTY_NOTICES.md, including the Android applications for the phone and
 the watch, their source code, design, user interface, recording and
 synchronization methods as implemented, firmware notes, tools, test records,
 screenshots and documentation (together, the "Software"), are the original
-work and intellectual property of Jovdat Babazade (the "Owner"). The Software
-is protected by copyright law and international treaties. Every right in the
-Software remains with the Owner.
+work and intellectual property of Jovdat Babazade (the "Owner"), except the
+contributions of other people, whose copyright stays with their authors as
+Section 7 says. The Software is protected by copyright law and international
+treaties. Every right in the Software, apart from each contributor's copyright
+in their own contribution, remains with the Owner.
 
 2. Public repository: reading only
 
@@ -37,8 +40,8 @@ Owner. Without the Owner's prior written permission, no person may:
      any build (APK) of it or any part of it;
   e. use the Software, or any method, design or idea taken from it, in a
      product, service, publication or other software;
-  f. remove, alter or hide the Owner's name, the credits in Section 6, this
-     notice or this license.
+  f. remove, alter or hide the Owner's name, the contributors' names in
+     CONTRIBUTORS.md, the credits in Section 6, this notice or this license.
 
 Public access to this repository, a copy of the APK, or a demonstration of
 the Software is not a license.
@@ -102,14 +105,66 @@ License text and names where Google's terms are published.
 This license does not cover the works in this section and does not change
 their licenses.
 
-7. Enforcement
+7. Contributions
+
+A contribution is any code, documentation, data, figure or other material
+that a person other than the Owner adds to this repository or offers for it,
+by a push, a pull request, a patch or in any other way. The person who makes
+it is a contributor. By making a contribution, the contributor agrees to this
+section. Material marked "not a contribution" when it is offered is not a
+contribution.
+
+  a. Permission to contribute. A person whom the Owner has added as a
+     collaborator to this repository on GitHub has the Owner's permission to
+     change the files of this repository in order to make contributions under
+     this section. This permission covers no other use listed in Section 3.
+     The collaborators are listed in CONTRIBUTORS.md.
+  b. Copyright and credit. Each contributor keeps the copyright in their own
+     contribution. Once the Owner accepts or uses it, the contributor is
+     credited for it by name in CONTRIBUTORS.md and in the history of this
+     repository. The credit stays if the contribution is later changed or
+     removed. That credit is part of this notice and must be kept like the
+     Owner's (Section 3f).
+  c. License to the Owner. Each contributor gives the Owner a permanent,
+     worldwide, non-exclusive and irrevocable license, free of charge, to
+     use, copy, modify, publish, distribute, sublicense and sell their
+     contribution for any purpose, as part of Quadruple Recorder and of works
+     built from Quadruple Recorder. This includes releasing it under other
+     license terms together with Quadruple Recorder. Under any terms, the
+     contributor's credit (b) stays with the contribution. As far as the law
+     allows, the contributor will not use moral rights to object to the
+     Owner's changes.
+  d. Everyone else. Everyone else may use a contribution only as this license
+     allows for the Software, unless its contributor gives them other terms
+     for what the contributor wrote.
+  e. Quadruple Recorder stays the Owner's. Quadruple Recorder as a whole, its
+     name, its overall design and the direction of its development remain
+     with the Owner. The Owner decides which contributions are accepted. A
+     contribution does not make anyone an owner of Quadruple Recorder.
+  f. Own work. Each contributor confirms that their contribution is their own
+     work, or that they have the right to submit it. Material by others is not
+     part of anyone's contribution and is not covered by this license. It
+     keeps its own license, which must allow it to be shipped with Quadruple
+     Recorder under this license. It must be marked where it is, with its
+     source and license, and listed in THIRD_PARTY_NOTICES.md.
+  g. Own use. A contributor may still use what they wrote themselves in any
+     other way they choose. Section 3 does not limit that. This does not cover
+     the Owner's code, or any other part of the Software, that the
+     contribution changes or relies on.
+  h. No warranty. A contribution is given "as is", without warranty of any
+     kind, as Section 9 says for the Software.
+  i. Patents. If a contributor holds a patent that their contribution uses,
+     they give the Owner, and everyone who uses the Software under this
+     license, a license under that patent for that use, free of charge.
+
+8. Enforcement
 
 Any use of the Software without the Owner's written permission infringes the
 Owner's rights. The Owner reserves all rights and remedies available under
 applicable copyright and intellectual property law, including claims for
 damages and injunctive relief.
 
-8. No warranty
+9. No warranty
 
 The Software is provided "as is", without warranty of any kind, express or
 implied, including fitness for a particular purpose, the completeness of any

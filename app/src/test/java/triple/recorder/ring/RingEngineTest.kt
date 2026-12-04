@@ -103,7 +103,7 @@ class RingEngineTest {
         assertEquals(report.summary + "\n" + report.details, true, report.lossless)
         assertTrue(report.summary, report.summary.matches(Regex("""COLMI Ring 2: \d+ samples · \d+\.\d\d Hz · 0 missed · 23 left out at start""")))
         assertTrue(report.details.contains("verdict: lossless"))
-        assertTrue(report.details.contains("rate asked 100 Hz"))
+        assertTrue(report.details.contains("requested rate 100 Hz"))
 
         //files under the session's ring folder, re-timed evenly at the measured rate
         val dir = ringDir(sc)
@@ -160,7 +160,7 @@ class RingEngineTest {
         assertTrue(waitFor(3000) { hr.logOn })                             //put back once the ring is held again
         assertTrue(hr.writes.any { it.startsWith("160201" + "1e00") })
         assertTrue(waitFor(2000) { !prefs.map.containsKey(addr) })
-        assertTrue(ev.lines.any { "heart-rate log back on" in it })
+        assertTrue(ev.lines.any { "heart-rate log restored" in it })
         e.disconnect()
     }
 
