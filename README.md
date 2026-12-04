@@ -58,10 +58,10 @@ every device setting.
 
 This section applies only to persons whom the author has given written permission to use the application
 (see [License](#license)). The [Releases](../../releases) page provides two Android application packages
-(APKs): **`Quadruple_Recorder_1.4.0.apk`** for the phone and **`Quadruple_Recorder_Watch_1.4.0.apk`** for the
+(APKs): **`Quadruple_Recorder_1.4.1.apk`** for the phone and **`Quadruple_Recorder_Watch_1.4.1.apk`** for the
 watch. Open the phone APK on the phone and allow the installation. The phone application requires Android 10
-or later with BLE. Its application ID is still `triple.recorder`, so version 1.4.0 installs over 1.3.5 and keeps
-its settings. A new installation saves to `Documents/Quadruple_Recorder`, whereas a phone that saved settings
+or later with BLE. Its application ID is still `triple.recorder`, so version 1.4.1 installs over 1.4.0 and 1.3.5 and
+keeps its settings. A new installation saves to `Documents/Quadruple_Recorder`, whereas a phone that saved settings
 under an earlier version keeps its folder (by default `Documents/Triple_Recorder`).
 
 The watch application requires Wear OS 3 or later, and the watch must be paired to the phone (the Galaxy
@@ -80,7 +80,7 @@ a personal computer (PC) and was performed as follows on 2026-12-03:
 5. On the PC, run `python tools/watch_adb.py`, which prints the current pairing port. Then run
    `adb pair <watch address>:<pairing port>` and type the code that the watch shows.
 6. Run `adb connect <watch address>:<connect port>` (the tool also prints the connect port), and then
-   `adb install Quadruple_Recorder_Watch_1.4.0.apk`.
+   `adb install Quadruple_Recorder_Watch_1.4.1.apk`.
 
 The pairing port changes every time Pair new device opens. Pairing is required once per PC. The tool asks for
 the multicast Domain Name System (mDNS) announcements of the watch and never opens a connection to it. Its
