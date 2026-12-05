@@ -4,8 +4,8 @@ Quadruple Recorder records four types of devices with **one Record button**, on 
 100 Hz. It consists of an Android application for the phone and a companion application for the watch. It is
 intended for field tests in structural dynamics (modal identification of decks, calibration of human motion).
 The application was named Triple Recorder up to version 1.3.5. Version 1.4.0 added the fourth device type and
-the new name. The current version is 1.4.1 (2026-12-04, see [Releases](../../releases)). It revised the texts of
-both applications and added the contributors to the license, and it records as version 1.4.0 does. The four
+the new name. The current version is 1.4.2 (2026-12-05, see [Releases](../../releases)). Versions 1.4.1 and 1.4.2
+revised the texts of both applications and the license, and they record as version 1.4.0 does. The four
 device types are the following:
 
 - **13 Yost Labs TSS-3 inertial measurement units (IMUs)**, connected over Bluetooth Low Energy (BLE). Each
@@ -60,10 +60,10 @@ every device setting.
 
 This section applies only to persons whom the owners have given written permission to use the application
 (see [License](#license)). The [Releases](../../releases) page provides two Android application packages
-(APKs): **`Quadruple_Recorder_1.4.1.apk`** for the phone and **`Quadruple_Recorder_Watch_1.4.1.apk`** for the
+(APKs): **`Quadruple_Recorder_1.4.2.apk`** for the phone and **`Quadruple_Recorder_Watch_1.4.2.apk`** for the
 watch. Open the phone APK on the phone and allow the installation. The phone application requires Android 10
-or later with BLE. Its application ID is still `triple.recorder`, so version 1.4.1 installs over 1.4.0 and 1.3.5 and
-keeps its settings. A new installation saves to `Documents/Quadruple_Recorder`, whereas a phone that saved settings
+or later with BLE. Its application ID is still `triple.recorder`, so version 1.4.2 installs over 1.4.1, 1.4.0 and
+1.3.5 and keeps its settings. A new installation saves to `Documents/Quadruple_Recorder`, whereas a phone that saved settings
 under an earlier version keeps its folder (by default `Documents/Triple_Recorder`).
 
 The watch application requires Wear OS 3 or later, and the watch must be paired to the phone (the Galaxy
@@ -82,7 +82,7 @@ a personal computer (PC) and was performed as follows on 2026-12-03:
 5. On the PC, run `python tools/watch_adb.py`, which prints the current pairing port. Then run
    `adb pair <watch address>:<pairing port>` and type the code that the watch shows.
 6. Run `adb connect <watch address>:<connect port>` (the tool also prints the connect port), and then
-   `adb install Quadruple_Recorder_Watch_1.4.1.apk`.
+   `adb install Quadruple_Recorder_Watch_1.4.2.apk`.
 
 The pairing port changes every time Pair new device opens. Pairing is required once per PC. The tool asks for
 the multicast Domain Name System (mDNS) announcements of the watch and never opens a connection to it. Its
@@ -90,8 +90,8 @@ default PC address is that of the Windows mobile hotspot, and another address is
 
 ## Validation status (2026-12-03, version 1.4.0)
 
-Version 1.4.1 changes only the texts of both applications and the display of the contributors in About, so the
-results of this section also apply to it. Two further recordings with all four device types, made on 2026-12-04
+Versions 1.4.1 and 1.4.2 change only the texts of both applications and the About screen, so the results of
+this section also apply to them. Two further recordings with all four device types, made on 2026-12-04
 with debug builds of the 1.4.1 texts for the screenshots above, were also lossless.
 
 Version 1.4.0 was tested on the Galaxy A26 together with a Galaxy Watch7 (model SM-L300, Android 16, Google

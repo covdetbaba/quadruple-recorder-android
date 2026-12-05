@@ -165,7 +165,7 @@ watch application through Google Play services. This requires no application per
 
 Wear OS installs an application from outside the Play Store only over the Android Debug Bridge (adb), and
 the Galaxy Watch7 has no Universal Serial Bus (USB) data port. The watch application
-(`Quadruple_Recorder_Watch_1.4.1.apk`) is therefore installed from a personal computer (PC) over Wi-Fi, with
+(`Quadruple_Recorder_Watch_1.4.2.apk`) is therefore installed from a personal computer (PC) over Wi-Fi, with
 adb and the tool `tools/watch_adb.py`. The steps are given in
 [Download and installation](../README.md#download-and-installation) in the README. Pairing the PC with the
 watch is required once per PC.
