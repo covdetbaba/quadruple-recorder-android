@@ -123,8 +123,10 @@ marks for notes and video:
 - End of the countdown: a quick falling two-note "dee-doo" (0.3 s), with a heavy click. The devices are being
   started at this point, and no device is recording yet.
 - Every device recording: one long high beep (0.8 s), without vibration. This is the go cue. It occurs a few
-  seconds after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring,
-  and 5.32 s in a test that also included the watch). With the phone alone, it follows the end-of-count cue
+  seconds after the end of the countdown (3.4 to 4.2 s in the phone tests with 13 Yost sensors and the ring).
+  When the watch takes part, the Yost sensors are started at most 12 at a time, and the go cue occurs 26 to
+  34 s after the end of the countdown (see [Recording](#recording)). The 5.32 s measured with the watch in
+  version 1.4.0 predates this start order. With the phone alone, the go cue follows the end-of-count cue
   after a quarter of a second.
 - Stop: two beeps (0.18 s each, 0.18 s apart).
 
@@ -135,7 +137,8 @@ vibrate mode. With *Start and stop beeps* off, no beeps are played, and the coun
 before a trial. Nothing is recorded, and no device is accessed. Each sound has a card with its meaning and a
 **Play** button: countdown second, end of countdown (NOT GO yet), GO, Stop and alert. Each is played with the
 same sound and vibration as in a recording. **Play a start, as in a record** plays 10 countdown beeps 1 s
-apart, the dee-doo, about 4 s of silence and the long GO beep. A large caption accompanies each step
+apart, the dee-doo, about 4 s of silence and the long GO beep. When the watch takes part, the silence in a
+recording lasts 26 to 34 s instead. A large caption accompanies each step
 ("countdown 10" through "countdown 1", "devices starting: NOT GO", "wait", "GO"). **Play the end** plays the
 two Stop beeps ("stopped"). The sounds use the same notification volume as a recording, and the volume keys
 adjust it on this screen. Place the phone in a pocket and verify that the sounds are audible. The top card
